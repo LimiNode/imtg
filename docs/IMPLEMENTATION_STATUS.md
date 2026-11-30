@@ -1,13 +1,26 @@
 # Implementation status
 
-The 2026-11-24 corrective composition is separate from #42 and merged `main`.
+The 2026-11-24 corrective composition is a validated publication candidate,
+separate from #42 and not merged into the current `main`.
 It assembles B1–B6, D1 and E1 with exact source/provenance recorded in the
 [composition note](research/CORRECTIVE_COMPOSITION_2026_11_24.md).
 Combined-tree hosted results are tracked by exact HEAD in Draft #51;
-successful sibling checks do not close that gate. Local explicit-C++17 combined
-Debug and Release passed 37/37 each, plus six installed consumers and strict
-Doxygen. B2's current hosted workflows passed 17/17 and 7/7; D1 now includes
-that verified base and is checked independently. Independent review remains.
+that validated publication HEAD is `587220781dab18f2c2e1e343e22997abdc04ea87`
+on the old integration base. Its local explicit-C++17 combined Debug and
+Release passed 37/37 each, plus six installed consumers and strict Doxygen.
+These results do not validate the new current-main recomposition.
+
+The 2026-11-30 candidate is recomposed on merged main
+`bb461d62c0f24bf50cc688820844a04b09f064ce` (including #36), preserving the
+previous composition history. It adds RAII update reservations, exception-safe
+validation admission, and explicit fail-stop semantics. A callback-scope guard
+records invoked callbacks in completed history even when diagnostic allocation
+throws. Tasks discarded before invocation release only their own reservation;
+they do not fabricate semantic completion. The
+[recomposition gates](research/CORRECTIVE_RECOMPOSITION_2026_11_30.md) separate
+current checks from historical publication evidence. This candidate is not
+merged or independently accepted. Successful sibling checks do not close its
+exact-head acceptance gates.
 D2, E2–E5, F, incoming
 server/webhook work and releases are not part of this corrective.
 

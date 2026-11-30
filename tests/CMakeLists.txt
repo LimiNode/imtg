@@ -1,4 +1,11 @@
 add_executable(imtg_identity_tests identifiers_tests.cpp)
+add_test(NAME imtg_documentation_consistency
+    COMMAND ${CMAKE_COMMAND} -DIMTG_SOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -P ${PROJECT_SOURCE_DIR}/cmake/CheckDocumentationConsistency.cmake)
+add_test(NAME imtg_documentation_consistency_fixtures
+    COMMAND ${CMAKE_COMMAND} -DIMTG_SOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DIMTG_BINARY_DIR=${PROJECT_BINARY_DIR}
+        -P ${PROJECT_SOURCE_DIR}/cmake/CheckDocumentationConsistencyFixtures.cmake)
 add_test(NAME imtg_header_topology
     COMMAND ${CMAKE_COMMAND} -DIMTG_SOURCE_DIR=${PROJECT_SOURCE_DIR}
         -P ${PROJECT_SOURCE_DIR}/cmake/CheckHeaderTopology.cmake)
@@ -53,6 +60,11 @@ endif()
 if(IMTG_BUILD_TELEGRAM)
     add_executable(imtg_telegram_gateway_tests telegram_gateway_tests.cpp)
     target_link_libraries(imtg_telegram_gateway_tests PRIVATE imtg::telegram)
+    if(MINGW)
+        # Keep worker-side allocation fault injection inside this executable's
+        # replacement-new boundary.
+        target_link_options(imtg_telegram_gateway_tests PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
     add_test(NAME imtg_telegram_gateway_tests COMMAND imtg_telegram_gateway_tests)
     set_tests_properties(imtg_telegram_gateway_tests PROPERTIES TIMEOUT 30)
 endif()

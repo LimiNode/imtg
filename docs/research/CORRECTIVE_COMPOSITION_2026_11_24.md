@@ -3,6 +3,11 @@
 **Status:** assembled for independent review; not merged or operationally accepted.
 **Owner:** architecture remediation batch B1–B6, D1, E1.
 
+This note describes the historical Draft #51 publication. The
+[2026-11-30 recomposition](CORRECTIVE_RECOMPOSITION_2026_11_30.md) preserves it
+while updating the main base and Telegram admission guarantees. Historical
+checks below are not evidence for that newer candidate.
+
 This is a second composition, not a re-labeling of #42. Its base is
 `a5cdf3259792eb600f6bfb50cf78853bf568dc62`; original M3 composition `467f6f46`
 remains reachable. Exact corrective sources are listed in the

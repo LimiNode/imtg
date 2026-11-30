@@ -381,6 +381,10 @@ UpdateOutcome UpdateRouter::receive(Update update)
                 key,
                 [reservation, route, middleware, context = std::move(context), sink]() mutable
                     -> Result<void> {
+                    struct Completion {
+                        Reservation& reservation;
+                        ~Completion() { reservation.complete(); }
+                    } completion{*reservation};
                     const auto report = [&sink, &context](UpdateOutcome outcome, const Error& error) {
                         if (!sink) return;
                         try { sink(outcome, context, error); } catch (...) { }
@@ -389,21 +393,18 @@ UpdateOutcome UpdateRouter::receive(Update update)
                         for (const auto& policy : *middleware) {
                             const auto result = policy(context);
                             if (!result) {
-                                reservation->complete();
                                 report(UpdateOutcome::Rejected, result.error());
                                 return result;
                             }
                         }
                         const auto binding = validate_binding(route->binding, context);
                         if (!binding) {
-                            reservation->complete();
                             report(UpdateOutcome::Unauthorized, binding.error());
                             return binding;
                         }
                         if (route->authorize) {
                             const auto result = route->authorize(context);
                             if (!result) {
-                                reservation->complete();
                                 report(UpdateOutcome::Unauthorized, result.error());
                                 return result;
                             }
@@ -411,22 +412,18 @@ UpdateOutcome UpdateRouter::receive(Update update)
                         if (route->check_stale) {
                             const auto result = route->check_stale(context);
                             if (!result) {
-                                reservation->complete();
                                 report(UpdateOutcome::Stale, result.error());
                                 return result;
                             }
                         }
                         const auto result = route->handler(context);
-                        reservation->complete();
                         if (!result) report(UpdateOutcome::HandlerFailed, result.error());
                         return result;
                     } catch (const std::exception& exception) {
-                        reservation->complete();
                         const Error error{ErrorCode::HandlerUnavailable, exception.what()};
                         report(UpdateOutcome::HandlerFailed, error);
                         return error;
                     } catch (...) {
-                        reservation->complete();
                         const Error error{ErrorCode::HandlerUnavailable,
                                           "telegram route callback threw an unknown exception"};
                         report(UpdateOutcome::HandlerFailed, error);

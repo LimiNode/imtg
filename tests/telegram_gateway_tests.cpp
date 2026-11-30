@@ -22,19 +22,7 @@ thread_local bool g_allocation_failed = false;
 std::atomic<bool> g_worker_allocation_failed{false};
 
 struct AllocationDiagnosticException final : std::exception {
-    AllocationDiagnosticException(std::atomic<bool>& destroyed,
-                                  std::condition_variable& condition)
-        : m_destroyed(destroyed), m_condition(condition) {}
-    ~AllocationDiagnosticException() override
-    {
-        m_destroyed.store(true);
-        m_condition.notify_all();
-    }
     const char* what() const noexcept override { return "diagnostic allocation"; }
-
-private:
-    std::atomic<bool>& m_destroyed;
-    std::condition_variable& m_condition;
 };
 
 } // namespace
@@ -104,6 +92,51 @@ struct FakeTransport {
         return router.receive(std::move(update));
     }
 };
+
+void test_diagnostic_allocation_failure(imtg::ActionRegistry& actions)
+{
+    std::mutex mutex;
+    std::condition_variable condition;
+    bool barrier_reached = false;
+    imtg::ReferenceRuntime runtime(actions, {}, {}, {}, test_runtime_config());
+    imtg::telegram::RouterConfig config;
+    config.max_seen_updates = 1;
+    imtg::telegram::UpdateRouter router(runtime, config);
+    CHECK(router.add_route(imtg::telegram::Route{
+        imtg::telegram::UpdateKind::TextMessage, {}, {},
+        imtg::telegram::HandlerMode::Headless, {}, {},
+        [](const imtg::telegram::UpdateContext& context) -> imtg::Result<void> {
+            if (std::get<imtg::telegram::TextMessage>(context.update.payload).text == "fail") {
+                g_fail_allocation_after = 0;
+                throw AllocationDiagnosticException{};
+            }
+            return imtg::Result<void>();
+        }}));
+    const imtg::ConversationKey key{imtg::BotId{7}, imtg::ChatId{-100}, imtg::Chat{}};
+    const auto barrier = [&] {
+        barrier_reached = false;
+        CHECK(runtime.submit_callback(key, [&] {
+            std::lock_guard<std::mutex> lock(mutex);
+            barrier_reached = true;
+            condition.notify_all();
+            return imtg::Result<void>();
+        }));
+        std::unique_lock<std::mutex> lock(mutex);
+        CHECK(wait_bounded(condition, lock, [&] { return barrier_reached; }));
+    };
+    const auto failed = text_update(18, 7, -100, 42, "fail");
+    g_worker_allocation_failed.store(false);
+    CHECK(router.receive(failed) == imtg::telegram::UpdateOutcome::Accepted);
+    barrier();
+    CHECK(g_worker_allocation_failed.load());
+    CHECK(router.receive(failed) == imtg::telegram::UpdateOutcome::Duplicate);
+    CHECK(router.receive(text_update(19, 7, -100, 42, "ok"))
+          == imtg::telegram::UpdateOutcome::Accepted);
+    barrier();
+    // A stranded reservation never enters the history ring and cannot be evicted.
+    CHECK(router.receive(failed) == imtg::telegram::UpdateOutcome::Accepted);
+    CHECK(runtime.shutdown());
+}
 
 } // namespace
 
@@ -271,14 +304,6 @@ int main()
         [](const imtg::telegram::UpdateContext&) -> imtg::Result<void> {
             throw 7;
         }}));
-    std::atomic<bool> diagnostic_destroyed{false};
-    CHECK(callback_router.add_route(imtg::telegram::Route{
-        imtg::telegram::UpdateKind::CallbackQuery, {}, "alloc-throw",
-        imtg::telegram::HandlerMode::Headless, {}, {},
-        [&diagnostic_destroyed, &condition](const imtg::telegram::UpdateContext&) -> imtg::Result<void> {
-            g_fail_allocation_after = 0;
-            throw AllocationDiagnosticException(diagnostic_destroyed, condition);
-        }}));
     CHECK(callback_router.receive(callback_update(3, 7, -100, 42, "save"))
           == imtg::telegram::UpdateOutcome::Accepted);
     CHECK(callback_router.receive(callback_update(4, 7, -101, 42, "save"))
@@ -298,10 +323,6 @@ int main()
           == imtg::telegram::UpdateOutcome::Accepted);
     CHECK(callback_router.receive(callback_update(9, 7, -100, 42, "throw-unknown"))
           == imtg::telegram::UpdateOutcome::Accepted);
-    const auto diagnostic_update = callback_update(18, 7, -100, 42, "alloc-throw");
-    g_worker_allocation_failed.store(false);
-    CHECK(callback_router.receive(diagnostic_update)
-          == imtg::telegram::UpdateOutcome::Accepted);
     {
         std::unique_lock<std::mutex> lock(mutex);
         CHECK(wait_bounded(condition, lock, [&outcomes] {
@@ -312,16 +333,6 @@ int main()
             return stale != outcomes.end() && failed >= 3;
         }));
     }
-    {
-        std::unique_lock<std::mutex> diagnostic_lock(mutex);
-        CHECK(wait_bounded(condition, diagnostic_lock, [&diagnostic_destroyed] {
-            return diagnostic_destroyed.load();
-        }));
-    }
-    CHECK(g_worker_allocation_failed.load());
-    g_fail_allocation_after = -1;
-    CHECK(callback_router.receive(diagnostic_update)
-          == imtg::telegram::UpdateOutcome::Duplicate);
     CHECK(callback_router.receive(callback_update(6, 7, -100, 42, "fail"))
           == imtg::telegram::UpdateOutcome::Duplicate);
 
@@ -638,5 +649,6 @@ int main()
 
     CHECK(runtime.shutdown());
     CHECK(allocation_handled == 1);
+    test_diagnostic_allocation_failure(actions);
     return 0;
 }

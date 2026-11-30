@@ -185,7 +185,14 @@ ties.
 callbacks retain their bounded deduplication state and may finish after the
 router object is destroyed; the owning application still must keep the runtime,
 handler captures and outcome sink valid until `ReferenceRuntime::shutdown()`
-completes. No callback is started after the runtime rejects admission.
+completes. No callback is started after the runtime rejects admission. If the
+runtime later enters fail-stop while an accepted callback is still queued, that
+callback may be discarded without an outcome-sink completion: `Accepted` then
+means admission to the runtime only, not execution or delivery. The router's
+owned reservation token releases the in-flight identity when the discarded task
+is destroyed, without fabricating a completed-history entry. The application
+observes the corresponding `RuntimeFailure` from `shutdown()`/`failure_status()`
+and is responsible for any recovery policy.
 
 Handlers are either interactive or headless. Interactive handlers may use
 session/FSM state and create a render intent. Headless handlers process

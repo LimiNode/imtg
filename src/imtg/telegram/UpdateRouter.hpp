@@ -188,8 +188,9 @@ public:
     ///       remains reserved until the callback completes. The bounded completed
     ///       history therefore cannot evict an in-flight update or admit an
     ///       automatic retry after middleware or handler failure.
-    ///       Unfinished reservations are released if admission fails, callback
-    ///       diagnostics cannot be constructed, or the runtime discards the task.
+    ///       Unfinished reservations are released if admission fails or the
+    ///       runtime discards the task. Invoked callbacks enter completed history
+    ///       even if diagnostic construction throws during unwinding.
     ///       Internal admission/validation allocation failures return `Rejected`.
     [[nodiscard]] UpdateOutcome receive(Update update);
 
