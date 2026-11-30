@@ -1,4 +1,7 @@
 # Supported installed entry points; implementation-only headers are never glob-installed.
+# Installed components are narrow public contracts as well as umbrella contents.
+set(IMTG_PRIVATE_HEADERS)
+set(IMTG_SOURCE_ONLY_HEADERS imtg/storage/mdbx_storage.hpp)
 set(IMTG_CORE_PUBLIC_HEADERS
     imtg/actions.hpp
     imtg/actions/ActionCommand.hpp
@@ -38,3 +41,14 @@ set(IMTG_COMMERCE_PUBLIC_HEADERS
     imtg/commerce/PaymentServices.hpp
     imtg/commerce/PaymentTransaction.hpp
     imtg/commerce/PaymentTypes.hpp)
+
+set(IMTG_TELEGRAM_PUBLIC_HEADERS
+    imtg/telegram.hpp
+    imtg/telegram/UpdateRouter.hpp)
+
+set(IMTG_TELEGRAM_TRANSPORT_PUBLIC_HEADERS
+    imtg/telegram_transport.hpp
+    imtg/telegram_transport/TelegramBotApi.hpp)
+
+set(IMTG_TELEGRAM_KURLYK_PUBLIC_HEADERS
+    imtg/telegram_transport/KurlykHttpTransport.hpp)

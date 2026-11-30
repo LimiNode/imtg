@@ -1,5 +1,7 @@
 #include <imtg/runtime.hpp>
 
+#include <logit.hpp>
+
 #include <exception>
 #include <algorithm>
 #include <stdexcept>
@@ -8,6 +10,42 @@ namespace imtg {
 
 namespace {
 thread_local std::size_t g_error_sink_depth = 0;
+
+// A detached callback may re-enter the dispatcher while its captures unwind.
+// Count that ownership until destruction completes, without allocating in reset().
+class NotificationRetirement {
+public:
+    explicit NotificationRetirement(NotificationState& state) noexcept
+        : m_state(state), m_previous(m_current)
+    {
+        m_current = this;
+    }
+    NotificationRetirement(const NotificationRetirement&) = delete;
+    NotificationRetirement& operator=(const NotificationRetirement&) = delete;
+
+    ~NotificationRetirement()
+    {
+        m_current = m_previous;
+        std::lock_guard<std::mutex> lock(m_state.mutex);
+        --m_state.active_retirements;
+        m_state.condition.notify_all();
+    }
+
+    static bool contains(const NotificationState& state) noexcept
+    {
+        for (auto* current = m_current; current != nullptr; current = current->m_previous) {
+            if (&current->m_state == &state) return true;
+        }
+        return false;
+    }
+
+private:
+    NotificationState& m_state;
+    NotificationRetirement* m_previous;
+    static thread_local NotificationRetirement* m_current;
+};
+
+thread_local NotificationRetirement* NotificationRetirement::m_current = nullptr;
 }
 
 Result<UiRevisions> FakeReconciler::reconcile(const ConversationKey& key,
@@ -62,22 +100,24 @@ NotificationSubscription::~NotificationSubscription()
 void NotificationSubscription::reset() noexcept
 {
     const auto state = m_state.lock();
+    std::shared_ptr<NotificationEntry> retired;
     if (state) {
         std::lock_guard<std::mutex> lock(state->mutex);
-        for (const auto& entry : state->entries) {
-            if (entry->id == m_id) {
-                entry->active = false;
-                break;
-            }
-        }
-        if (state->in_flight == 0) {
-            state->entries.erase(std::remove_if(state->entries.begin(), state->entries.end(),
-                                                [](const auto& entry) { return !entry->active; }),
-            state->entries.end());
+        const auto found = std::find_if(state->entries.begin(), state->entries.end(),
+            [this](const auto& entry) { return entry->id == m_id; });
+        if (found != state->entries.end()) {
+            (*found)->active = false;
+            retired = std::move(*found);
+            state->entries.erase(found);
+            ++state->active_retirements;
         }
     }
     m_state.reset();
     m_id = 0;
+    if (retired) {
+        NotificationRetirement retirement(*state);
+        retired.reset();
+    }
 }
 
 NotificationDispatcher::NotificationDispatcher(ErrorSink error_sink)
@@ -96,13 +136,17 @@ Result<NotificationSubscription> NotificationDispatcher::subscribe(Callback call
     if (!callback) {
         return Error{ErrorCode::InvalidArgument, "notification callback is empty"};
     }
+    auto entry = std::make_shared<NotificationEntry>(
+        NotificationEntry{0, std::move(callback), true});
     std::lock_guard<std::mutex> lock(m_state->mutex);
     if (m_state->closed) {
         return Error{ErrorCode::InvalidState, "notification dispatcher is closed"};
     }
     const std::size_t id = ++m_state->next_id;
-    m_state->entries.push_back(
-        std::make_shared<NotificationEntry>(NotificationEntry{id, std::move(callback), true}));
+    entry->id = id;
+    m_state->entries.push_back(entry);
+    // Accepted ownership must not outlive the lock in this local variable.
+    entry.reset();
     return NotificationSubscription(m_state, id);
 }
 
@@ -211,11 +255,6 @@ void NotificationDispatcher::publish(const Notification& notification)
                 m_state->callback_depth.erase(depth);
             }
             --m_state->in_flight;
-            if (m_state->in_flight == 0) {
-                m_state->entries.erase(std::remove_if(m_state->entries.begin(), m_state->entries.end(),
-                                                      [](const auto& item) { return !item->active; }),
-                                       m_state->entries.end());
-            }
             m_state->condition.notify_all();
         }
         if (callback_error && m_state->error_sink
@@ -231,16 +270,26 @@ void NotificationDispatcher::publish(const Notification& notification)
 
 Result<void> NotificationDispatcher::close_and_wait()
 {
-    std::unique_lock<std::mutex> lock(m_state->mutex);
-    m_state->closed = true;
-    if (m_state->callback_depth.count(std::this_thread::get_id()) != 0
-        || m_state->publication_depth.count(std::this_thread::get_id()) != 0) {
-        return Error{ErrorCode::InvalidState, "cannot wait for dispatcher from callback"};
+    std::vector<std::shared_ptr<NotificationEntry>> retired;
+    {
+        std::unique_lock<std::mutex> lock(m_state->mutex);
+        m_state->closed = true;
+        if (m_state->callback_depth.count(std::this_thread::get_id()) != 0
+            || m_state->publication_depth.count(std::this_thread::get_id()) != 0
+            || NotificationRetirement::contains(*m_state)) {
+            return Error{ErrorCode::InvalidState, "cannot wait for dispatcher from callback"};
+        }
+        m_state->condition.wait(lock, [this] {
+            return m_state->in_flight == 0 && m_state->active_publications == 0
+                && m_state->active_retirements == 0;
+        });
+        retired.swap(m_state->entries);
+        if (!retired.empty()) ++m_state->active_retirements;
     }
-    m_state->condition.wait(lock, [this] {
-        return m_state->in_flight == 0 && m_state->active_publications == 0;
-    });
-    m_state->entries.clear();
+    if (!retired.empty()) {
+        NotificationRetirement retirement(*m_state);
+        retired.clear();
+    }
     return Result<void>();
 }
 
@@ -275,6 +324,7 @@ ReferenceRuntime::ReferenceRuntime(ActionRegistry& actions,
         for (auto& worker : m_workers) {
             if (worker.joinable()) worker.join();
         }
+        try { LOGIT_ERROR("runtime.startup_failed"); } catch (...) { }
         throw;
     }
 }
@@ -303,68 +353,92 @@ ReferenceRuntime::~ReferenceRuntime()
 
 Result<void> ReferenceRuntime::submit(ConversationKey key, std::string action_token)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (!m_accepting) {
-        return Error{ErrorCode::InvalidState, "runtime is shutting down"};
+    return submit_task(Task{std::move(key), std::move(action_token), {}});
+}
+
+Result<void> ReferenceRuntime::submit_callback(ConversationKey key, CallbackTask callback)
+{
+    if (!callback) {
+        return Error{ErrorCode::InvalidArgument, "runtime callback task is empty"};
     }
-    if (action_token.size() > m_config.max_token_size) {
-        return Error{ErrorCode::InvalidArgument, "action token exceeds configured limit"};
-    }
-    auto mailbox_it = m_mailboxes.end();
-    bool inserted = false;
-    bool enqueued = false;
-    bool was_scheduled = false;
-    const auto submit_index = m_submit_attempts++;
-    try {
-        auto insertion = m_mailboxes.try_emplace(key);
-        mailbox_it = insertion.first;
-        inserted = insertion.second;
-        auto& mailbox = mailbox_it->second;
-        if (mailbox.queue.size() >= m_config.max_queued_tasks_per_conversation
-            || m_queued_tasks >= m_config.max_queued_tasks_total) {
-            if (inserted && mailbox.queue.empty() && !mailbox.scheduled) m_mailboxes.erase(mailbox_it);
-            return Error{ErrorCode::QueueFull, "session queue is full"};
+    return submit_task(Task{std::move(key), {}, std::move(callback)});
+}
+
+Result<void> ReferenceRuntime::submit_task(Task task)
+{
+    const auto result = [&]() -> Result<void> {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto task_key = task.key;
+        if (!m_accepting) {
+            return Error{ErrorCode::InvalidState, "runtime is shutting down"};
         }
-        if (inserted && m_mailboxes.size() > m_config.max_active_mailboxes) {
-            m_mailboxes.erase(mailbox_it);
-            return Error{ErrorCode::QueueFull, "active mailbox limit is full"};
+        if (task.token.size() > m_config.max_token_size) {
+            return Error{ErrorCode::InvalidArgument, "action token exceeds configured limit"};
         }
-        was_scheduled = mailbox.scheduled;
-        if (submit_index == m_config.fail_queue_insertion_on_submit) {
-            throw std::bad_alloc();
-        }
-        mailbox.queue.push_back(Task{key, std::move(action_token)});
-        ++m_queued_tasks;
-        enqueued = true;
-        if (!mailbox.scheduled) {
-            mailbox.scheduled = true;
-            m_ready.push_back(key);
-            m_condition.notify_one();
-        }
-    } catch (...) {
-        if (mailbox_it != m_mailboxes.end()) {
+        auto mailbox_it = m_mailboxes.end();
+        bool inserted = false;
+        bool enqueued = false;
+        bool was_scheduled = false;
+        const auto submit_index = m_submit_attempts++;
+        try {
+            auto insertion = m_mailboxes.try_emplace(task_key);
+            mailbox_it = insertion.first;
+            inserted = insertion.second;
             auto& mailbox = mailbox_it->second;
-            if (enqueued) {
-                if (!mailbox.queue.empty()) {
-                    mailbox.queue.pop_back();
-                    --m_queued_tasks;
-                }
+            if (mailbox.queue.size() >= m_config.max_queued_tasks_per_conversation
+                || m_queued_tasks >= m_config.max_queued_tasks_total) {
+                if (inserted && mailbox.queue.empty() && !mailbox.scheduled) m_mailboxes.erase(mailbox_it);
+                return Error{ErrorCode::QueueFull, "session queue is full"};
             }
-            // A failed insertion never changes scheduling. If a later mutation
-            // fails, only undo the scheduling mutation performed by this call.
-            if (enqueued && !was_scheduled && mailbox.queue.empty()) {
-                mailbox.scheduled = false;
-                if (!m_ready.empty() && m_ready.back() == key) {
-                    m_ready.pop_back();
-                }
-            }
-            if (inserted && mailbox.queue.empty() && !mailbox.scheduled) {
+            if (inserted && m_mailboxes.size() > m_config.max_active_mailboxes) {
                 m_mailboxes.erase(mailbox_it);
+                return Error{ErrorCode::QueueFull, "active mailbox limit is full"};
             }
+            was_scheduled = mailbox.scheduled;
+            if (submit_index == m_config.fail_queue_insertion_on_submit) {
+                throw std::bad_alloc();
+            }
+            mailbox.queue.push_back(std::move(task));
+            ++m_queued_tasks;
+            enqueued = true;
+            if (!mailbox.scheduled) {
+                mailbox.scheduled = true;
+                m_ready.push_back(task_key);
+                m_condition.notify_one();
+            }
+        } catch (...) {
+            if (mailbox_it != m_mailboxes.end()) {
+                auto& mailbox = mailbox_it->second;
+                if (enqueued) {
+                    if (!mailbox.queue.empty()) {
+                        mailbox.queue.pop_back();
+                        --m_queued_tasks;
+                    }
+                }
+                // A failed insertion never changes scheduling. If a later mutation
+                // fails, only undo the scheduling mutation performed by this call.
+                if (enqueued && !was_scheduled && mailbox.queue.empty()) {
+                    mailbox.scheduled = false;
+                    if (!m_ready.empty() && m_ready.back() == task_key) {
+                        m_ready.pop_back();
+                    }
+                }
+                if (inserted && mailbox.queue.empty() && !mailbox.scheduled) {
+                    m_mailboxes.erase(mailbox_it);
+                }
+            }
+            return Error{ErrorCode::QueueFull, "runtime admission allocation failed"};
         }
-        return Error{ErrorCode::QueueFull, "runtime admission allocation failed"};
+        return Result<void>();
+    }();
+    // Backend code runs only after admission has released the runtime lock.
+    if (!result) {
+        try {
+            LOGIT_WARN_TAG("runtime.admission_rejected",
+                LOGIT_TAG("error_code", static_cast<int>(result.error().code)));
+        } catch (...) { }
     }
-    return Result<void>();
+    return result;
 }
 
 void ReferenceRuntime::request_shutdown() noexcept
@@ -379,9 +453,10 @@ Result<void> ReferenceRuntime::shutdown()
 {
     request_shutdown();
     if (is_worker_thread()) {
+        try { LOGIT_WARN("runtime.shutdown_rejected"); } catch (...) { }
         return Error{ErrorCode::InvalidState, "cannot wait for runtime from worker"};
     }
-    std::lock_guard<std::mutex> join_lock(m_join_mutex);
+    std::unique_lock<std::mutex> join_lock(m_join_mutex);
     if (m_joined) {
         return failure_status();
     }
@@ -391,7 +466,16 @@ Result<void> ReferenceRuntime::shutdown()
         }
     }
     m_joined = true;
-    return failure_status();
+    const auto result = failure_status();
+    join_lock.unlock();
+    try {
+        if (result) {
+            LOGIT_INFO("runtime.shutdown");
+        } else {
+            LOGIT_ERROR("runtime.shutdown_failed");
+        }
+    } catch (...) { }
+    return result;
 }
 
 Result<void> ReferenceRuntime::failure_status() const
@@ -429,6 +513,7 @@ void ReferenceRuntime::worker_loop() noexcept
         }
         const auto completed_key = task.key;
         execute(std::move(task));
+        bool fail_stop = false;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             auto found = m_mailboxes.find(completed_key);
@@ -446,10 +531,14 @@ void ReferenceRuntime::worker_loop() noexcept
                     m_accepting = false;
                     m_shutdown_requested = true;
                     m_condition.notify_all();
+                    fail_stop = true;
                 }
             } else if (found != m_mailboxes.end()) {
                 m_mailboxes.erase(found);
             }
+        }
+        if (fail_stop) {
+            try { LOGIT_ERROR("runtime.fail_stop"); } catch (...) { }
         }
     }
 }
@@ -462,6 +551,13 @@ FakeReconciler& ReferenceRuntime::reconciler() noexcept
 void ReferenceRuntime::execute(Task task) noexcept
 {
     try {
+        if (task.callback) {
+            const auto result = task.callback();
+            if (!result) {
+                report(task.key, result.error());
+            }
+            return;
+        }
         const auto result = m_actions.invoke(task.token,
             [this, &task](const ActionCommand& command) {
                 if (!m_command) {
@@ -501,6 +597,10 @@ void ReferenceRuntime::execute(Task task) noexcept
 
 void ReferenceRuntime::report(const ConversationKey& key, const Error& error) const noexcept
 {
+    try {
+        LOGIT_ERROR_TAG("runtime.task_failed",
+            LOGIT_TAG("error_code", static_cast<int>(error.code)));
+    } catch (...) { }
     if (m_error) {
         try {
             m_error(key, error);

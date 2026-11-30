@@ -96,6 +96,7 @@ struct NotificationState {
     std::unordered_map<std::thread::id, std::size_t> callback_depth; ///< Reentrancy depth.
     std::unordered_map<std::thread::id, std::size_t> publication_depth; ///< Publish depth.
     std::size_t active_publications{}; ///< Publish calls retaining callback references.
+    std::size_t active_retirements{}; ///< Detached callback ownership being released outside the mutex.
     std::function<void(std::exception_ptr)> error_sink; ///< Callback exception observer.
     std::size_t max_callback_depth = 64; ///< Fail-stop recursion bound.
 };
@@ -116,6 +117,7 @@ public:
     ~NotificationSubscription();
 
     /// \brief Prevents future callback selection without waiting for in-flight work.
+    /// \note Releases removed callback captures outside the dispatcher mutex.
     void reset() noexcept;
 
 private:
@@ -146,6 +148,7 @@ public:
 
     /// \brief Registers a callback until its returned subscription is reset/destroyed.
     /// \param callback Synchronous callback; concurrent publications may invoke it concurrently.
+    /// \note Failed preparation and rejected admission release captures outside the mutex.
     /// \return RAII subscription or an error when closed/invalid.
     [[nodiscard]] Result<NotificationSubscription> subscribe(Callback callback);
     /// \brief Synchronously publishes to callbacks selected at publication start.
@@ -153,7 +156,8 @@ public:
     /// \note Callback exceptions are reported to the configured error sink.
     void publish(const Notification& notification);
     /// \brief Closes admission and waits for callbacks and retained references to quiesce.
-    /// \return Success, or `InvalidState` when called reentrantly from delivery.
+    /// \note Includes detached capture destruction; captures are released outside the mutex.
+    /// \return Success, or `InvalidState` when called reentrantly from delivery or capture cleanup.
     [[nodiscard]] Result<void> close_and_wait();
 
 private:
@@ -171,6 +175,8 @@ public:
         const ConversationKey&, const ActionCommand&)>;
     /// \brief Observes task failures; implementations must not throw.
     using ErrorFunction = std::function<void(const ConversationKey&, const Error&)>;
+    /// \brief Owned callback task executed under the same keyed scheduler.
+    using CallbackTask = std::function<Result<void>()>;
 
     /// \brief Starts a bounded keyed worker pool borrowing its callbacks and registry.
     /// \param actions Registry that must outlive the runtime and worker shutdown.
@@ -204,6 +210,11 @@ public:
     /// \param action_token External action token, copied into bounded storage.
     /// \return Success or a validation, capacity, shutdown or runtime failure.
     [[nodiscard]] Result<void> submit(ConversationKey key, std::string action_token);
+    /// \brief Submits an owned callback for FIFO processing under its conversation key.
+    /// \param key Conversation serialization key.
+    /// \param callback Callback whose captures own every value needed until execution.
+    /// \return Success or a bounded-admission, shutdown or runtime failure.
+    [[nodiscard]] Result<void> submit_callback(ConversationKey key, CallbackTask callback);
     /// \brief Stops admission and requests workers to drain accepted tasks.
     void request_shutdown() noexcept;
     /// \brief Requests shutdown, joins workers and reports fail-stop state.
@@ -225,12 +236,14 @@ private:
     struct Task {
         ConversationKey key;
         std::string token;
+        CallbackTask callback;
     };
     struct Mailbox {
         std::deque<Task> queue;
         bool scheduled = false;
     };
 
+    [[nodiscard]] Result<void> submit_task(Task task);
     void execute(Task task) noexcept;
     void report(const ConversationKey& key, const Error& error) const noexcept;
     [[nodiscard]] bool is_worker_thread() const noexcept;

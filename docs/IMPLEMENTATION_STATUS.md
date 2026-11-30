@@ -1,10 +1,95 @@
 # Implementation status
 
-Flat dependency wiring is owned by `external/CMakeLists.txt`: the two direct
-pinned sibling submodules provide MDBX without recursive initialization or
-configure-time downloads. The MDBX CTest configuration includes a Git inventory
-check. See [dependency boundary](../external/README.md). This does not complete
-M2d-b installed export or M2e crash recovery.
+The 2026-11-24 corrective composition is separate from #42 and merged `main`.
+It assembles B1–B6, D1 and E1 with exact source/provenance recorded in the
+[composition note](research/CORRECTIVE_COMPOSITION_2026_11_24.md).
+Combined-tree hosted results are tracked by exact HEAD in Draft #51;
+successful sibling checks do not close that gate. Local explicit-C++17 combined
+Debug and Release passed 37/37 each, plus six installed consumers and strict
+Doxygen. B2's current hosted workflows passed 17/17 and 7/7; D1 now includes
+that verified base and is checked independently. Independent review remains.
+D2, E2–E5, F, incoming
+server/webhook work and releases are not part of this corrective.
+
+The MinGW MDBX allocation-injection executable links a static C++ runtime so
+out-of-line STL allocations enter its replacement global new. Explicit C++17
+Release exposed the dynamic-DLL interception gap; same-object relinking restored
+the complete sweep. This is test-only, not a production runtime requirement.
+
+The B2 allocation harness now distinguishes unrecoverable MSVC Debug STL proxy
+allocation from propagating mutation exceptions. Iterator diagnostics stay at
+their normal Debug setting. Only in that STL profile, allocations no larger than
+`std::_Container_proxy` are outside the recoverable sweep; this also excludes any
+other tiny allocation of that size, not just proxies. Other toolchains retain
+the full sweep. ST-1 rollback assertions and ST-2 revision/watch cases remain.
+The unfiltered diagnostic and standalone string probe are retained separately;
+their expected terminate exit is not evidence of successful rollback.
+
+The isolated B3 corrective shares render-intent semantic validation across writes
+and persisted reads and rejects malformed metadata patches before deduplication.
+The common storage conformance suite exercises failed-update rollback, corrected
+retries, zero-revision persisted intents and claim admission on InMemory and,
+when enabled, MDBX. It preserves existing record bytes and fencing.
+
+The isolated B4 corrective makes node/scope mutation exceptions terminal for
+that render. Allocation sweeps cover root, child and nested-scope growth;
+`finish()` cannot publish a partially built tree. Duplicate-ID and scope-lifetime
+semantics remain unchanged.
+
+The isolated B6 corrective makes provider identity a lifetime-bound const
+reference. Registry lookup and identity comparison do not allocate; the public
+interface, fake implementation and callers use the same contract. This is an
+interface change for provider implementations, not a provider/payment-policy
+change. Concrete external payment adapters remain unimplemented.
+
+The isolated B5 corrective checks token-expiry conversion and ManualClock
+addition, and compares conversation keys numerically without encoding or
+allocation. Storage rounding and wire bytes are unchanged. The pinned TimeShield
+`DeadlineTimer::start` uses steady-clock duration_cast and saturation, not the
+required checked wall-clock conversion/rejection contract; it is not substituted.
+The local integral conversion helper is limited to supported whole-factor clock
+periods. Full TimeShield integration (F) remains separately planned.
+
+The isolated E1 corrective audits the actual include DAG, including source-only
+MDBX, local paths and spaced include directives. The manifest distinguishes
+public, private and source-only headers; narrow public contracts remain valid
+cross-domain entry points. Positive and negative fixtures cover boundary and
+cycle violations without new blanket exclusions or file moves.
+
+The [architecture remediation plan](ARCHITECTURE_REMEDIATION_PLAN.md) orders
+the 2026-11-21 audit work before further Telegram/webhook expansion. The
+integration publication preserves original composition `467f6f46`; a dedicated
+Linux Debug/Release CI job enables all modules simultaneously and checks the
+flat boundary before configure. See [source and local evidence](research/M3_COMPOSITION_EVIDENCE_2026_11_21.md).
+This does not mark the behavioral or structural remediation as complete.
+
+The isolated callback-lifetime corrective detaches notification and action
+entries under their mutexes and destroys captures after unlocking. Notification
+quiescence also counts detached capture cleanup, with allocation-free rejection
+of capture-cleanup self-wait. Timeout-isolated regressions cover reset, close,
+unregister, reentrant destruction, and concurrent close waiting for cleanup;
+entry/vector allocation-failure regressions also cover subscription cleanup.
+Registration additionally retains local entry ownership across throwing map
+insertion and prepares encoder-bearing handles before locking. A bounded
+allocation sweep covers failed publication, reentrant handler/encoder cleanup,
+route reuse and duplicate registration; existing in-flight tests remain active.
+This does not move the notification types or alter callback delivery policy.
+
+Local integration validation combines outgoing #41 with mandatory logging #38.
+The implementation uses LogIt++ privately in core/router, preserves semantic
+error hooks and application logger ownership, and retains optional Telegram
+modules. This note describes the isolated validation tree, not merged `main`.
+
+The M3 Telegram entries in this document describe the optional Draft slices
+under review; they do not claim that the current `main` has merged or released
+Telegram support.
+
+Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
+`cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.
+Direct pinned siblings or parent-owned targets are used without recursive
+initialization or configure-time downloads. The Git inventory check includes
+the network profile; see [dependency boundary](../external/README.md). This
+does not complete M2d-b installed export or M2e crash recovery.
 
 M2c-a, M2c-b, and M2c-c are merged in `main`. M2d-a MDBX source-build
 foundation and the flat dependency boundary are merged in PRs #24 and #26.
@@ -18,14 +103,44 @@ MDBX target and header remain source-build-only. Scan result counts are bounded;
 physical tombstone examination is not. The merged source-build slice does not
 establish process-crash durability.
 
+The MDBX transaction-safety corrective adds rollback before propagating C++
+write-operation exceptions and preserves the original absent/tombstone generation
+for create-then-erase net-no-ops. Deterministic allocation-failure regressions
+cover partial local staging and earlier unrelated writes; the shared InMemory/MDBX
+conformance case covers repeated net-no-ops and compare-only watches. Persistent
+record/schema formats and uncertain native commit behavior are unchanged.
+
+On Windows Debug, CI run `44919903577` built successfully and passed tests 1-13,
+but `imtg_mdbx_storage_tests` started at 15:44:00 UTC and did not finish before
+job cancellation at 16:02:52 UTC. That historical run is not passing evidence.
+The subsequent exact hosted diagnostic at `dec41c12` resolves original
+`create_absent/index=4` to allocation of a Debug STL proxy inside the noexcept
+default string constructor; both standalone and mutation probes terminate with
+exit 77. Matching MAP/PDB, compiler flags and installed STL excerpts are recorded
+in the [diagnosis](research/MSVC_ALLOCATION_HARNESS_2026_11_24.md).
+The ordinary harness now sweeps recoverable sizes with iterator diagnostics
+enabled; successful corrected hosted execution is a separate acceptance gate.
+No production MDBX workaround or longer timeout is used as a fix.
+
+The MDBX provider corrective reuses existing targets, including explicitly loaded
+local/system packages, before inspecting explicit or pinned source paths. It
+performs no implicit package lookup. Defaults no longer overwrite
+parent normal/cache dependency choices, and unresolved native providers fail
+before the containers source can enter a nested/download fallback. The
+`imtg_mdbx_Embedding` fixture builds and executes source/imported/package parent
+consumers and verifies unused-path bypass, option preservation and absent-provider
+failure. This does not complete the installed MDBX adapter package boundary.
+
 The Sovetwave header-topology audit is documented in
 [header-architecture.md](guides/header-architecture.md), ADR 0009, and the
 accepted hybrid profile in [ADR 0011](adr/0011-hybrid-public-header-profile.md).
-Eight domains expose root-level umbrellas. All old installed leaf paths remain;
-the nested umbrellas forward to the root entry points. The explicit manifest
-contains 29 core-package and seven optional commerce entry points. Core does not
-include optional adapters or commerce. Installed-header tests check the exact
-package inventory and every supported header as a first include.
+The main domains expose root-level umbrellas, with Telegram modules remaining optional.
+All old installed leaf paths remain; the nested umbrellas forward to the root
+entry points. The explicit manifest contains 29 core-package, seven optional
+commerce, two optional Telegram, two generic Bot API transport and one
+standalone kurlyk adapter entry points. Core does not include
+optional adapters, commerce, or Telegram. Installed-header tests check each
+enabled package inventory and every supported header as a first include.
 
 Integration provenance for the current `main` is explicit: PR #24 merged as
 `8abda4c`, PR #26 as `9e66a04`, PR #29 as `b03c778`, and PR #30 as `a1436bb`.
@@ -41,8 +156,9 @@ package export and transport remain planned for later milestones.
 
 M1 acceptance gates are complete: deterministic rendering, typed/versioned actions, stale-handle rejection, per-conversation ordering, bounded admission and shutdown, observable worker failure, and dispatcher quiescence are covered by the offline test suite and the Debug/Release plus sanitizer CI matrix. M2a adds snapshot/optimistic transaction semantics, schema metadata, commit outcomes, and reusable conformance tests. M2b adds typed sessions, deterministic FSM transitions, processed-update deduplication, and atomic minimal render-intent publication. M2c-a claims/fencing and the M2c-b reconciliation/outbox slice are implemented; canonical `LT1` target scoping, applied-target desired-revision fencing, bounded physical identities, mandatory TX2 context/fencing, fail-closed staging, injected-repository recovery, and deterministic Unknown/interleaving tests are now covered. M2c-c adds the merged storage-only acknowledgement baseline, target reservations, a finite claim budget, typed `UnknownOutcome` success resolution, desired-state fencing at delivery admission, monotonic lease renewal, and deterministic late-success/TX1→TX2→TX1 regressions. Durable adapters and complete cross-backend recovery conformance remain open.
 
-The Telegram application profile work is documentation-only planning. Typed
-gateway routing, headless handlers, payment-priority handling, forms/tickets,
+The Telegram application profile work remains staged planning beyond M3a.
+Typed gateway routing and headless-handler admission are implemented in the
+optional transport-neutral boundary; payment-priority handling, forms/tickets,
 commerce runtime, moderation, durable jobs and the three reference applications
 are not implemented; they are dependency-gated M3–M6 work described in the
 research profiles and roadmap. The optional `imtg_commerce` target now contains
@@ -61,7 +177,7 @@ audit contract must be accepted before a separate GUI target is implemented.
 | Area | Status | Evidence / next proof |
 |---|---|---|
 | Architecture and contracts | `contract-only` | Markdown documents in `docs/`; review links and invariants |
-| Header topology | `implemented` | [Header architecture guide](guides/header-architecture.md), [ADR 0011](adr/0011-hybrid-public-header-profile.md); eight root umbrellas, explicit manifest, compatibility shims, topology CTest and installed first-include tests |
+| Header topology | `implemented` | [Header architecture guide](guides/header-architecture.md), [ADR 0011](adr/0011-hybrid-public-header-profile.md); domain umbrellas and independently enabled optional components, explicit manifest, compatibility shims, topology CTest and installed first-include tests |
 | CMake `imtg_core` target and C++17 baseline | `implemented` | Root CMake target configures/builds; CTest executes offline core tests |
 | Typed identities and deterministic clock | `implemented` | `src/imtg/core/`; M1a equality/encoding/hash tests |
 | Immediate-Mode UI tree | `partial` | M1b implements immutable tree nodes, stable paths, RAII scopes, duplicate detection, and offline tests; components remain intentionally small |
@@ -71,7 +187,7 @@ audit contract must be accepted before a separate GUI target is implemented.
 | FSM and sessions | `implemented` | [SESSIONS_AND_FSM.md](contracts/SESSIONS_AND_FSM.md); `src/imtg/sessions/`; `imtg_session_tests` covers encoding, transitions, deduplication, conflicts, and atomic TX1 |
 | Storage protocol and in-memory backend | `implemented` | [STORAGE.md](contracts/STORAGE.md); `src/imtg/storage/storage.hpp`; fixture-based `imtg_storage_tests` conformance suite with revision, ABA, schema-gate, ownership, and commit-outcome coverage |
 | Durable repositories and MDBX backend | `partial` | M2d-a optional source-build `imtg_mdbx` target, pinned `mdbx-containers`/`libmdbx`, six-DBI profile, shared conformance and persistence/reopen tests; package export and crash proof remain M2d-b/M2e |
-| Telegram transport / kurlyk | `planned` | M3 adapter tests against fakes and documented API limits |
+| Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. Worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
 | Payment provider contracts and capability audit | `partial` | [PAYMENTS.md](contracts/PAYMENTS.md), [PAYMENT_PROVIDER_CAPABILITY_AUDIT.md](research/PAYMENT_PROVIDER_CAPABILITY_AUDIT.md), optional `imtg_commerce` identities, account-scoped eligibility, exact asset-scale validation, evidence binding, shared `CommitResult` payment transactions, explicit refund policies and `imtg_payment_contract_tests`; provider adapters, durable persistence, webhooks and onboarding remain future work |
 | Render intents, reconciliation, and outbox | `partial` | M2c-a claims/fencing, M2c-b canonical `LT1` target scoping, and M2c-c bounded delivery claims, dispatch admission, fenced acknowledgements, monotonic applied-target evidence, retry/Unknown policy, and supersession are merged; durable adapters and full cross-backend recovery remain future work |
 | Localization | `planned` | M4 catalog, fallback, and pluralization tests |
