@@ -34,3 +34,11 @@ Draft #51 or sibling PRs are historical evidence only. Required checks are:
 No check is implied by this gate list. Current results belong in the candidate
 PR's compact evidence table. No merge, tag or release is authorized by local
 validation. The original root worktree's unfinished rebase remains untouched.
+
+The ordinary MSVC Debug gateway allocation sweep excludes allocations at or
+below the iterator-debug proxy size because the standard library performs those
+allocations inside a `noexcept` string move before `UpdateRouter::receive()` is
+entered; injecting there terminates instead of producing an admission outcome.
+The diagnostic `--diagnose-allocations` path remains unrestricted and records
+that terminate boundary. GNU profiles retain unrestricted injection. This is a
+test-harness boundary, not a production exception-safety relaxation.

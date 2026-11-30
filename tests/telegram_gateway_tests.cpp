@@ -11,9 +11,12 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
+
+#include "allocation_diagnostic.hpp"
 
 namespace {
 
@@ -29,10 +32,23 @@ struct AllocationDiagnosticException final : std::exception {
 
 void* operator new(std::size_t size)
 {
-    if (g_fail_allocation_after >= 0 && g_fail_allocation_after-- == 0) {
+#if defined(_MSC_VER) && _ITERATOR_DEBUG_LEVEL != 0
+    // Iterator proxies allocate inside noexcept string moves, including the
+    // receive() argument move. Exclude this tiny size class, not just proxies.
+    const bool can_fail = allocation_diagnostic::enabled || size > sizeof(std::_Container_proxy);
+#else
+    constexpr bool can_fail = true;
+#endif
+    if (can_fail && g_fail_allocation_after >= 0 && g_fail_allocation_after-- == 0) {
         g_fail_allocation_after = -1;
         g_allocation_failed = true;
         g_worker_allocation_failed.store(true);
+#if defined(_MSC_VER)
+        if (allocation_diagnostic::enabled) {
+            allocation_diagnostic::out("TELEGRAM_INJECT\n", 16);
+            allocation_diagnostic::stack();
+        }
+#endif
         throw std::bad_alloc();
     }
     if (auto* memory = std::malloc(size == 0 ? 1 : size)) return memory;
@@ -140,8 +156,16 @@ void test_diagnostic_allocation_failure(imtg::ActionRegistry& actions)
 
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+#if defined(_MSC_VER)
+    allocation_diagnostic::install(
+        argc == 2 && std::string_view(argv[1]) == "--diagnose-allocations");
+    allocation_diagnostic::out("TELEGRAM_START\n", 15);
+#else
+    (void)argc;
+    (void)argv;
+#endif
     imtg::ManualClock clock(imtg::ClockTime{std::chrono::seconds{1}});
     imtg::PlainTokenCodec codec;
     imtg::ActionRegistry actions(codec, clock);
