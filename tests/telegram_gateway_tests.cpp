@@ -6,12 +6,56 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <mutex>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
+
+namespace {
+
+thread_local int g_fail_allocation_after = -1;
+thread_local bool g_allocation_failed = false;
+std::atomic<bool> g_worker_allocation_failed{false};
+
+struct AllocationDiagnosticException final : std::exception {
+    AllocationDiagnosticException(std::atomic<bool>& destroyed,
+                                  std::condition_variable& condition)
+        : m_destroyed(destroyed), m_condition(condition) {}
+    ~AllocationDiagnosticException() override
+    {
+        m_destroyed.store(true);
+        m_condition.notify_all();
+    }
+    const char* what() const noexcept override { return "diagnostic allocation"; }
+
+private:
+    std::atomic<bool>& m_destroyed;
+    std::condition_variable& m_condition;
+};
+
+} // namespace
+
+void* operator new(std::size_t size)
+{
+    if (g_fail_allocation_after >= 0 && g_fail_allocation_after-- == 0) {
+        g_fail_allocation_after = -1;
+        g_allocation_failed = true;
+        g_worker_allocation_failed.store(true);
+        throw std::bad_alloc();
+    }
+    if (auto* memory = std::malloc(size == 0 ? 1 : size)) return memory;
+    throw std::bad_alloc();
+}
+
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
+void* operator new[](std::size_t size) { return ::operator new(size); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); }
 
 namespace {
 
@@ -135,6 +179,31 @@ int main()
     CHECK(router.receive(text_update(17, 7, -100, 42, "/"))
           == imtg::telegram::UpdateOutcome::Invalid);
 
+    const std::string allocation_username(32, 'a');
+    imtg::telegram::RouterConfig allocation_config;
+    allocation_config.bot_username = allocation_username;
+    std::size_t allocation_handled = 0;
+    imtg::telegram::UpdateRouter allocation_router(runtime, allocation_config);
+    CHECK(allocation_router.add_route(imtg::telegram::Route{
+        imtg::telegram::UpdateKind::BotCommand, "start", {},
+        imtg::telegram::HandlerMode::Headless, {}, {},
+        [&allocation_handled](const imtg::telegram::UpdateContext&) {
+            ++allocation_handled;
+            return imtg::Result<void>();
+        }}));
+    auto allocation_update = text_update(
+        80, 7, -100, 42, "/start@" + allocation_username);
+    auto allocation_retry = text_update(
+        80, 7, -100, 42, "/start@" + allocation_username);
+    g_allocation_failed = false;
+    g_fail_allocation_after = 0;
+    CHECK(allocation_router.receive(std::move(allocation_update))
+          == imtg::telegram::UpdateOutcome::Rejected);
+    CHECK(g_allocation_failed);
+    g_fail_allocation_after = -1;
+    CHECK(allocation_router.receive(std::move(allocation_retry))
+          == imtg::telegram::UpdateOutcome::Accepted);
+
     imtg::telegram::UpdateRouter invalid_route_router(runtime);
     CHECK(!invalid_route_router.add_route(imtg::telegram::Route{
         imtg::telegram::UpdateKind::BotCommand,
@@ -202,6 +271,14 @@ int main()
         [](const imtg::telegram::UpdateContext&) -> imtg::Result<void> {
             throw 7;
         }}));
+    std::atomic<bool> diagnostic_destroyed{false};
+    CHECK(callback_router.add_route(imtg::telegram::Route{
+        imtg::telegram::UpdateKind::CallbackQuery, {}, "alloc-throw",
+        imtg::telegram::HandlerMode::Headless, {}, {},
+        [&diagnostic_destroyed, &condition](const imtg::telegram::UpdateContext&) -> imtg::Result<void> {
+            g_fail_allocation_after = 0;
+            throw AllocationDiagnosticException(diagnostic_destroyed, condition);
+        }}));
     CHECK(callback_router.receive(callback_update(3, 7, -100, 42, "save"))
           == imtg::telegram::UpdateOutcome::Accepted);
     CHECK(callback_router.receive(callback_update(4, 7, -101, 42, "save"))
@@ -221,6 +298,10 @@ int main()
           == imtg::telegram::UpdateOutcome::Accepted);
     CHECK(callback_router.receive(callback_update(9, 7, -100, 42, "throw-unknown"))
           == imtg::telegram::UpdateOutcome::Accepted);
+    const auto diagnostic_update = callback_update(18, 7, -100, 42, "alloc-throw");
+    g_worker_allocation_failed.store(false);
+    CHECK(callback_router.receive(diagnostic_update)
+          == imtg::telegram::UpdateOutcome::Accepted);
     {
         std::unique_lock<std::mutex> lock(mutex);
         CHECK(wait_bounded(condition, lock, [&outcomes] {
@@ -231,6 +312,16 @@ int main()
             return stale != outcomes.end() && failed >= 3;
         }));
     }
+    {
+        std::unique_lock<std::mutex> diagnostic_lock(mutex);
+        CHECK(wait_bounded(condition, diagnostic_lock, [&diagnostic_destroyed] {
+            return diagnostic_destroyed.load();
+        }));
+    }
+    CHECK(g_worker_allocation_failed.load());
+    g_fail_allocation_after = -1;
+    CHECK(callback_router.receive(diagnostic_update)
+          == imtg::telegram::UpdateOutcome::Duplicate);
     CHECK(callback_router.receive(callback_update(6, 7, -100, 42, "fail"))
           == imtg::telegram::UpdateOutcome::Duplicate);
 
@@ -492,6 +583,60 @@ int main()
     CHECK(lifetime_runtime.shutdown());
     CHECK(lifetime_handled == 1);
 
+    // A fail-stop worker may discard an admitted queued callback. Its RAII
+    // reservation is released when the runtime destroys that queued task;
+    // no callback or completion history entry is fabricated.
+    std::mutex discarded_mutex;
+    std::condition_variable discarded_condition;
+    bool discarded_started = false;
+    bool discarded_release = false;
+    std::size_t discarded_handled = 0;
+    auto discarded_config = test_runtime_config(2);
+    discarded_config.fail_ready_requeue = true;
+    imtg::ReferenceRuntime discarded_runtime(
+        actions, {}, {}, {}, discarded_config);
+    imtg::telegram::UpdateRouter discarded_router(discarded_runtime);
+    CHECK(discarded_router.add_route(imtg::telegram::Route{
+        imtg::telegram::UpdateKind::TextMessage, {}, {},
+        imtg::telegram::HandlerMode::Headless, {}, {},
+        [&discarded_mutex, &discarded_condition, &discarded_started,
+         &discarded_release, &discarded_handled](const imtg::telegram::UpdateContext& context) {
+            const auto update_id = context.update.update_id;
+            std::unique_lock<std::mutex> lock(discarded_mutex);
+            ++discarded_handled;
+            if (update_id == 90) {
+                discarded_started = true;
+                discarded_condition.notify_all();
+                discarded_condition.wait(lock, [&discarded_release] {
+                    return discarded_release;
+                });
+            }
+            return imtg::Result<void>();
+        }}));
+    const auto discarded_update = text_update(90, 44, -410, 42, "first");
+    const auto discarded_retry = text_update(91, 44, -410, 42, "queued");
+    CHECK(discarded_router.receive(discarded_update)
+          == imtg::telegram::UpdateOutcome::Accepted);
+    {
+        std::unique_lock<std::mutex> lock(discarded_mutex);
+        CHECK(wait_bounded(discarded_condition, lock, [&discarded_started] {
+            return discarded_started;
+        }));
+    }
+    CHECK(discarded_router.receive(discarded_retry)
+          == imtg::telegram::UpdateOutcome::Accepted);
+    {
+        std::lock_guard<std::mutex> lock(discarded_mutex);
+        discarded_release = true;
+    }
+    discarded_condition.notify_all();
+    CHECK(!discarded_runtime.shutdown());
+    CHECK(discarded_runtime.discarded_task_count() == 1);
+    CHECK(discarded_handled == 1);
+    CHECK(discarded_router.receive(text_update(91, 44, -410, 42, "queued"))
+          == imtg::telegram::UpdateOutcome::Closed);
+
     CHECK(runtime.shutdown());
+    CHECK(allocation_handled == 1);
     return 0;
 }

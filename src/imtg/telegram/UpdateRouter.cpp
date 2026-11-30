@@ -152,6 +152,39 @@ struct UpdateRouter::DeduplicationState {
     const std::size_t max_seen_updates;
 };
 
+struct UpdateRouter::Reservation {
+    Reservation(std::shared_ptr<DeduplicationState> state, UpdateIdentity identity) noexcept
+        : m_state(std::move(state)), m_identity(identity) {}
+
+    ~Reservation()
+    {
+        if (!m_is_reserved) return;
+        std::lock_guard<std::mutex> lock(m_state->mutex);
+        m_state->reserved_updates.erase(m_identity);
+    }
+
+    void arm() noexcept { m_is_reserved = true; }
+
+    void complete() noexcept
+    {
+        if (!m_is_reserved) return;
+        std::lock_guard<std::mutex> lock(m_state->mutex);
+        if (m_state->seen_order.size() < m_state->max_seen_updates) {
+            m_state->seen_order.push_back(m_identity);
+        } else {
+            m_state->reserved_updates.erase(m_state->seen_order[m_state->next_completed]);
+            m_state->seen_order[m_state->next_completed] = m_identity;
+            m_state->next_completed = (m_state->next_completed + 1) % m_state->max_seen_updates;
+        }
+        m_is_reserved = false;
+    }
+
+private:
+    const std::shared_ptr<DeduplicationState> m_state;
+    const UpdateIdentity m_identity;
+    bool m_is_reserved = false;
+};
+
 UpdateRouter::UpdateRouter(ReferenceRuntime& runtime,
                            RouterConfig config,
                            OutcomeSink outcome_sink)
@@ -307,38 +340,17 @@ UpdateRouter::RoutePtr UpdateRouter::select_route(const Update& update) const
     return wildcard_callback;
 }
 
-void UpdateRouter::forget(const UpdateIdentity& identity)
-{
-    std::lock_guard<std::mutex> lock(m_deduplication->mutex);
-    m_deduplication->reserved_updates.erase(identity);
-}
-
-void UpdateRouter::complete(const std::shared_ptr<DeduplicationState>& state,
-                            const UpdateIdentity& identity) noexcept
-{
-    std::lock_guard<std::mutex> lock(state->mutex);
-    if (state->reserved_updates.find(identity) == state->reserved_updates.end()) return;
-    if (state->seen_order.size() < state->max_seen_updates) {
-        state->seen_order.push_back(identity);
-    } else {
-        state->reserved_updates.erase(state->seen_order[state->next_completed]);
-        state->seen_order[state->next_completed] = identity;
-        state->next_completed = (state->next_completed + 1) % state->max_seen_updates;
-    }
-}
-
 UpdateOutcome UpdateRouter::receive(Update update)
 {
-    const auto outcome = [&]() -> UpdateOutcome {
-        const auto identity = UpdateIdentity{update.bot_id, update.update_id};
-        const auto deduplication = m_deduplication;
-        if (!validate(update)) return UpdateOutcome::Invalid;
-
-        RoutePtr route;
-        MiddlewareList middleware;
-        ConversationKey key;
-        bool reserved = false;
+    const auto outcome = [this, &update]() -> UpdateOutcome {
         try {
+            if (!validate(update)) return UpdateOutcome::Invalid;
+            const auto identity = UpdateIdentity{update.bot_id, update.update_id};
+            const auto deduplication = m_deduplication;
+            RoutePtr route;
+            MiddlewareList middleware;
+            ConversationKey key;
+            std::shared_ptr<Reservation> reservation;
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
                 if (!m_accepting) return UpdateOutcome::Closed;
@@ -353,9 +365,11 @@ UpdateOutcome UpdateRouter::receive(Update update)
                 auto conversation = make_conversation_key(update);
                 if (!conversation) return UpdateOutcome::Invalid;
                 key = conversation.value();
+                // Prepare ownership before insertion; arming after success cannot allocate.
+                reservation = std::make_shared<Reservation>(deduplication, identity);
                 const auto insertion = deduplication->reserved_updates.insert(identity);
                 if (!insertion.second) return UpdateOutcome::Duplicate;
-                reserved = true;
+                reservation->arm();
                 // The in-flight reservation is the admission record. Completed
                 // history is updated only after the callback returns.
                 middleware = m_middleware;
@@ -365,7 +379,7 @@ UpdateOutcome UpdateRouter::receive(Update update)
             const auto sink = m_outcome_sink;
             const auto accepted = m_runtime.submit_callback(
                 key,
-                [deduplication, identity, route, middleware, context = std::move(context), sink]() mutable
+                [reservation, route, middleware, context = std::move(context), sink]() mutable
                     -> Result<void> {
                     const auto report = [&sink, &context](UpdateOutcome outcome, const Error& error) {
                         if (!sink) return;
@@ -375,60 +389,57 @@ UpdateOutcome UpdateRouter::receive(Update update)
                         for (const auto& policy : *middleware) {
                             const auto result = policy(context);
                             if (!result) {
+                                reservation->complete();
                                 report(UpdateOutcome::Rejected, result.error());
-                                complete(deduplication, identity);
                                 return result;
                             }
                         }
                         const auto binding = validate_binding(route->binding, context);
                         if (!binding) {
+                            reservation->complete();
                             report(UpdateOutcome::Unauthorized, binding.error());
-                            complete(deduplication, identity);
                             return binding;
                         }
                         if (route->authorize) {
                             const auto result = route->authorize(context);
                             if (!result) {
+                                reservation->complete();
                                 report(UpdateOutcome::Unauthorized, result.error());
-                                complete(deduplication, identity);
                                 return result;
                             }
                         }
                         if (route->check_stale) {
                             const auto result = route->check_stale(context);
                             if (!result) {
+                                reservation->complete();
                                 report(UpdateOutcome::Stale, result.error());
-                                complete(deduplication, identity);
                                 return result;
                             }
                         }
                         const auto result = route->handler(context);
+                        reservation->complete();
                         if (!result) report(UpdateOutcome::HandlerFailed, result.error());
-                        complete(deduplication, identity);
                         return result;
                     } catch (const std::exception& exception) {
+                        reservation->complete();
                         const Error error{ErrorCode::HandlerUnavailable, exception.what()};
                         report(UpdateOutcome::HandlerFailed, error);
-                        complete(deduplication, identity);
                         return error;
                     } catch (...) {
+                        reservation->complete();
                         const Error error{ErrorCode::HandlerUnavailable,
                                           "telegram route callback threw an unknown exception"};
                         report(UpdateOutcome::HandlerFailed, error);
-                        complete(deduplication, identity);
                         return error;
                     }
                 });
             if (accepted) return UpdateOutcome::Accepted;
-            forget(identity);
             return accepted.error().code == ErrorCode::QueueFull
                 ? UpdateOutcome::QueueFull
                 : accepted.error().code == ErrorCode::InvalidState
                     ? UpdateOutcome::Closed : UpdateOutcome::Rejected;
         } catch (...) {
-            // Admission is fail-closed: a failed allocation or callback wrapper
-            // construction must not consume the deduplication slot permanently.
-            if (reserved) forget(identity);
+            // Reservation ownership unwinds even when error construction fails.
             return UpdateOutcome::Rejected;
         }
     }();

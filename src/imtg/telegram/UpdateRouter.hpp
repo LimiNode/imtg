@@ -188,6 +188,9 @@ public:
     ///       remains reserved until the callback completes. The bounded completed
     ///       history therefore cannot evict an in-flight update or admit an
     ///       automatic retry after middleware or handler failure.
+    ///       Unfinished reservations are released if admission fails, callback
+    ///       diagnostics cannot be constructed, or the runtime discards the task.
+    ///       Internal admission/validation allocation failures return `Rejected`.
     [[nodiscard]] UpdateOutcome receive(Update update);
 
     /// \brief Stops new intake while accepted callbacks drain in `ReferenceRuntime`.
@@ -195,6 +198,7 @@ public:
 
 private:
     struct DeduplicationState;
+    struct Reservation;
 
     struct UpdateIdentityHash {
         std::size_t operator()(const UpdateIdentity& value) const noexcept;
@@ -207,10 +211,6 @@ private:
     [[nodiscard]] Result<ConversationKey> make_conversation_key(const Update& update) const;
     [[nodiscard]] RoutePtr select_route(const Update& update) const;
     [[nodiscard]] bool matches(const Route& route, const Update& update) const;
-    void forget(const UpdateIdentity& identity);
-    static void complete(const std::shared_ptr<DeduplicationState>& state,
-                         const UpdateIdentity& identity) noexcept;
-
     ReferenceRuntime& m_runtime;
     const RouterConfig m_config;
     OutcomeSink m_outcome_sink;
