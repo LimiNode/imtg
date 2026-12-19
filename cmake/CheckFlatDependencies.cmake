@@ -17,7 +17,11 @@ foreach(entry IN LISTS entries)
     if(entry STREQUAL "")
         continue()
     endif()
-    if(NOT entry MATCHES "^ [0-9a-f]+ (external/[^/ ]+)( |$)")
+    # `git submodule status` prefixes a checked-out commit with a space and
+    # marks an uncommitted submodule with `+`; both are valid local states for
+    # this audit, while a leading `-` still means the direct dependency is not
+    # initialized.
+    if(NOT entry MATCHES "^[ +][0-9a-f]+ (external/[^/ ]+)( |$)")
         message(FATAL_ERROR "Dependency must be a pinned, initialized direct sibling: ${entry}")
     endif()
     list(APPEND paths "${CMAKE_MATCH_1}")

@@ -6,10 +6,10 @@ Only direct, pinned Git submodules are managed by imtg here:
 | --- | --- | --- |
 | `libmdbx` | erthink/libmdbx | `5315e9905b525a0a183b76fc787317c51076f944` (v0.13.12) |
 | `mdbx-containers` | LimiNode/mdbx-containers | `4ab32b5eab3cdfce95d1a6c0f05f566019793ec4` |
-| `json` | nlohmann/json | `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee` (same pin as reviewed kurlyk baseline) |
+| `json` | nlohmann/json | `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee` (same pin used by Kurlyk `v1.2.0`) |
 | `log-it-cpp` | LimiNode/log-it-cpp | `659c38eef86cb3cbab448fb76852641830a89430` (v1.0.2) |
 | `time-shield-cpp` | LimiNode/time-shield-cpp | `d5f1203f24341e4146af35d5bb36e762056d181f` (v2.0.0) |
-| `kurlyk` | LimiNode/kurlyk | `72373420175a8414f84307f3b1f59709ce234e5a` (corrective #51, based on response-limit #50) |
+| `kurlyk` | LimiNode/kurlyk | `509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d` (`v1.2.0`) |
 | `asio` | chriskohlhoff/asio | `03cf5f86a780dd102f1cdd3a59d1244d12143e46` |
 | `Simple-WebSocket-Server` | LimiNode/Simple-WebSocket-Server | `de7cb7c39edd6b4178adcc3f5f17d219720b3cdb` |
 | `Simple-Web-Server` | eidheim/Simple-Web-Server (GitLab) | `546895a93a29062bb178367b46c7afb72da9881e` (loopback tests only) |
@@ -81,7 +81,8 @@ package dependency. The same pin can later be reused by a kurlyk adapter.
 `imtg::telegram_kurlyk` adapter. Its source provider requires CMake 3.21 or
 newer. Existing `kurlyk::kurlyk` or `kurlyk` targets are reused before inspecting
 provider paths; otherwise imtg adds the direct sibling with
-`KURLYK_ALLOW_DOWNLOADS=OFF`. CURL and OpenSSL targets/packages are reused first.
+`KURLYK_ALLOW_DOWNLOADS=OFF`. The pinned provider is Kurlyk `v1.2.0`;
+CURL and OpenSSL targets/packages are reused first.
 On MinGW the pinned binary siblings are a fallback; other platforms require
 system CURL/OpenSSL packages. Standalone Asio and Simple-WebSocket-Server use
 the direct sibling providers when parent targets are absent. No nested kurlyk

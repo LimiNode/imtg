@@ -8,7 +8,9 @@
 - Merged main base: `bb461d62c0f24bf50cc688820844a04b09f064ce` (#36 included).
 - Previous Draft #51: `587220781dab18f2c2e1e343e22997abdc04ea87`.
 - Recomposition merge: `58b084a`; both parents remain reachable.
-- No direct dependency pin changed. Incoming HTTP/webhooks, MDBX formats,
+- The original recomposition did not change a direct dependency pin. This
+  follow-up advances `external/kurlyk` to released `v1.2.0` at
+  `509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d`; incoming HTTP/webhooks, MDBX formats,
   transaction ownership and new upstream CAS/binding APIs are outside this fix.
 
 ## Corrections and distinguishing checks

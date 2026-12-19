@@ -36,8 +36,8 @@ The optional adapter is tested with a local persistence/reopen consumer; its
 installed-package export remains a later M2d-b boundary.
 
 The optional `IMTG_BUILD_TELEGRAM_TRANSPORT` slice uses nlohmann/json privately
-at `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee`, the JSON gitlink selected by
-`kurlyk@b62cd53f672c47b74bb14d762ea9dc59a9df19ce`. It is a flat
+at `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee`, the JSON gitlink used by
+Kurlyk `v1.2.0`. It is a flat
 `external/json` submodule, initialized explicitly and non-recursively. Its MIT
 notice is installed with the optional adapter, while its headers and package
 lookup do not enter imtg's installed public contract. Core-only and the base
@@ -52,9 +52,10 @@ license distribution; imtg installs the MIT notice only for its own source
 provider.
 
 `IMTG_BUILD_TELEGRAM_KURLYK=ON` optionally supplies the concrete HTTP adapter.
-It requires the generic transport option and a kurlyk target with the bounded
-response contract from upstream #50. The pinned source is the flat-dependency
-corrective #51 at `72373420175a8414f84307f3b1f59709ce234e5a`.
+It requires the generic transport option and Kurlyk `v1.2.0`, whose released
+contract includes bounded receive memory, cancellation and offline provider
+resolution. The pinned source is
+`509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d`.
 Existing parent kurlyk targets win before source-path checks. Source fallback
 is offline and reuses parent/system CURL, OpenSSL, Asio and
 Simple-WebSocket-Server targets before direct sibling providers. Its installed

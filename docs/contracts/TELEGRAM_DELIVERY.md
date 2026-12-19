@@ -79,9 +79,10 @@ Enable `IMTG_BUILD_TELEGRAM`, `IMTG_BUILD_TELEGRAM_TRANSPORT` and
 `imtg::telegram_kurlyk`; an installed consumer requests the `telegram_kurlyk`
 component. Neither the generic transport umbrella nor core includes this
 implementation. Source integration uses the exact flat dependency pins in
-[external](../../external/README.md), including the receive-body corrective
-and offline provider resolution in upstream kurlyk #50/#51. These upstream
-Draft changes require independent acceptance before merge.
+[external](../../external/README.md). The pinned Kurlyk `v1.2.0` release
+supplies the receive-memory bound, cancellation lifecycle and offline provider
+resolution used by this adapter. The outgoing adapter remains a Draft imtg
+integration until its own independent review is complete.
 
 `KurlykHttpTransport` copies request data into an isolated kurlyk group and
 always sets a positive `max_response_body_bytes`. It disables redirects,
@@ -133,9 +134,9 @@ neither HTTPS trust deployment nor successful live Telegram delivery.
 
 ### Next-stage incoming webhook boundary
 
-The optional general HTTP-server foundation is an independent upstream kurlyk
-Draft (#52), not an imtg webhook implementation. Its bounded loopback listener
-and abortive stop do not establish TLS/public deployment, durable intake or
+The optional general HTTP-server foundation is included in Kurlyk `v1.2.0`,
+but it is not an imtg webhook implementation. Its bounded loopback listener and
+abortive stop do not establish TLS/public deployment, durable intake or
 Telegram update handling. A later imtg adapter must:
 
 - authenticate `X-Telegram-Bot-Api-Secret-Token` before runtime admission;

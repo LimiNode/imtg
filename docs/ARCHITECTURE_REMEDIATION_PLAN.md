@@ -23,7 +23,7 @@ does not integrate the incoming kurlyk server. See the
 | B4. UI builder exception safety (I1) | A source baseline | Allocation failure during node, parent-link or scope-stack mutation leaves either unchanged state or a failed render, never a successful orphan tree |
 | B5. Checked time and typed ordering (TC-01, TC-03, TC-04) | A source baseline | Extreme token expiry and ManualClock conversion/addition do not overflow; typed ConversationKey ordering is allocation-free, numeric and consistent; wire encoding unchanged |
 | B6. Stable payment provider identity (I3) | A source baseline | Provider lookup has no owning-string allocation inside a noexcept identity operation; implementations, callers, contract and tests change together |
-| C. Neutral kurlyk server boundaries | Accepted kurlyk #52 | DTO-only include needs no vendors; compile-time fake backend and existing network tests pass; C++11/17, install bridge, combined client/server consumer and lifecycle preserved |
+| C. Neutral kurlyk server boundaries | Accepted in released Kurlyk `v1.2.0` | DTO-only include needs no vendors; compile-time fake backend and existing network tests pass; C++11/17, install bridge, combined client/server consumer and lifecycle preserved |
 | D1. MDBX provider resolution | B2 | Existing compatible target precedes explicit provider and own pinned source; absent unused paths are ignored; parent normal/cache options preserved; offline failure and real consumer fixture |
 | D2. Storage decomposition and existing table API reuse | B2, D1 | Preopened long-lived wrappers, one explicit transaction, native read-your-writes, metadata-only pending; previous bytes reopen; multi-table commit/rollback, binary data, ranges and ownership tests |
 | E1. Header audit enforcement | A source baseline | Resolve real public/private/source-only edges; detect quoted and spaced includes, upward edges and cycles with negative fixtures; include MDBX sources |
@@ -52,7 +52,7 @@ individual PR is not combined-tree evidence.
 | B5 | [imtg #49](https://github.com/LimiNode/imtg/pull/49), `652c1019acedf4dd6ebc522d8d012ec1a326bcf7` | Checked duration conversion/addition and numeric ordering; both workflows succeeded; independent review remains. Full TimeShield integration remains F |
 | B6 | [imtg #48](https://github.com/LimiNode/imtg/pull/48), `a4d1d311f9efd8aa759277bb2bd9138f1e56fbb7` | Lifetime-bound provider identity reference and long-ID allocation prohibition; both workflows succeeded; independent review remains |
 | E1 | [imtg #50](https://github.com/LimiNode/imtg/pull/50), `f890961f30d5da4e39a95986d197dac0f2c39c6d` | Real include graph, source-only classification and 15 fixtures; both workflows succeeded; independent review remains |
-| C | [kurlyk #53](https://github.com/LimiNode/kurlyk/pull/53), `c59795c8a05fa4ed2a167273b6dcad94d386cf3e` | Separate server slice, current 10/10 succeeded; review/incorporate before merging #52. Not exercised by imtg's outgoing composition |
+| C | Kurlyk `v1.2.0` (`509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d`) | Neutral server slice is released upstream; it is not exercised by imtg's outgoing composition and does not provide an imtg webhook |
 
 These source HEADs are composed separately from #42 in
 Draft [#51](https://github.com/LimiNode/imtg/pull/51),

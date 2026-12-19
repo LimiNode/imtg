@@ -142,14 +142,13 @@ codes and `parameters.retry_after`, and preserves timeout/cancellation and
 `UnknownOutcome` without retries or an idempotency claim. No `kurlyk` dependency
 or worker is included; JSON parsing is a private pinned source dependency.
 **M3b-a concrete adapter:** the separately enabled `imtg::telegram_kurlyk`
-target supplies receive-bounded HTTP through pinned kurlyk #50/#51, with no
+target supplies receive-bounded HTTP through released Kurlyk `v1.2.0`, with no
 automatic retry or redirect. The application owns the shared asynchronous
-worker and shutdown. This Draft dependency stack is not accepted or merged
-merely because a local loopback/package test passes; upstream exact HEADs
-require independent review. HTTPS/live Telegram acceptance is not claimed.
+worker and shutdown. The upstream dependency is released; the imtg adapter is
+still a Draft integration and its own exact-head review remains required.
+HTTPS/live Telegram acceptance is not claimed.
 
-**Next incoming slice:** review optional kurlyk HTTP-server foundation #52
-independently, then add Telegram secret authentication, endpoint-owned bot
+**Next incoming slice:** add Telegram secret authentication, endpoint-owned bot
 identity, bounded JSON-to-DTO routing, overload rejection and polling/webhook
 exclusivity in a separate imtg PR. Durable webhook acknowledgement requires a
 persisted inbox; RAM runtime admission alone never promises crash survival.

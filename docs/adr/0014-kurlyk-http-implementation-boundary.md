@@ -1,6 +1,6 @@
 # ADR 0014: isolated outgoing kurlyk implementation
 
-**Status:** implementation proposed in a Draft PR; upstream dependencies pending review.
+**Status:** implementation proposed in a Draft PR; upstream Kurlyk `v1.2.0` is released.
 **Owner:** transport/build maintainers.
 **Scope:** concrete outgoing HTTP, optional package and flat network providers.
 **Review trigger:** upstream lifecycle/body-limit changes, new platform provider,
@@ -9,10 +9,10 @@ or incoming webhook implementation.
 ## Context
 
 ADR 0013 established the injected synchronous HTTP boundary and conservative
-Telegram outcomes. kurlyk #50 bounds bytes in the libcurl write callback;
-#51 supports offline, flat provider resolution. A concrete implementation can
-now use these contracts without another HTTP client or a temporary post-buffer
-size check. Incoming HTTP is a different ownership and acknowledgement boundary.
+Telegram outcomes. Kurlyk `v1.2.0` supplies the bounded receive-memory,
+cancellation and offline/flat-provider contracts. A concrete implementation can
+use these contracts without another HTTP client or a temporary post-buffer size
+check. Incoming HTTP is a different ownership and acknowledgement boundary.
 
 ## Decision
 
@@ -43,10 +43,10 @@ An application must keep asynchronous worker progress through pending cleanup
 and provide a valid Windows PEM trust bundle. Cancellation does not retract a
 remote operation. Tests need actual loopback exchanges plus installed and
 parent-target consumers, not only fake HTTP responses. Independent review of
-the pinned upstream stack remains a merge gate.
+the imtg adapter remains a merge gate.
 
 A per-adapter worker would compete with the shared application lifecycle. A
 second HTTP implementation or post-buffer truncation would bypass the accepted
 limit contract. A combined incoming webhook/server PR would obscure different
 TLS, authentication and durable-ACK requirements. The optional upstream server
-foundation (#52) and later imtg webhook therefore remain separate changes.
+foundation and later imtg webhook therefore remain separate changes.

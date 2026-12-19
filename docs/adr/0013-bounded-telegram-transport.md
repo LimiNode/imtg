@@ -49,13 +49,14 @@ Reviewed against official Telegram documentation on 2026-11-20:
 - lost `sendMessage` responses cannot silently create a duplicate send;
 - method-specific retry and outbox acknowledgement remain later M3b/M3c work.
 
-### Initial upstream blocking evidence
+### Initial upstream blocking evidence (historical)
 
 The originally reviewed `kurlyk@b62cd53f672c47b74bb14d762ea9dc59a9df19ce`
 [receive handler](https://github.com/LimiNode/kurlyk/blob/b62cd53f672c47b74bb14d762ea9dc59a9df19ce/include/kurlyk/http/HttpRequestManager/HttpRequestHandler.hpp#L197)
 appends chunks to the complete response before invoking the streaming callback.
 It has no receive-time body cap, so streaming cancellation alone does not meet
 this boundary's hard response limit. This initially deferred the concrete
-adapter. Upstream corrective #50 now supplies the required receive/abort
-facility; the dependent Draft implementation follows ADR 0014 and remains
-gated on independent acceptance of that upstream change and flat-provider #51.
+adapter. Upstream corrective work is now released in Kurlyk `v1.2.0`, which
+supplies the required receive-memory and cancellation facilities. The concrete
+adapter still has its own independent review gate; this historical note is not
+a claim that the old Draft upstream PRs remain open.
