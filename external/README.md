@@ -69,13 +69,19 @@ that implicit package lookup cannot override explicit/pinned sources, and that
 absent providers fail before a download-capable fallback is entered. These
 source-build fixtures do not establish the M2d-b installed adapter contract.
 
-`json` is a private MIT-licensed parser for `imtg::telegram_transport` only.
-Without a parent-owned `nlohmann_json::nlohmann_json` target, that option requires
+`json` is the private MIT-licensed parser for `imtg::telegram_transport` and
+the GM1 storage codec in `imtg::moderation`. Neither exposes a JSON DOM.
+Without a parent-owned `nlohmann_json::nlohmann_json` target, either option requires
 explicit non-recursive initialization of `external/json`;
 normal configuration performs no download. Its headers are compiled privately
 without invoking upstream CMake installation, tests or downloads. The optional
 installed package includes its MIT notice but neither JSON headers nor a JSON
-package dependency. The same pin can later be reused by a kurlyk adapter.
+package dependency. Both use the same direct pin.
+
+The [guardian example](../examples/guardian-bot/README.md) also uses
+`OpenSSL::Crypto` for the moderation component. The component can be built
+without Kurlyk, libcurl or MDBX; its [dependency contract](../docs/guides/dependencies.md)
+applies both in-tree and after installation.
 
 `IMTG_BUILD_TELEGRAM_KURLYK=ON` adds the optional concrete
 `imtg::telegram_kurlyk` adapter. Its source provider requires CMake 3.21 or

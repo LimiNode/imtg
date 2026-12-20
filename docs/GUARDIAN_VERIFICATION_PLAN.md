@@ -64,10 +64,10 @@ P = [protocol](../tests/guardian_protocol_tests.cpp), M =
 |---|---|
 | 1–2. Duplicate / concurrent identities | M callbacks_and_trust, C fallback: replay the same event, then report the subject again by another source; keep one reservation. |
 | 3–5. Foreign, stale or modified click | M callbacks_and_trust: check the response slot and unchanged revision, including different origin, bot, scope and expiration. |
-| 6. Reopen | M reopen (MDBX): compare persisted progress, layout, expiry and signed button, continue and strand an admission across the next close. |
+| 6. Reopen | M reopen and C resume_pending_keyboard (MDBX): compare progress, layout, expiry and signed button, replay a committed click, resume the pending edit and separately strand an admission across a close. |
 | 7. Last click vs expiry | M last_click_versus_expiry: one winner and one decision; stale revision cannot apply again. |
 | 8–9. Lost response | M unknown_and_retries, storage_faults; C negative_controls: no guessed success, repeated edit or follow-up sanction. |
-| 10. Override | M sanction_and_fences, changed_policy_and_close_deadline, external_override: deny the old claim, preserve cleanup without fabricating trust. |
+| 10. Override | M sanction_and_fences, changed_policy_and_close_deadline, external_override and C conditional_unban: deny the old claim, preserve cleanup without fabricating trust and retain a changed ban. |
 | 11–12. Trust and bot policy | M callbacks_and_trust, rights_bounds_and_admin; C commands: trusted return, ignore/reject real bots, refuse unauthorized commands. |
 | 13. Flood | M rights_bounds_and_admin: 1,000 additional subjects after saturation, stable row count and paged expiry. |
 | 14. Isolation and overload | P polling, overload: inject failed admission and fail-stop, keep another key progressing, retain the incomplete suffix. |

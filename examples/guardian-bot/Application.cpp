@@ -204,6 +204,7 @@ bool Application::arrival(std::int64_t id, const data::Chat& chat, const data::U
                           std::int64_t date, std::optional<imtg::ChatId> contact)
 {
     if (!(chat.id == m_repository.scope().chat) || subject.id == m_bot.id
+        || (chat.type != data::ChatType::Group && chat.type != data::ChatType::Supergroup)
         || (!contact && chat.type != data::ChatType::Supergroup)) {
         return true;
     }
@@ -273,7 +274,8 @@ bool Application::process(const data::Update& update)
         }
     }
     if (const auto* message = std::get_if<data::Message>(&update.payload)) {
-        if (!(message->chat.id == m_repository.scope().chat)) {
+        if (!(message->chat.id == m_repository.scope().chat)
+            || (message->chat.type != data::ChatType::Group && message->chat.type != data::ChatType::Supergroup)) {
             return true;
         }
         for (const auto& subject : message->new_chat_members) {
@@ -315,7 +317,10 @@ Application::Preflight Application::preflight(const mod::DeliveryTicket& ticket)
             ? Preflight::Overridden : Preflight::Ready;
     }
     if (ticket.operation == Operation::Unban) {
-        return subject->status == data::MemberStatus::Kicked ? Preflight::Ready : Preflight::Overridden;
+        // Our remove operation always bans indefinitely before conditional unban.
+        // A timed ban is positive evidence of an intervening administrative change.
+        return subject->status == data::MemberStatus::Kicked && subject->until_date == 0
+            ? Preflight::Ready : Preflight::Overridden;
     }
     if (!subject->is_member) {
         return Preflight::Overridden;

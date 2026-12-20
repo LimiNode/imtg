@@ -1,5 +1,10 @@
 #include "Application.hpp"
 
+#ifdef IMTG_TEST_MDBX
+#include <imtg/storage/mdbx_storage.hpp>
+#include <filesystem>
+#endif
+
 #include "test_support.hpp"
 
 #include <algorithm>
@@ -35,6 +40,8 @@ public:
     bool joined{};
     bool changed{};
     bool restricted{};
+    bool banned{};
+    std::int64_t ban_until{};
     bool fail_edit{};
     bool rate_limit{};
     bool denied{};
@@ -81,6 +88,9 @@ public:
                     + (restrict_right ? "true" : "false") + "}";
             } else if (body.find("user_id=70") != std::string::npos) {
                 payload = R"({"user":)" + owner + (admin ? R"(,"status":"creator"})" : R"(,"status":"member"})");
+            } else if (banned) {
+                payload = R"({"user":)" + human + R"(,"status":"kicked","until_date":)"
+                    + std::to_string(ban_until) + "}";
             } else if (restricted) {
                 payload = R"({"user":)" + human + R"(,"status":"restricted","is_member":true,"until_date":1700000150,)"
                     + R"("can_send_messages":false,"can_send_audios":false,"can_send_documents":false,"can_send_photos":false,"can_send_videos":false,"can_send_video_notes":false,"can_send_voice_notes":false,"can_send_polls":false,"can_send_other_messages":false,"can_add_web_page_previews":false,"can_react_to_messages":false,"can_edit_tag":false,"can_change_info":false,"can_invite_users":false,"can_pin_messages":false,"can_manage_topics":false})";
@@ -100,6 +110,12 @@ public:
             restricted = body.find("until_date=0") == std::string::npos;
         } else if (method == "approveChatJoinRequest") {
             joined = true;
+        } else if (method == "banChatMember") {
+            restricted = joined = false;
+            banned = true;
+        } else if (method == "unbanChatMember") {
+            banned = false;
+            invalid = invalid || body.find("only_if_banned=true") == std::string::npos;
         }
         return {transport::HttpResponse{200, {}, R"({"ok":true,"result":)" + payload + "}"}, {}, true};
     }
@@ -129,10 +145,10 @@ data::Update command(std::int64_t id, const std::string& text)
 }
 
 struct Scenario {
-    explicit Scenario(mod::Presets preset = mod::Presets::Digits)
+    explicit Scenario(mod::Presets preset = mod::Presets::Digits, imtg::IStorageBackend* persistent = nullptr)
         : config(options(preset)), api("91:fixture", http),
           identity(api.execute(data::GetMe{}).me.value()),
-          app(api, clock, backend, identity, config, random),
+          app(api, clock, persistent ? *persistent : backend, identity, config, random),
           actions(codec, clock), runtime(actions, {}, {}, {}),
           poller({91}, api, runtime, [this](const data::Update& item) { return app.process(item); })
     {
@@ -158,33 +174,39 @@ struct Scenario {
         return app.repository().active(subject).value().value();
     }
 
-    void solve(imtg::ChatId origin)
+    std::string choice(imtg::ChatId origin, std::size_t step)
     {
         mod::ChallengeRenderer renderer(config.key);
-        const auto size = active().puzzle.expected_sequence.size();
-        for (std::size_t step = 0; step < size; ++step) {
-            const auto current = active();
-            CHECK(current.status == mod::ChallengeStatus::AwaitingInput);
-            const auto keyboard = renderer.keyboard(current).value();
-            std::string token;
-            for (const auto& row : keyboard.inline_keyboard) {
-                for (const auto& button : row) {
-                    if (button.text == current.puzzle.expected_sequence.at(step)) {
-                        token = button.callback_data;
-                    }
+        const auto current = active();
+        CHECK(current.status == mod::ChallengeStatus::AwaitingInput);
+        const auto keyboard = renderer.keyboard(current).value();
+        std::string token;
+        for (const auto& row : keyboard.inline_keyboard) {
+            for (const auto& button : row) {
+                if (button.text == current.puzzle.expected_sequence.at(step)) {
+                    token = button.callback_data;
                 }
             }
-            CHECK(token.size() == 64);
-            const auto source = origin == group ? chat : R"({"type":"private","id":12345})";
-            poll(std::string(R"({"update_id":)") + std::to_string(20 + step)
-                 + R"(,"callback_query":{"id":"query)" + std::to_string(step)
-                 + R"(","chat_instance":"test","from":)" + human
-                 + R"(,"message":{"chat":)" + source
-                 + R"(,"message_id":51,"date":1700000000},"data":")" + token + R"("}})");
+        }
+        CHECK(token.size() == 64);
+        const auto source = origin == group ? chat : R"({"type":"private","id":12345})";
+        return std::string(R"({"update_id":)") + std::to_string(20 + step)
+             + R"(,"callback_query":{"id":"query)" + std::to_string(step)
+             + R"(","chat_instance":"test","from":)" + human
+             + R"(,"message":{"chat":)" + source
+             + R"(,"message_id":51,"date":1700000000},"data":")" + token + R"("}})";
+    }
+
+    void solve(imtg::ChatId origin)
+    {
+        const auto initial = active().puzzle;
+        const auto size = initial.expected_sequence.size();
+        for (std::size_t step = initial.progress; step < size; ++step) {
+            poll(choice(origin, step));
             CHECK(http.calls.back() == "answerCallbackQuery");
             CHECK(app.maintain());
         }
-        CHECK(http.count("answerCallbackQuery") == size);
+        CHECK(http.count("answerCallbackQuery") == size - initial.progress);
         CHECK(!app.repository().active(subject).value());
         CHECK(app.repository().trust(subject).value()->trusted);
     }
@@ -215,6 +237,9 @@ void commands()
     auto other = command(102, "/guardian_enable");
     std::get<data::Message>(other.payload).chat.id = {-99};
     CHECK(s.app.process(other));
+    auto channel = command(109, "/guardian_enable");
+    std::get<data::Message>(channel.payload).chat.type = data::ChatType::Channel;
+    CHECK(s.app.process(channel));
     CHECK(!s.app.repository().policy().value()->enabled);
     s.enable();
     CHECK(s.app.process(command(103, "/guardian_status")));
@@ -315,8 +340,89 @@ void fallback()
     CHECK(!s.http.count("banChatMember") && !s.http.invalid);
 }
 
+#ifdef IMTG_TEST_MDBX
+void resume_pending_keyboard()
+{
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    imtg::MdbxStorageConfig config;
+    config.path = (std::filesystem::current_path() / ("app-" + std::to_string(stamp))).string();
+    config.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    std::string first;
+    mod::NewcomerChallengeRecord snapshot;
+    {
+        auto backend = imtg::MdbxStorageBackend::open(config);
+        CHECK(backend && backend.value()->validate_schema(config.schema));
+        {
+            Scenario s(mod::Presets::Word, backend.value().get());
+            s.enable();
+            s.poll(join);
+            CHECK(s.app.maintain() && s.app.maintain());
+            first = s.choice(contact, 0);
+            s.poll(first);
+            snapshot = s.active();
+            CHECK(snapshot.status == mod::ChallengeStatus::KeyboardPlanned);
+            CHECK(snapshot.puzzle.progress == 1 && s.http.count("answerCallbackQuery") == 1);
+            s.poller.request_stop();
+            s.app.stop();
+            CHECK(s.runtime.shutdown());
+        }
+        CHECK(backend.value()->close());
+    }
+    auto backend = imtg::MdbxStorageBackend::open(config);
+    CHECK(backend && backend.value()->validate_schema(config.schema));
+    {
+        // A changed initial preset must not reset a persisted policy.
+        Scenario s(mod::Presets::Digits, backend.value().get());
+        CHECK(s.app.repository().policy().value()->enabled_challenge_types == mod::Presets::Word);
+        s.poll(join);
+        s.poll(first);
+        CHECK(!s.http.count("answerCallbackQuery") && !s.http.count("sendMessage"));
+        CHECK(s.active().revision == snapshot.revision && s.app.maintain());
+        const auto resumed = s.active();
+        CHECK(resumed.id == snapshot.id && resumed.expires_at == snapshot.expires_at);
+        CHECK(resumed.puzzle.progress == 1 && resumed.puzzle.permutation == snapshot.puzzle.permutation);
+        CHECK(s.http.count("editMessageText") == 1);
+        s.solve(contact);
+        CHECK(s.http.count("approveChatJoinRequest") == 1);
+        CHECK(!s.http.count("sendMessage") && !s.http.invalid);
+    }
+    CHECK(backend.value()->close());
+}
+#endif
+
+void conditional_unban()
+{
+    for (bool changed : {false, true}) {
+        Scenario s;
+        s.enable();
+        s.http.joined = true;
+        s.poll(service);
+        const auto id = s.active().id;
+        CHECK(s.app.maintain() && s.app.maintain() && s.app.maintain());
+        s.clock.advance(std::chrono::seconds(30));
+        CHECK(s.app.maintain() && s.http.banned);
+        CHECK(s.http.count("banChatMember") == 1);
+        if (changed) {
+            s.http.ban_until = start + 3600;
+        }
+        CHECK(s.app.maintain());
+        CHECK(s.http.banned == changed && !s.http.invalid);
+        CHECK(s.http.count("unbanChatMember") == (changed ? 0 : 1));
+        CHECK(s.app.repository().challenge(id).value()->status == (changed
+            ? mod::ChallengeStatus::Overridden : mod::ChallengeStatus::Removed));
+    }
+}
+
 void negative_controls()
 {
+    {
+        Scenario s;
+        s.enable();
+        const auto count = s.http.calls.size();
+        CHECK(s.app.process({10, data::ChatJoinRequest{
+            {group, data::ChatType::Channel}, {subject, false, "Ada"}, contact, start}}));
+        CHECK(!s.app.repository().active(subject).value() && s.http.calls.size() == count);
+    }
     {
         Scenario s;
         s.enable();
@@ -406,5 +512,9 @@ int main()
     commands();
     requests();
     fallback();
+    conditional_unban();
     negative_controls();
+#ifdef IMTG_TEST_MDBX
+    resume_pending_keyboard();
+#endif
 }

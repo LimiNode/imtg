@@ -25,6 +25,10 @@ ctest --test-dir build/guardian --output-on-failure
 
 The example is source-only. The fake HTTP acceptance executable uses a
 synthetic token and test clock. CI never starts a configured bot.
+With MDBX enabled the same test closes the database between the first
+accepted click and the next keyboard edit. It restarts with a different
+default preset, replays both events, and completes the persisted challenge
+without duplicating a prompt or callback answer.
 When the executable is enabled, a separate startup test clears all guardian
 environment variables and checks the exit code and diagnostic before I/O.
 
@@ -71,7 +75,11 @@ Ordinary join requests use a private prompt. Service messages and absent-to-
 present membership changes trigger the supergroup fallback. Delivery rechecks
 bot rights and subject status outside storage; an intervening administrator
 can still win the race at Telegram. Never infer a successful approval from a
-missing request, a failed lookup or a timeout. Expired admissions and ambiguous
+missing request, a failed lookup or a timeout. In the remove flow a timed
+ban cannot be ours: leave it in place. Telegram does not identify which
+administrator owns an otherwise identical permanent ban. Coordinate with
+other moderators before enabling this profile.
+Expired admissions and ambiguous
 responses remain for operator inspection; inspect the actual group and journal
 before recovery. No automatic replay, general repair tool or hard latency SLA.
 Membership reads denied with Bot API 400/403 at intake are reported and
