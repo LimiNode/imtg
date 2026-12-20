@@ -117,14 +117,18 @@ void confirmed(Database& db, NewcomerChallengeRecord& record, Operation operatio
         db.save(record);
         break;
     case Operation::Approve:
-    case Operation::Restore:
+    case Operation::Restore: {
         record.restricted = false;
-        if (record.grant_trust && record.policy.trust_ttl) {
+        const auto policy = db.policy();
+        const bool passed = record.grant_trust && policy && policy->enabled && !policy->dry_run
+            && policy->revision == record.policy.revision;
+        if (passed && record.policy.trust_ttl) {
             detail::grant(db, record.policy, record.user, now, true, false, record.puzzle.type);
         }
         detail::finish(db, record, operation == Operation::Approve
-            ? ChallengeStatus::Approved : ChallengeStatus::Trusted);
+            ? ChallengeStatus::Approved : (passed ? ChallengeStatus::Trusted : ChallengeStatus::Restored));
         break;
+    }
     case Operation::Decline:
         detail::finish(db, record, ChallengeStatus::Declined);
         break;
@@ -178,6 +182,19 @@ void reject(Database& db, Work& work, std::int64_t now)
     }
 }
 
+void retry(Database& db, Work& work, std::int64_t now, std::uint32_t minimum_delay)
+{
+    if (work.attempts >= max_attempts) {
+        reject(db, work, now);
+        return;
+    }
+    require(work.attempts != 0, ErrorCode::StorageSerializationFailure);
+    work.state = OutboxEffectState::RetryableFailure;
+    work.due = now + (std::max)(1U << (work.attempts - 1), minimum_delay);
+    db.save(work);
+    db.log(JournalEvent::Retry, now, {}, work.id, work.operation);
+}
+
 } // namespace
 
 Result<std::optional<DeliveryTicket>> NewcomerVerificationService::claim(
@@ -208,6 +225,18 @@ Result<std::optional<DeliveryTicket>> NewcomerVerificationService::claim(
             db.save(*work);
             return DeliveryTicket{work->id, work->token, work->revision, m_scope, work->operation};
         });
+}
+
+Result<OutboxEffectState> NewcomerVerificationService::defer(
+    const DeliveryTicket& ticket, std::int64_t now, std::uint32_t retry_after)
+{
+    return detail::transaction<OutboxEffectState>(m_backend, m_scope, [this, &ticket, now, retry_after](Database& db) {
+        auto work = fenced(db, m_scope, ticket, OutboxEffectState::ClaimedBeforeDispatch, now);
+        require(!auxiliary(work));
+        (void)owner(db, work);
+        retry(db, work, now, retry_after);
+        return work.state;
+    });
 }
 
 Result<AdmittedEffect> NewcomerVerificationService::admit(const DeliveryTicket& ticket, std::int64_t now)
@@ -254,13 +283,9 @@ Result<OutboxEffectState> NewcomerVerificationService::complete(
 {
     return detail::transaction<OutboxEffectState>(m_backend, m_scope, [this, &ticket, evidence, now](Database& db) {
         auto work = fenced(db, m_scope, ticket, OutboxEffectState::DispatchAdmitted, now);
-        if (evidence.outcome == DeliveryOutcome::Retryable && work.attempts < max_attempts) {
-            work.state = OutboxEffectState::RetryableFailure;
-            work.due = now + (std::max)(1U << (work.attempts - 1), evidence.retry_after);
-            db.save(work);
-            db.log(JournalEvent::Retry, now, {}, work.id, work.operation);
-        } else if (evidence.outcome == DeliveryOutcome::Rejected
-                   || evidence.outcome == DeliveryOutcome::Retryable) {
+        if (evidence.outcome == DeliveryOutcome::Retryable) {
+            retry(db, work, now, evidence.retry_after);
+        } else if (evidence.outcome == DeliveryOutcome::Rejected) {
             reject(db, work, now);
         } else if (evidence.outcome != DeliveryOutcome::Confirmed) {
             quarantine(db, work, now);

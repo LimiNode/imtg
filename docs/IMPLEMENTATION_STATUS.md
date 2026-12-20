@@ -102,8 +102,9 @@ were integrated via #52. Integration is not a release or live acceptance.
 The guardian protocol adds bounded long polling and typed headless updates
 in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
 The dependent Draft adds [optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
-including transactional moderation and authenticated keyboards. This is
-not the general M5 service or a live anti-spam deployment.
+including transactional moderation, authenticated keyboards and a fenced
+preflight retry before dispatch. A compensating restore is distinct from a
+trust grant. This is not the general M5 service or a live anti-spam deployment.
 
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.

@@ -367,8 +367,9 @@ Result<Decision> NewcomerVerificationService::set_trust(
                 db.save(*work);
             }
             record.grant_trust = false;
-            if (record.source == SourceKind::PostJoin && record.restricted
-                && record.status != ChallengeStatus::UnbanPlanned) {
+            if (record.status == ChallengeStatus::UnbanPlanned) {
+                detail::plan(db, record, ChallengeStatus::UnbanPlanned);
+            } else if (record.source == SourceKind::PostJoin && record.restricted) {
                 detail::plan(db, record, ChallengeStatus::ReleasePlanned);
             } else if (grant && record.source == SourceKind::JoinRequest && policy->enabled
                        && !policy->dry_run && policy->revision == record.policy.revision) {

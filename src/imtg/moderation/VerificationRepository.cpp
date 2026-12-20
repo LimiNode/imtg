@@ -155,7 +155,7 @@ NewcomerChallengeRecord challenge_record(const Json& value)
     value.at(20).get_to(c.grant_trust);
     value.at(21).get_to(c.restricted);
     verify(valid_id(c.id) && c.user.value && c.source_update_id > 0
-        && c.status >= ChallengeStatus::RestrictionPlanned && c.status <= ChallengeStatus::UnknownOutcome
+        && c.status >= ChallengeStatus::RestrictionPlanned && c.status <= ChallengeStatus::Restored
         && (c.source == SourceKind::JoinRequest || c.source == SourceKind::PostJoin)
         && (c.source == SourceKind::JoinRequest ? c.message_chat_id.value > 0
                                                 : c.message_chat_id == c.policy.scope.chat)

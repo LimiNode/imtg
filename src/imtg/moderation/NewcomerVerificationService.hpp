@@ -145,6 +145,14 @@ public:
     /// \return Claim for admission, absence for unavailable work or storage error.
     [[nodiscard]] Result<std::optional<DeliveryTicket>> claim(std::string_view id, std::int64_t now);
 
+    /// \brief Reschedules a failed preflight without authorizing or admitting the operation.
+    /// \param ticket Live pre-dispatch claim, invalidated on success.
+    /// \param now Current time.
+    /// \param retry_after Minimum delay in seconds from a failed lookup.
+    /// \return Bounded retry or exhausted failure; rejects stale and admitted tickets.
+    [[nodiscard]] Result<OutboxEffectState> defer(const DeliveryTicket& ticket, std::int64_t now,
+                                                std::uint32_t retry_after = 0);
+
     /// \brief Fences a claim, checks policy and commits DispatchAdmitted before I/O.
     /// \param ticket Exact claimed identity, token and row revision.
     /// \param now Current time.

@@ -63,7 +63,7 @@ enum class ChallengeStatus {
     RestrictionPlanned, ChallengePlanned, KeyboardPlanned, AwaitingInput,
     ApprovalPlanned, DeclinePlanned, ReleasePlanned, SanctionPlanned,
     UnbanPlanned, Approved, Declined, Trusted, Banned, Removed,
-    Overridden, Failed, UnknownOutcome
+    Overridden, Failed, UnknownOutcome, Restored
 };
 
 /// \brief Stored puzzle; each button has a distinct glyph and selectable position.

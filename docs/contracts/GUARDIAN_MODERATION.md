@@ -41,6 +41,7 @@ ordinary request -> ChallengePlanned -> KeyboardPlanned -> AwaitingInput
 supergroup join -> RestrictionPlanned -> ChallengePlanned -> KeyboardPlanned
   -> AwaitingInput -> pass -> ReleasePlanned -> Trusted
   failure/timeout -> SanctionPlanned -> Banned [-> UnbanPlanned -> Removed]
+  cancelled/undeliverable after restriction -> ReleasePlanned -> Restored
 
 pending -> claimed -> admitted -> confirmed, definitely rejected, or unknown
   expired pre-dispatch claim -> higher token
@@ -75,13 +76,21 @@ pending -> claimed -> admitted -> confirmed, definitely rejected, or unknown
   token. A fresh remote observation of changed membership or permissions can
   supersede a live pre-dispatch claim without granting trust. Policy changes
   invalidate unadmitted work except necessary restoration or conditional
-  unban after a confirmed operation. No remote action is rolled back by CAS.
+  unban after a confirmed operation. A compensating restore is not a pass.
+  A policy change before confirmation suppresses an automatic trust grant
+  even if an admitted approval or restore succeeds. A trust command cannot
+  silently turn a pending conditional unban into a permanent ban.
+  No remote action is rolled back by CAS.
   An ambiguous commit never authorizes a call. A stale completion is rejected.
   Only definite non-acceptance permits bounded retry; expired admissions and
   ambiguous delivery require review, never a repeated sanction. No exactly-once
   or process-crash guarantee follows from an in-memory test or clean MDBX reopen.
 
 Claim and admission leases are 30 seconds; five claims exhaust an operation.
+A temporary membership lookup failure can defer a still-live claim before
+admission. It consumes an attempt, fences the old ticket and schedules the
+same bounded backoff as proven non-acceptance. An admitted request cannot
+be deferred this way.
 Known non-acceptance backs off by powers of two seconds, honoring any longer
 server delay. A maintenance turn checks at most 256 active users and one
 bounded page each of answers and deletion work. Answers expire after 12

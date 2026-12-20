@@ -431,6 +431,29 @@ void unknown_and_retries()
     CHECK(g.active().status == ChallengeStatus::UnknownOutcome);
 }
 
+void preflight_retry()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    auto id = get(f.service.arrive(join(), start)).challenge_id;
+    const auto claim = *get(f.service.claim(id, start));
+    CHECK(get(f.service.defer(claim, start, 7)) == OutboxEffectState::RetryableFailure);
+    CHECK(!f.service.admit(claim, start) && !f.service.defer(claim, start));
+    CHECK(!get(f.service.claim(id, start + 6)));
+    const auto send = f.admit(id, start + 7);
+    CHECK(send.ticket.token.value > claim.token.value);
+    CHECK(!f.service.defer(send.ticket, start + 7));
+    f.confirm(send, start + 7);
+    std::int64_t now = start + 7;
+    for (unsigned attempt = 0; attempt < 5; ++attempt) {
+        const auto edit = *get(f.service.claim(id, now));
+        CHECK(get(f.service.defer(edit, now)) == (attempt == 4
+            ? OutboxEffectState::Failed : OutboxEffectState::RetryableFailure));
+        now += 1 << attempt;
+    }
+    CHECK(f.active().status == ChallengeStatus::DeclinePlanned);
+}
+
 void sanction_and_fences()
 {
     imtg::InMemoryStorageBackend backend;
@@ -444,6 +467,9 @@ void sanction_and_fences()
     CHECK(std::holds_alternative<data::BanChatMember>(ban.request));
     f.confirm(ban);
     CHECK(!f.service.complete(ban.ticket, {DeliveryOutcome::Confirmed}, start));
+    const auto pending = get(f.service.claim(id, start));
+    CHECK(pending && f.service.set_trust(user, false, admin(130), start));
+    CHECK(!f.service.admit(*pending, start));
     auto unban = f.admit(id);
     CHECK(std::holds_alternative<data::UnbanChatMember>(unban.request));
     f.confirm(unban);
@@ -578,6 +604,7 @@ void changed_policy_and_close_deadline()
     CHECK(std::get<data::RestrictChatMember>(restore.request).permissions.can_send_messages);
     f.confirm(restore);
     CHECK(!get(f.repo.trust(user)));
+    CHECK(get(f.repo.challenge(id))->status == ChallengeStatus::Restored);
 
     imtg::InMemoryStorageBackend second;
     Fixture g(second);
@@ -590,7 +617,12 @@ void changed_policy_and_close_deadline()
     const auto later = g.admit(another, start + 41);
     const auto& lift = std::get<data::RestrictChatMember>(later.request);
     CHECK(lift.until_date == 0 && lift.permissions.can_send_messages);
+    auto policy_change = *get(g.repo.policy());
+    policy_change.enabled = false;
+    CHECK(g.service.configure(policy_change, admin(72), start + 41));
     g.confirm(later, start + 41);
+    CHECK(!get(g.repo.trust(user)));
+    CHECK(get(g.repo.challenge(another))->status == ChallengeStatus::Restored);
 }
 
 
@@ -621,6 +653,7 @@ int main()
     external_override();
     changed_policy_and_close_deadline();
     unknown_and_retries();
+    preflight_retry();
     sanction_and_fences();
     last_click_versus_expiry();
     storage_faults();
