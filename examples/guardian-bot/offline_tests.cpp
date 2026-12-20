@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iostream>
 #include <map>
 #include <mutex>
 #include <string>
@@ -504,10 +505,76 @@ void negative_controls()
     }
 }
 
+void replay_disabled()
+{
+    Scenario s;
+    const data::Update update{10, data::ChatJoinRequest{
+        {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}};
+    CHECK(s.app.process(update));
+    s.enable();
+    CHECK(s.app.process(update));
+    CHECK(!s.app.repository().active(subject).value());
+}
+
+void replay_denied()
+{
+    Scenario s;
+    s.enable();
+    const data::Update update{10, data::ChatJoinRequest{
+        {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}};
+    s.http.denied = true;
+    CHECK(s.app.process(update));
+    s.http.denied = false;
+    CHECK(s.app.process(update));
+    CHECK(!s.app.repository().active(subject).value());
+}
+
+void replay_command()
+{
+    Scenario s;
+    auto update = command(99, "/guardian_enable");
+    s.http.admin = false;
+    CHECK(s.app.process(update));
+    s.http.admin = true;
+    CHECK(s.app.process(update));
+    CHECK(!s.app.repository().policy().value()->enabled);
+}
+
+void no_keyboard_no_decline()
+{
+    Scenario s;
+    s.enable();
+    s.poll(join);
+    s.clock.advance(std::chrono::seconds(31));
+    CHECK(s.app.maintain());
+    CHECK(s.http.count("declineChatJoinRequest") == 0);
+}
+
+void late_keyboard()
+{
+    Scenario s;
+    s.enable();
+    s.poll(join);
+    CHECK(s.app.maintain());
+    s.clock.advance(std::chrono::seconds(20));
+    CHECK(s.app.maintain());
+    CHECK(s.active().expires_at == start + 50);
+}
+
 } // namespace
 
 int main()
 {
+    int failures{};
+    for (auto scenario : {replay_disabled, replay_denied, replay_command, no_keyboard_no_decline, late_keyboard}) {
+        try {
+            scenario();
+        } catch (const std::exception& failure) {
+            std::cerr << failure.what() << '\n';
+            ++failures;
+        }
+    }
+    if (failures) return failures;
     configuration();
     commands();
     requests();
