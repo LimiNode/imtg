@@ -244,6 +244,12 @@ are specified in [the MDBX ADR](../adr/0006-m2d-mdbx-storage-adapter.md).
 Public meta keys cannot reach internal schema metadata. Real session, processed
 update, intent, generation, claim, effect, DT1 and applied-target repositories
 are exercised together through TX1/TX2, rollback and normal close/reopen.
+MDBX uses preopened KeyValueTable wrappers, one explicit native transaction
+and native read-your-writes. A watch validates the current transaction view;
+writer exclusion protects the original generation through publication. No
+second copy of staged values or separate watch log is required. The optimistic
+in-memory backend still checks its dependencies at publication.
+
 MDBX scan limits bound returned visible records, not tombstone examinations.
 Physical-work budgeting requires a separate progress/exhaustion cursor contract;
 the current API must not truncate a sparse page and falsely signal exhaustion.

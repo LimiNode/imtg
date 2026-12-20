@@ -118,6 +118,13 @@ MDBX target and header remain source-build-only. Scan result counts are bounded;
 physical tombstone examination is not. The merged source-build slice does not
 establish process-crash durability.
 
+The [D2 table reuse change](research/mdbx-table-reuse.md) moves ordinary
+CRUD and scans to the pinned `mdbx-containers` tables. Only pristine bootstrap
+needs atomic native creation. Original generation metadata replaces a second
+copy of pending values. The byte format, package boundary and recovery gates
+are unchanged; independent review and integrated Guardian verification remain
+separate from the storage tests.
+
 The MDBX transaction-safety corrective adds rollback before propagating C++
 write-operation exceptions and preserves the original absent/tombstone generation
 for create-then-erase net-no-ops. Deterministic allocation-failure regressions

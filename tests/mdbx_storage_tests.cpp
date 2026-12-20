@@ -4,6 +4,7 @@
 #include "test_support.hpp"
 
 #include <mdbx.h>
+#include <mdbx_containers/KeyValueTable.hpp>
 
 #include <atomic>
 #include <array>
@@ -28,6 +29,9 @@ namespace allocation_failure {
 
 thread_local std::size_t remaining = (std::numeric_limits<std::size_t>::max)();
 thread_local bool triggered = false;
+thread_local bool measuring = false;
+thread_local std::size_t allocations = 0;
+thread_local std::size_t bytes = 0;
 
 bool fail_now(std::size_t size) noexcept
 {
@@ -54,6 +58,10 @@ bool fail_now(std::size_t size) noexcept
 
 void* operator new(std::size_t size)
 {
+    if (allocation_failure::measuring) {
+        ++allocation_failure::allocations;
+        allocation_failure::bytes += size;
+    }
     if (allocation_failure::fail_now(size)) {
 #if defined(_MSC_VER)
         if (allocation_diagnostic::enabled) {
@@ -139,6 +147,113 @@ imtg::UnitOfWork begin(imtg::IStorageBackend& backend,
     auto work = imtg::UnitOfWork::begin(backend, mode);
     CHECK(work);
     return std::move(work).value();
+}
+
+// Optional, non-gating comparison. Counts only C++ allocations on this thread.
+void measure_table_operations()
+{
+    const auto path = test_path("measure");
+    auto backend = open_backend(path);
+    const std::string payload(8192, 'v');
+    std::vector<std::string> keys;
+    for (unsigned i = 0; i != 256; ++i) keys.push_back("sample-" + std::to_string(i));
+    for (unsigned pass = 0; pass < 6; ++pass) {
+        auto work = begin(*backend);
+        auto& transaction = *work.transaction();
+        allocation_failure::allocations = allocation_failure::bytes = 0;
+        const auto start = std::chrono::steady_clock::now();
+        allocation_failure::measuring = true;
+        for (const auto& key : keys) {
+            CHECK(transaction.create_if_absent("sessions", key, payload));
+            CHECK(transaction.write("sessions", key, payload, 1));
+            CHECK(transaction.watch("sessions", key, 1));
+            const auto row = transaction.read("sessions", key);
+            CHECK(row && row.value() && row.value()->value == payload);
+        }
+        allocation_failure::measuring = false;
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        std::cout << "pass=" << pass << " us="
+                  << std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()
+                  << " allocations=" << allocation_failure::allocations
+                  << " requested=" << allocation_failure::bytes << '\n';
+        work.rollback();
+    }
+    CHECK(backend->close());
+    std::filesystem::remove(path);
+}
+
+void test_table_bytes()
+{
+    const auto path = test_path("table-bytes");
+    const imtg::StorageSchema schema{0x01020304, {}};
+    const std::string key("a\0\xff", 3);
+    const std::string value("\xff\0b", 3);
+    const std::string prefix("\x01\x01", 2);
+    const std::string live("IMR1\x01\0\0\0\0\0\0\0\x01", 13);
+    {
+        auto backend = open_backend(path, schema);
+        auto work = begin(*backend);
+        CHECK(work.transaction()->create_if_absent("sessions", key, value));
+        CHECK(work.transaction()->create_if_absent("sessions", "gone", value));
+        CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
+        auto remove = begin(*backend);
+        CHECK(remove.transaction()->erase("sessions", "gone", 1));
+        CHECK(remove.commit().outcome == imtg::CommitOutcome::Committed);
+        CHECK(backend->close());
+    }
+    {
+        mdbxc::Config config;
+        config.pathname = path.string();
+        config.no_subdir = true;
+        config.page_size = 16384;
+        auto connection = mdbxc::Connection::create(config);
+        {
+            using Table = mdbxc::KeyValueTable<std::string, std::string>;
+            Table meta(connection, "meta", MDBX_DB_DEFAULTS);
+            Table sessions(connection, "sessions", MDBX_DB_DEFAULTS);
+            auto txn = connection->transaction(mdbxc::TransactionMode::WRITABLE);
+            CHECK(meta.find(std::string("\x01\0", 2) + "imtg/schema/v1", txn)
+                == std::string("IMS1\x01\x02\x03\x04\0\0\0\0\0", 13));
+            CHECK(sessions.find(prefix + key, txn) == live + value);
+            CHECK(sessions.find(prefix + "gone", txn)
+                == std::string("IMR1\0\0\0\0\0\0\0\0\x02", 13));
+            sessions.insert_or_assign(prefix + key + '\0', live + key, txn);
+            std::vector<std::string> keys;
+            CHECK(sessions.for_each_range(prefix + key, prefix + key + '\0',
+                [&keys](const std::string& entry, const std::string&) {
+                    keys.push_back(entry);
+                    return true;
+                }, txn));
+            CHECK(keys.size() == 2 && keys.front() == prefix + key && keys.back() == prefix + key + '\0');
+            sessions.insert_or_assign(prefix + "zz", std::string("IMR1\0\0\0\0\0\0\0\0\x02!", 14), txn);
+            txn.commit();
+        }
+        connection->disconnect();
+    }
+    {
+        auto backend = open_backend(path, schema, true);
+        CHECK(backend->validate_schema(schema));
+        auto work = begin(*backend, imtg::TransactionMode::ReadOnly);
+        const auto page = work.transaction()->scan("sessions", key, 1);
+        CHECK(page && page.value().size() == 1 && page.value()[0].key == key + '\0');
+        CHECK(page.value()[0].record.value == key && page.value()[0].record.revision == 1);
+        const auto corrupt = work.transaction()->scan("sessions", page.value()[0].key, 1);
+        CHECK(!corrupt && corrupt.error().code == imtg::ErrorCode::StorageSerializationFailure);
+        CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
+        CHECK(backend->close());
+    }
+    {
+        auto backend = open_backend(path, schema);
+        auto work = begin(*backend);
+        CHECK(work.transaction()->create_if_absent("outbox", "guard", "pending"));
+        CHECK(!work.transaction()->create_if_absent("sessions", "zz", "replacement"));
+        CHECK(work.transaction()->state() == imtg::TransactionState::RolledBack);
+        auto fresh = begin(*backend);
+        CHECK(!fresh.transaction()->read("outbox", "guard").value());
+        fresh.rollback();
+        CHECK(backend->close());
+    }
+    std::filesystem::remove(path);
 }
 
 void test_persistence_and_read_your_writes()
@@ -528,8 +643,54 @@ void test_public_meta_and_sparse_scans()
         CHECK(backend->close());
         if (pass == 0) backend = open_backend(path);
     }
+    mdbxc::Config config;
+    config.pathname = path.string();
+    config.no_subdir = true;
+    config.read_only = true;
+    auto connection = mdbxc::Connection::create(config);
+    {
+        mdbxc::KeyValueTable<std::string, std::string> meta(connection, "meta", MDBX_DB_DEFAULTS);
+        auto txn = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
+        unsigned visited = 0;
+        CHECK(!meta.for_each_range("\x01\x01", "\x01\x02",
+            [&visited](const std::string&, const std::string& value) {
+                ++visited;
+                return value.at(4) == '\0';
+            }, txn));
+        CHECK(visited == 257); // 256 physical tombstones for a one-result scan.
+        txn.commit();
+    }
+    connection->disconnect();
     std::filesystem::remove(path);
 }
+
+#if defined(MDBXC_TEST_INJECT_TRANSACTION_COMMIT_FAILURE)
+// Enable the upstream seam for the entire test build, never for a single TU.
+void test_native_commit_error()
+{
+    const auto path = test_path("commit-error");
+    auto backend = open_backend(path);
+    auto result = backend->begin_transaction(imtg::TransactionMode::ReadWrite);
+    CHECK(result);
+    auto transaction = std::move(result).value();
+    CHECK(transaction->create_if_absent("sessions", "subject", "session"));
+    CHECK(transaction->create_if_absent("outbox", "action", "effect"));
+    mdbxc::detail::fail_next_transaction_commit_for_test(MDBX_MAP_FULL);
+    CHECK(transaction->commit().outcome == imtg::CommitOutcome::Unknown);
+    CHECK(transaction->state() == imtg::TransactionState::Unknown);
+    transaction->rollback();
+    CHECK(transaction->commit().outcome == imtg::CommitOutcome::Unknown);
+    CHECK(!transaction->read("sessions", "subject"));
+    auto fresh = begin(*backend);
+    // The test seam aborts before returning a native error. The caller must
+    // still inspect fresh state rather than treating a real error as rollback.
+    CHECK(!fresh.transaction()->read("sessions", "subject").value());
+    CHECK(!fresh.transaction()->read("outbox", "action").value());
+    fresh.rollback();
+    CHECK(backend->close());
+    std::filesystem::remove(path);
+}
+#endif
 
 void test_close_with_live_transactions()
 {
@@ -547,6 +708,35 @@ void test_close_with_live_transactions()
     CHECK(absent && !absent.value());
     CHECK(read.commit().outcome == imtg::CommitOutcome::Committed);
     CHECK(backend->close());
+    std::filesystem::remove(path);
+}
+
+void test_missing_meta_does_not_adopt_orphan_tables()
+{
+    const auto path = test_path("partial");
+    mdbxc::Config config;
+    config.pathname = path.string();
+    config.no_subdir = true;
+    config.page_size = 16384;
+    auto connection = mdbxc::Connection::create(config);
+    {
+        mdbxc::KeyValueTable<std::string, std::string> sessions(connection, "sessions", MDBX_CREATE);
+        sessions.insert_or_assign("orphan", "untouched");
+    }
+    connection->disconnect();
+    imtg::MdbxStorageConfig settings;
+    settings.path = path.string();
+    settings.schema = stable_schema();
+    for (int attempt = 0; attempt != 2; ++attempt) {
+        const auto rejected = imtg::MdbxStorageBackend::open(settings);
+        CHECK(!rejected && rejected.error().code == imtg::ErrorCode::StorageSchemaFailure);
+    }
+    connection = mdbxc::Connection::create(config);
+    {
+        mdbxc::KeyValueTable<std::string, std::string> sessions(connection, "sessions", MDBX_DB_DEFAULTS);
+        CHECK(sessions.find("orphan") == "untouched");
+    }
+    connection->disconnect();
     std::filesystem::remove(path);
 }
 
@@ -755,6 +945,14 @@ int main(int argc, char** argv)
     (void)argv;
 #endif
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--measure") {
+            measure_table_operations();
+            return 0;
+        }
+        run_test("table_bytes", test_table_bytes);
+#if defined(MDBXC_TEST_INJECT_TRANSACTION_COMMIT_FAILURE)
+        run_test("native_commit_error", test_native_commit_error);
+#endif
         run_test("persistence_and_read_your_writes", test_persistence_and_read_your_writes);
         run_test("snapshot_and_atomic_records", test_snapshot_and_atomic_records);
         run_test("tombstones_cas_and_scans", test_tombstones_cas_and_scans);
@@ -764,6 +962,7 @@ int main(int argc, char** argv)
         run_test("namespace_isolation_and_binary_pagination", test_namespace_isolation_and_binary_pagination);
         run_test("public_meta_and_sparse_scans", test_public_meta_and_sparse_scans);
         run_test("close_with_live_transactions", test_close_with_live_transactions);
+        run_test("missing_meta", test_missing_meta_does_not_adopt_orphan_tables);
         run_test("unprefixed_draft_is_rejected", test_unprefixed_draft_is_rejected);
         run_test("repositories_tx1_tx2_delivery_and_reopen", test_repositories_tx1_tx2_delivery_and_reopen);
         return 0;

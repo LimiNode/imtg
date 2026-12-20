@@ -114,6 +114,29 @@ transaction before publication can be inferred, so they map conservatively to
 `Unknown` and are never retried blindly. Crash injection and post-reopen
 Unknown classification remain M2e work.
 
+## D2: table ownership and staging
+
+The pinned KeyValueTable string specialization preserves byte spans, not
+length-prefixed strings. Keep one wrapper per physical table and one short
+mutex per wrapper. Construct before intake and release before disconnect.
+An active native transaction prevents close, including after an unsuccessful
+close attempt. No application callback or commit runs under the table mutex.
+
+BaseTable construction opens and commits a private transaction and has no
+transaction-taking constructor. Only first-time creation may use a narrow
+native bootstrap so the six DBIs and IMS1 first appear together. Normal reads,
+schema validation, mutations and ranges use the preopened tables with the
+caller's explicit transaction. Do not change the pin, adopt tagged metadata
+or introduce another CAS protocol.
+
+MDBX serializes writers before their first read. A watch compares against the
+current native view including staged mutations; a second writer cannot alter
+the watched baseline before commit. A read-only watch checks its stable snapshot.
+No deferred dependency map is required. The only per-mutated-key metadata is
+the original generation and whether it was visible. The current candidate is
+already in IMR1. Create followed by erase restores the original tombstone or
+removes the virgin key, so another create still advances only once.
+
 ## Consequences
 
 Core builds and installs without MDBX. The optional adapter and its header are

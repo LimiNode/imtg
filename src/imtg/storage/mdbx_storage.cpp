@@ -1,12 +1,14 @@
 #include "mdbx_storage.hpp"
 
-#include <mdbx_containers/common.hpp>
+#include <mdbx_containers/KeyValueTable.hpp>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <exception>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -22,6 +24,8 @@ constexpr std::array<const char*, 6> physical_names = {
 constexpr std::string_view schema_key = "imtg/schema/v1";
 constexpr char record_magic[] = "IMR1";
 constexpr char schema_magic[] = "IMS1";
+constexpr std::size_t record_header_size = 4 + 1 + 8;
+constexpr std::size_t key_prefix_size = 2;
 constexpr std::size_t max_scan_page = 4096;
 constexpr unsigned char physical_key_format_version = 1;
 constexpr unsigned char internal_schema_namespace = 0;
@@ -55,33 +59,32 @@ constexpr std::array<NamespaceRouteDefinition, 11> namespace_routes = {{
     {"event_journal", PhysicalNamespace::EventJournal, 1},
 }};
 
+using Table = mdbxc::KeyValueTable<std::string, std::string>;
+
+struct TableSlot {
+    std::mutex mutex;
+    std::optional<Table> rows;
+};
+
 struct ResolvedNamespace {
-    MDBX_dbi dbi;
+    PhysicalNamespace table;
     unsigned char logical_prefix;
 };
 
 struct PhysicalState {
-    bool exists = false;
-    std::optional<StorageBytes> value;
+    bool visible = false;
     StorageRevision revision{};
 };
 
 struct RecordKey {
-    std::string name_space;
+    PhysicalNamespace table;
     std::string key;
 
     friend bool operator<(const RecordKey& left, const RecordKey& right) noexcept
     {
-        return left.name_space < right.name_space
-            || (left.name_space == right.name_space && left.key < right.key);
+        return left.table < right.table
+            || (left.table == right.table && left.key < right.key);
     }
-};
-
-struct PendingRecord {
-    std::optional<StorageBytes> value;
-    StorageRevision expected_revision{};
-    StorageRevision resulting_revision{};
-    bool originally_present = false;
 };
 
 class RollbackOnException {
@@ -191,21 +194,20 @@ Result<std::uint64_t> read_u64(std::string_view input, std::size_t& offset)
     return value;
 }
 
-Result<std::string> encode_record(const std::optional<StorageBytes>& value,
+Result<std::string> encode_record(std::optional<std::string_view> value,
                                   StorageRevision revision)
 {
     if (revision == 0) {
         return storage_error(ErrorCode::StorageSerializationFailure,
                              "MDBX record revision must be non-zero");
     }
-    const std::size_t header_size = 4 + 1 + 8;
     if (value.has_value()
-        && value->size() > static_cast<std::size_t>(MDBX_MAXDATASIZE) - header_size) {
+        && value->size() > static_cast<std::size_t>(MDBX_MAXDATASIZE) - record_header_size) {
         return storage_error(ErrorCode::StorageRecordTooLarge,
                              "MDBX record value exceeds the native limit");
     }
     std::string encoded;
-    encoded.reserve(header_size + (value ? value->size() : 0));
+    encoded.reserve(record_header_size + (value ? value->size() : 0));
     encoded.append(record_magic, 4);
     encoded.push_back(value.has_value() ? '\x01' : '\x00');
     append_u64(encoded, revision);
@@ -215,12 +217,12 @@ Result<std::string> encode_record(const std::optional<StorageBytes>& value,
 
 Result<PhysicalState> decode_record(std::string_view encoded)
 {
-    if (encoded.size() < 13 || encoded.compare(0, 4, record_magic, 4) != 0) {
+    if (encoded.size() < record_header_size || encoded.compare(0, 4, record_magic, 4) != 0) {
         return storage_error(ErrorCode::StorageSerializationFailure,
                              "MDBX record has an unknown format");
     }
     const unsigned char flags = static_cast<unsigned char>(encoded[4]);
-    if (flags > 1) {
+    if (flags > 1 || (flags == 0 && encoded.size() != record_header_size)) {
         return storage_error(ErrorCode::StorageSerializationFailure,
                              "MDBX record has invalid flags");
     }
@@ -231,11 +233,7 @@ Result<PhysicalState> decode_record(std::string_view encoded)
         return storage_error(ErrorCode::StorageSerializationFailure,
                              "MDBX record has a zero revision");
     }
-    PhysicalState state;
-    state.exists = true;
-    state.revision = revision.value();
-    if (flags == 1) state.value = StorageBytes(encoded.substr(offset));
-    return state;
+    return PhysicalState{flags == 1, revision.value()};
 }
 
 Result<std::string> encode_schema(const StorageSchema& schema)
@@ -323,12 +321,46 @@ public:
 
     ~Impl()
     {
+        for (auto& table : tables) table.rows.reset();
         if (connection && connection->is_connected()) {
             try {
                 connection->disconnect();
             } catch (...) {
             }
         }
+    }
+
+    // BaseTable opens its own transaction. Only a new profile needs atomic
+    // publication of the DBIs together with their first schema.
+    Result<void> bootstrap(const std::string& key)
+    {
+        const auto schema = encode_schema(config.schema);
+        if (!schema) return schema.error();
+        auto txn = connection->transaction(mdbxc::TransactionMode::WRITABLE);
+        MDBX_dbi meta{};
+        const int check = mdbx_dbi_open(txn.handle(), physical_names.front(), MDBX_DB_DEFAULTS, &meta);
+        if (check == MDBX_SUCCESS) return {}; // Another opener won. Validate its profile below.
+        if (check != MDBX_NOTFOUND) return map_mdbx_error(check, "checking MDBX profile");
+        for (std::size_t index = 0; index != physical_names.size(); ++index) {
+            MDBX_dbi dbi{};
+            if (index != 0) {
+                const int exists = mdbx_dbi_open(txn.handle(), physical_names[index], MDBX_DB_DEFAULTS, &dbi);
+                if (exists == MDBX_SUCCESS) {
+                    return storage_error(ErrorCode::StorageSchemaFailure,
+                                         "orphan MDBX table without schema metadata");
+                }
+                if (exists != MDBX_NOTFOUND) return map_mdbx_error(exists, "checking MDBX table");
+            }
+            const int rc = mdbx_dbi_open(txn.handle(), physical_names[index], MDBX_CREATE, &dbi);
+            if (rc != MDBX_SUCCESS) return map_mdbx_error(rc, "creating MDBX profile");
+            if (index == 0) meta = dbi;
+        }
+        MDBX_val schema_id{const_cast<char*>(key.data()), key.size()};
+        MDBX_val bytes{const_cast<char*>(schema.value().data()), schema.value().size()};
+        const int rc = mdbx_put(txn.handle(), meta, &schema_id, &bytes, MDBX_NOOVERWRITE);
+        if (rc != MDBX_SUCCESS) return map_mdbx_error(rc, "creating MDBX schema");
+        txn.commit();
+        return {};
     }
 
     Result<void> initialize()
@@ -354,51 +386,33 @@ public:
                 return storage_error(ErrorCode::StorageUnavailable, "invalid MDBX key-size limit");
             }
             max_logical_key_size = static_cast<std::size_t>(native_key_limit) - 2;
-            auto native = connection->transaction(
-                config.read_only ? mdbxc::TransactionMode::READ_ONLY
-                                 : mdbxc::TransactionMode::WRITABLE);
-            const auto flags = config.read_only
-                ? static_cast<MDBX_db_flags_t>(MDBX_DB_DEFAULTS)
-                : static_cast<MDBX_db_flags_t>(MDBX_DB_DEFAULTS | MDBX_CREATE);
-            for (std::size_t index = 0; index != physical_names.size(); ++index) {
-                int rc = mdbx_dbi_open(native.handle(), physical_names[index], flags,
-                                       &dbis[index]);
-                if (rc != MDBX_SUCCESS) return map_mdbx_error(rc, "opening MDBX DBI");
+            const auto schema_id = encode_physical_key(internal_schema_namespace, schema_key);
+            auto& meta = tables.front().rows;
+            try {
+                meta.emplace(connection, physical_names.front(), MDBX_DB_DEFAULTS);
+            } catch (const mdbxc::MdbxException& error) {
+                if (config.read_only || error.error_code() != MDBX_NOTFOUND) throw;
+                const auto created = bootstrap(schema_id);
+                if (!created) return created.error();
+                meta.emplace(connection, physical_names.front(), MDBX_DB_DEFAULTS);
             }
-
-            const auto encoded_schema_key = encode_physical_key(internal_schema_namespace, schema_key);
-            MDBX_val key{const_cast<char*>(encoded_schema_key.data()), encoded_schema_key.size()};
-            MDBX_val value{};
-            const int get_rc = mdbx_get(native.handle(), dbis[0], &key, &value);
-            if (get_rc == MDBX_NOTFOUND) {
-                MDBX_val legacy_key{const_cast<char*>(schema_key.data()), schema_key.size()};
-                const int legacy_rc = mdbx_get(native.handle(), dbis[0], &legacy_key, &value);
-                if (legacy_rc == MDBX_SUCCESS) {
+            {
+                auto txn = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
+                const auto bytes = meta->find(schema_id, txn);
+                if (!bytes) {
                     return storage_error(ErrorCode::StorageSchemaFailure,
-                                         "unprefixed draft MDBX format requires explicit migration");
+                        meta->find(std::string(schema_key), txn)
+                            ? "unprefixed draft MDBX format requires explicit migration"
+                            : "MDBX environment has no schema metadata");
                 }
-                if (legacy_rc != MDBX_NOTFOUND) return map_mdbx_error(legacy_rc, "checking legacy MDBX schema");
-                if (config.read_only) {
-                    return storage_error(ErrorCode::StorageSchemaFailure,
-                                         "read-only MDBX environment has no schema metadata");
-                }
-                const auto encoded = encode_schema(config.schema);
-                if (!encoded) return encoded.error();
-                MDBX_val encoded_value{const_cast<char*>(encoded.value().data()),
-                                       encoded.value().size()};
-                const int put_rc = mdbx_put(native.handle(), dbis[0], &key,
-                                            &encoded_value, MDBX_UPSERT);
-                if (put_rc != MDBX_SUCCESS) return map_mdbx_error(put_rc, "writing MDBX schema");
-                stored_schema = config.schema;
-            } else if (get_rc != MDBX_SUCCESS) {
-                return map_mdbx_error(get_rc, "reading MDBX schema");
-            } else {
-                const auto decoded = decode_schema(std::string_view(
-                    static_cast<const char*>(value.iov_base), value.iov_len));
+                auto decoded = decode_schema(*bytes);
                 if (!decoded) return decoded.error();
-                stored_schema = decoded.value();
+                stored_schema = std::move(decoded).value();
+                txn.commit();
             }
-            native.commit();
+            for (std::size_t i = 1; i < physical_names.size(); ++i) {
+                tables[i].rows.emplace(connection, physical_names[i], MDBX_DB_DEFAULTS);
+            }
             open = true;
             return Result<void>();
         } catch (const std::exception& exception) {
@@ -415,10 +429,14 @@ public:
             open = false;
             return Result<void>();
         }
+        if (transactions.load() != 0) {
+            return storage_error(ErrorCode::StorageUnavailable, "MDBX transactions are still active");
+        }
         try {
+            open = false;
+            for (auto& table : tables) table.rows.reset();
             connection->disconnect();
             connection.reset();
-            open = false;
             return Result<void>();
         } catch (const std::exception& exception) {
             return map_exception(exception);
@@ -430,7 +448,8 @@ public:
 
     MdbxStorageConfig config;
     std::shared_ptr<mdbxc::Connection> connection;
-    std::array<MDBX_dbi, physical_names.size()> dbis{};
+    std::array<TableSlot, physical_names.size()> tables{};
+    std::atomic<std::size_t> transactions{0};
     StorageSchema stored_schema;
     std::size_t max_logical_key_size{};
     bool open = false;
@@ -445,6 +464,7 @@ public:
             ? mdbxc::TransactionMode::READ_ONLY : mdbxc::TransactionMode::WRITABLE;
         m_native = std::make_unique<mdbxc::Transaction>(
             m_owner.connection->transaction(native_mode));
+        ++m_owner.transactions;
     }
 
     ~Transaction() override
@@ -461,13 +481,14 @@ public:
     {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
-        const auto dbi = resolve_dbi(name_space);
-        if (!dbi) return dbi.error();
-        const auto state = read_state(dbi.value(), name_space, key);
+        auto identity = resolve_key(name_space, key);
+        if (!identity) return identity.error();
+        StorageBytes bytes;
+        const auto state = read_state(identity.value(), &bytes);
         if (!state) return state.error();
-        if (!state.value().value.has_value()) return std::optional<StorageRecord>{};
+        if (!state.value().visible) return std::optional<StorageRecord>{};
         return std::optional<StorageRecord>{StorageRecord{
-            *state.value().value, state.value().revision}};
+            std::move(bytes), state.value().revision}};
     }
 
     Result<std::vector<StorageScanEntry>> scan(std::string_view name_space,
@@ -485,45 +506,35 @@ public:
         }
         const auto dbi = resolve_dbi(name_space);
         if (!dbi) return dbi.error();
-        MDBX_cursor* raw_cursor = nullptr;
-        int rc = mdbx_cursor_open(m_native->handle(), dbi.value().dbi, &raw_cursor);
-        if (rc != MDBX_SUCCESS) return map_mdbx_error(rc, "opening MDBX scan cursor");
-        const std::unique_ptr<MDBX_cursor, decltype(&mdbx_cursor_close)> cursor(
-            raw_cursor, &mdbx_cursor_close);
-
         std::vector<StorageScanEntry> entries;
         entries.reserve(limit);
-        const auto prefix = encode_physical_key(dbi.value().logical_prefix, {});
-        const auto seek = encode_physical_key(dbi.value().logical_prefix, continuation);
-        MDBX_val key{const_cast<char*>(seek.data()), seek.size()};
-        MDBX_val value{};
-        rc = mdbx_cursor_get(cursor.get(), &key, &value, MDBX_SET_RANGE);
-        if (!continuation.empty() && rc == MDBX_SUCCESS && key.iov_len == seek.size()
-            && std::equal(static_cast<const char*>(key.iov_base),
-                          static_cast<const char*>(key.iov_base) + key.iov_len, seek.data())) {
-            rc = mdbx_cursor_get(cursor.get(), &key, &value, MDBX_NEXT);
+        const auto first = encode_physical_key(dbi.value().logical_prefix, continuation);
+        const auto upper = encode_physical_key(dbi.value().logical_prefix + 1, {});
+        auto& table = slot(dbi.value().table);
+        std::optional<Error> failure;
+        try {
+            std::lock_guard<std::mutex> lock(table.mutex);
+            table.rows->for_each_range(first, upper,
+                [&entries, &failure, &first, &upper, limit, continuation](
+                    const std::string& key, const std::string& value) {
+                    // The wrapper includes both endpoints; the public cursor is exclusive.
+                    if (key == upper) return false;
+                    if (!continuation.empty() && key == first) return true;
+                    auto state = decode_record(value);
+                    if (!state) {
+                        failure = state.error();
+                        return false;
+                    }
+                    if (state.value().visible) {
+                        entries.push_back({key.substr(key_prefix_size),
+                            {value.substr(record_header_size), state.value().revision}});
+                    }
+                    return entries.size() < limit;
+                }, *m_native);
+        } catch (const mdbxc::MdbxException& error) {
+            return map_exception(error);
         }
-        while (rc == MDBX_SUCCESS && entries.size() < limit) {
-            // shortcut: tombstones count toward cursor work, not the result limit;
-            // add a physical-progress cursor contract in M2d-b before promising bounded work.
-            const std::string_view physical_key(static_cast<const char*>(key.iov_base), key.iov_len);
-            if (physical_key.size() < prefix.size()
-                || physical_key.substr(0, prefix.size()) != prefix) break;
-            const std::string copied_key(physical_key.substr(prefix.size()));
-            const auto decoded = decode_record(std::string_view(
-                static_cast<const char*>(value.iov_base), value.iov_len));
-            if (!decoded) {
-                return decoded.error();
-            }
-            if (decoded.value().value.has_value()) {
-                entries.push_back(StorageScanEntry{copied_key,
-                    StorageRecord{*decoded.value().value, decoded.value().revision}});
-            }
-            rc = mdbx_cursor_get(cursor.get(), &key, &value, MDBX_NEXT);
-        }
-        if (rc != MDBX_SUCCESS && rc != MDBX_NOTFOUND) {
-            return map_mdbx_error(rc, "scanning MDBX records");
-        }
+        if (failure) return *failure;
         return entries;
     }
 
@@ -532,18 +543,16 @@ public:
     {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
-        const auto dbi = resolve_dbi(name_space);
-        if (!dbi) return dbi.error();
-        const auto state = read_state(dbi.value(), name_space, key);
+        const auto identity = resolve_key(name_space, key);
+        if (!identity) return identity.error();
+        const auto state = read_state(identity.value());
         if (!state) return state.error();
         if (state.value().revision != expected_revision) {
             return storage_error(ErrorCode::StorageConflict,
                                  "read dependency is stale");
         }
-        const RecordKey identity{std::string(name_space), std::string(key)};
-        const auto pending = m_writes.find(identity);
-        m_dependencies[identity] = pending == m_writes.end()
-            ? expected_revision : pending->second.expected_revision;
+        // The native writer already excludes conflicting publications.
+        // A read-only transaction observes its own stable snapshot.
         return Result<void>();
     }
 
@@ -551,33 +560,7 @@ public:
                                               std::string_view key,
                                               std::string_view value) override
     {
-        const auto precondition = check_write();
-        if (!precondition) return precondition.error();
-        const RollbackOnException rollback_on_exception(*this);
-        const auto dbi = resolve_dbi(name_space);
-        if (!dbi) return dbi.error();
-        const RecordKey identity{std::string(name_space), std::string(key)};
-        const auto state = read_state(dbi.value(), name_space, key);
-        if (!state) return state.error();
-        if (state.value().value.has_value()) {
-            return storage_error(ErrorCode::StorageConflict, "record already exists");
-        }
-        const auto pending = m_writes.find(identity);
-        const auto revision = pending == m_writes.end()
-            ? next_storage_revision(state.value().revision)
-            : Result<StorageRevision>(pending->second.resulting_revision);
-        if (!revision) return revision.error();
-        if (pending == m_writes.end()) {
-            m_writes.emplace(identity, PendingRecord{
-                StorageBytes(value), state.value().revision, revision.value(), false});
-        } else {
-            pending->second.value = StorageBytes(value);
-        }
-        const auto written = put_record(dbi.value(), key,
-                                        m_writes.find(identity)->second.value,
-                                        revision.value());
-        if (!written) return written.error();
-        return revision.value();
+        return stage(name_space, key, value, std::nullopt);
     }
 
     Result<StorageRevision> write(std::string_view name_space,
@@ -585,78 +568,15 @@ public:
                                   std::string_view value,
                                   StorageRevision expected_revision) override
     {
-        const auto precondition = check_write();
-        if (!precondition) return precondition.error();
-        const RollbackOnException rollback_on_exception(*this);
-        const auto dbi = resolve_dbi(name_space);
-        if (!dbi) return dbi.error();
-        const RecordKey identity{std::string(name_space), std::string(key)};
-        const auto state = read_state(dbi.value(), name_space, key);
-        if (!state) return state.error();
-        if (!state.value().value.has_value()) {
-            return storage_error(ErrorCode::StorageNotFound, "record does not exist");
-        }
-        if (state.value().revision != expected_revision || expected_revision == 0) {
-            return storage_error(ErrorCode::StorageConflict, "record revision is stale");
-        }
-        const auto pending = m_writes.find(identity);
-        const auto revision = pending == m_writes.end()
-            ? next_storage_revision(state.value().revision)
-            : Result<StorageRevision>(pending->second.resulting_revision);
-        if (!revision) return revision.error();
-        if (pending == m_writes.end()) {
-            m_writes.emplace(identity, PendingRecord{
-                StorageBytes(value), state.value().revision, revision.value(), true});
-        } else {
-            pending->second.value = StorageBytes(value);
-        }
-        const auto written = put_record(dbi.value(), key,
-                                        m_writes.find(identity)->second.value,
-                                        revision.value());
-        if (!written) return written.error();
-        return revision.value();
+        return stage(name_space, key, value, expected_revision);
     }
 
     Result<void> erase(std::string_view name_space, std::string_view key,
                        StorageRevision expected_revision) override
     {
-        const auto precondition = check_write();
-        if (!precondition) return precondition.error();
-        const RollbackOnException rollback_on_exception(*this);
-        const auto dbi = resolve_dbi(name_space);
-        if (!dbi) return dbi.error();
-        const RecordKey identity{std::string(name_space), std::string(key)};
-        const auto state = read_state(dbi.value(), name_space, key);
-        if (!state) return state.error();
-        if (!state.value().value.has_value()) {
-            return storage_error(ErrorCode::StorageNotFound, "record does not exist");
-        }
-        if (state.value().revision != expected_revision || expected_revision == 0) {
-            return storage_error(ErrorCode::StorageConflict, "record revision is stale");
-        }
-        const auto pending = m_writes.find(identity);
-        if (pending != m_writes.end() && !pending->second.originally_present) {
-            const auto restored = pending->second.expected_revision == 0
-                ? erase_physical(dbi.value(), key)
-                : put_record(dbi.value(), key, std::nullopt, pending->second.expected_revision);
-            if (!restored) return restored.error();
-            m_writes.erase(pending);
-            return Result<void>();
-        }
-        if (pending != m_writes.end()) {
-            pending->second.value.reset();
-            const auto written = put_record(dbi.value(), key, std::nullopt,
-                                            pending->second.resulting_revision);
-            if (!written) return written.error();
-            return Result<void>();
-        }
-        const auto revision = next_storage_revision(state.value().revision);
-        if (!revision) return revision.error();
-        m_writes.emplace(identity, PendingRecord{
-            std::nullopt, state.value().revision, revision.value(), true});
-        const auto written = put_record(dbi.value(), key, std::nullopt, revision.value());
-        if (!written) return written.error();
-        return Result<void>();
+        const auto removed = stage(name_space, key, std::nullopt, expected_revision);
+        if (!removed) return removed.error();
+        return {};
     }
 
     CommitResult commit() override
@@ -670,33 +590,18 @@ public:
             }
             return CommitResult{CommitOutcome::Failed, precondition.error()};
         }
-        for (const auto& dependency : m_dependencies) {
-            const auto pending = m_writes.find(dependency.first);
-            if (pending != m_writes.end()) {
-                if (pending->second.expected_revision != dependency.second) {
-                    return reject_conflict();
-                }
-            } else {
-                const auto dbi = resolve_dbi(dependency.first.name_space);
-                if (!dbi) return CommitResult{CommitOutcome::Failed, dbi.error()};
-                const auto state = read_state(dbi.value(), dependency.first.name_space,
-                                              dependency.first.key);
-                if (!state) return CommitResult{CommitOutcome::Failed, state.error()};
-                if (state.value().revision != dependency.second) return reject_conflict();
-            }
-        }
         try {
             m_native->commit();
-            m_native.reset();
+            release_native();
             m_state = TransactionState::Committed;
             return CommitResult{CommitOutcome::Committed, std::nullopt};
         } catch (const std::exception& exception) {
-            m_native.reset();
+            release_native();
             m_state = TransactionState::Unknown;
             return CommitResult{CommitOutcome::Unknown,
                 storage_error(ErrorCode::StorageUnknownCommit, exception.what())};
         } catch (...) {
-            m_native.reset();
+            release_native();
             m_state = TransactionState::Unknown;
             return CommitResult{CommitOutcome::Unknown,
                 storage_error(ErrorCode::StorageUnknownCommit,
@@ -713,7 +618,7 @@ public:
             if (m_native) m_native->rollback();
         } catch (...) {
         }
-        m_native.reset();
+        release_native();
         m_state = TransactionState::RolledBack;
     }
 
@@ -749,7 +654,7 @@ private:
         for (const auto& route : namespace_routes) {
             if (name_space == route.logical_name) {
                 return ResolvedNamespace{
-                    m_owner.dbis[static_cast<std::size_t>(route.physical_namespace)],
+                    route.physical_namespace,
                     route.logical_prefix};
             }
         }
@@ -757,75 +662,107 @@ private:
                              "namespace is outside the MDBX physical profile");
     }
 
-    Result<PhysicalState> read_state(ResolvedNamespace route, std::string_view name_space,
-                                     std::string_view key) const
+    TableSlot& slot(PhysicalNamespace table)
     {
-        if (key.empty()) {
-            return storage_error(ErrorCode::InvalidArgument, "storage key is empty");
-        }
+        return m_owner.tables[static_cast<std::size_t>(table)];
+    }
+
+    Result<RecordKey> resolve_key(std::string_view name_space, std::string_view key) const
+    {
+        const auto route = resolve_dbi(name_space);
+        if (!route) return route.error();
+        if (key.empty()) return storage_error(ErrorCode::InvalidArgument, "storage key is empty");
         if (key.size() > m_owner.max_logical_key_size) {
             return storage_error(ErrorCode::StorageRecordTooLarge, "MDBX key exceeds the native limit");
         }
-        const RecordKey identity{std::string(name_space), std::string(key)};
-        const auto pending = m_writes.find(identity);
-        if (pending != m_writes.end()) {
-            return PhysicalState{true, pending->second.value, pending->second.resulting_revision};
-        }
-        const auto physical_key = encode_physical_key(route.logical_prefix, key);
-        MDBX_val db_key{const_cast<char*>(physical_key.data()), physical_key.size()};
-        MDBX_val db_value{};
-        const int rc = mdbx_get(m_native->handle(), route.dbi, &db_key, &db_value);
-        if (rc == MDBX_NOTFOUND) return PhysicalState{};
-        if (rc != MDBX_SUCCESS) return map_mdbx_error(rc, "reading MDBX record");
-        return decode_record(std::string_view(
-            static_cast<const char*>(db_value.iov_base), db_value.iov_len));
+        return RecordKey{route.value().table, encode_physical_key(route.value().logical_prefix, key)};
     }
 
-    Result<void> put_record(ResolvedNamespace route, std::string_view key,
-                            const std::optional<StorageBytes>& value,
-                            StorageRevision revision)
+    Result<PhysicalState> read_state(const RecordKey& id, StorageBytes* payload = nullptr)
     {
-        const auto encoded = encode_record(value, revision);
-        if (!encoded) return terminal_failure(encoded.error());
-        const auto physical_key = encode_physical_key(route.logical_prefix, key);
-        MDBX_val db_key{const_cast<char*>(physical_key.data()), physical_key.size()};
-        MDBX_val db_value{const_cast<char*>(encoded.value().data()), encoded.value().size()};
-        const int rc = mdbx_put(m_native->handle(), route.dbi, &db_key, &db_value, MDBX_UPSERT);
-        if (rc != MDBX_SUCCESS) return terminal_failure(map_mdbx_error(rc, "writing MDBX record"));
-        return Result<void>();
-    }
-
-    Result<void> erase_physical(ResolvedNamespace route, std::string_view key)
-    {
-        const auto physical_key = encode_physical_key(route.logical_prefix, key);
-        MDBX_val db_key{const_cast<char*>(physical_key.data()), physical_key.size()};
-        const int rc = mdbx_del(m_native->handle(), route.dbi, &db_key, nullptr);
-        if (rc == MDBX_NOTFOUND) return Result<void>();
-        if (rc != MDBX_SUCCESS) return terminal_failure(map_mdbx_error(rc, "erasing MDBX record"));
-        return Result<void>();
-    }
-
-    Result<void> terminal_failure(Error error) noexcept
-    {
+        auto& table = slot(id.table);
+        std::optional<std::string> bytes;
         try {
-            if (m_native) m_native->rollback();
-        } catch (...) {
+            std::lock_guard<std::mutex> lock(table.mutex);
+            bytes = table.rows->find(id.key, *m_native);
+        } catch (const mdbxc::MdbxException& error) {
+            return map_exception(error);
         }
-        m_native.reset();
-        m_state = TransactionState::RolledBack;
-        return error;
+        if (!bytes) return PhysicalState{};
+        auto state = decode_record(*bytes);
+        if (payload && state && state.value().visible) {
+            bytes->erase(0, record_header_size);
+            *payload = std::move(*bytes);
+        }
+        return state;
     }
 
-    CommitResult reject_conflict()
+    Result<StorageRevision> stage(std::string_view name_space, std::string_view key,
+                                  std::optional<std::string_view> value,
+                                  std::optional<StorageRevision> expected)
     {
-        try {
-            if (m_native) m_native->rollback();
-        } catch (...) {
+        const auto precondition = check_write();
+        if (!precondition) return precondition.error();
+        const RollbackOnException rollback_on_exception(*this);
+        auto id = resolve_key(name_space, key);
+        if (!id) return id.error();
+        const auto current = read_state(id.value());
+        if (!current) {
+            rollback();
+            return current.error();
         }
+        if (!expected && current.value().visible) {
+            return storage_error(ErrorCode::StorageConflict, "record already exists");
+        }
+        if (expected && !current.value().visible) {
+            return storage_error(ErrorCode::StorageNotFound, "record does not exist");
+        }
+        if (expected && *expected != current.value().revision) {
+            return storage_error(ErrorCode::StorageConflict, "record revision is stale");
+        }
+
+        const auto [origin, inserted] = m_original.try_emplace(std::move(id).value(), current.value());
+        const auto& original = origin->second;
+        const bool undo_create = !value && !original.visible;
+        const auto revision = undo_create ? Result<StorageRevision>(original.revision)
+                                         : next_storage_revision(original.revision);
+        if (!revision) {
+            if (inserted) m_original.erase(origin);
+            return revision.error();
+        }
+        auto& table = slot(origin->first.table);
+        try {
+            if (undo_create && original.revision == 0) {
+                bool erased;
+                {
+                    std::lock_guard<std::mutex> lock(table.mutex);
+                    erased = table.rows->erase(origin->first.key, *m_native);
+                }
+                if (!erased) {
+                    rollback();
+                    return storage_error(ErrorCode::StorageUnavailable, "staged MDBX record disappeared");
+                }
+            } else {
+                const auto bytes = encode_record(value, revision.value());
+                if (!bytes) {
+                    rollback();
+                    return bytes.error();
+                }
+                std::lock_guard<std::mutex> lock(table.mutex);
+                table.rows->insert_or_assign(origin->first.key, bytes.value(), *m_native);
+            }
+        } catch (const mdbxc::MdbxException& error) {
+            rollback();
+            return map_exception(error);
+        }
+        if (undo_create) m_original.erase(origin);
+        return revision.value();
+    }
+
+    void release_native() noexcept
+    {
         m_native.reset();
-        m_state = TransactionState::RolledBack;
-        return CommitResult{CommitOutcome::RejectedConflict,
-            storage_error(ErrorCode::StorageConflict, "transaction revision conflict")};
+        --m_owner.transactions;
     }
 
     Impl& m_owner;
@@ -833,8 +770,8 @@ private:
     TransactionState m_state = TransactionState::Active;
     std::thread::id m_thread;
     std::unique_ptr<mdbxc::Transaction> m_native;
-    std::map<RecordKey, PendingRecord> m_writes;
-    std::map<RecordKey, StorageRevision> m_dependencies;
+    // Only the pre-transaction visibility and generation, never an IMR1 payload.
+    std::map<RecordKey, PhysicalState> m_original;
 };
 
 MdbxStorageBackend::MdbxStorageBackend(std::unique_ptr<Impl> impl) noexcept
