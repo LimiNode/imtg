@@ -30,6 +30,11 @@ tombstone examinations. Challenge history, journal and deduplication markers
 need a deployment retention policy before production; a capacity bound on
 active work is not a bound on lifetime disk usage.
 
+A second source for an already active subject also commits a processing
+marker. Replaying that update after an administrator cancels the challenge
+must not create a new reservation. The marker is per subject, not per
+message: other members listed in the same service message remain eligible.
+
 ## State transitions
 
 ```text

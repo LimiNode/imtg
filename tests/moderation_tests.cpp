@@ -626,6 +626,29 @@ void changed_policy_and_close_deadline()
 }
 
 
+void duplicate_after_override()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto member = join(10, user, true);
+    const auto service_message = join(11, user, true);
+    const auto id = get(f.service.arrive(member, start)).challenge_id;
+    const auto duplicate = get(f.service.arrive(service_message, start));
+    CHECK(duplicate.disposition == Disposition::Duplicate && duplicate.challenge_id == id);
+    const auto count = backend.record_count();
+    CHECK(get(f.service.arrive(service_message, start)).disposition == Disposition::Duplicate);
+    CHECK(backend.record_count() == count);
+    const auto other = get(f.service.arrive(join(11, UserId{9}, true), start));
+    CHECK(other.disposition == Disposition::Planned && other.challenge_id != id);
+    CHECK(f.service.set_trust(user, false, admin(12), start + 1));
+    CHECK(!get(f.repo.active(user)));
+
+    // A previous gap on an unrelated key can replay the later source update.
+    CHECK(get(f.service.arrive(service_message, start + 2)).disposition == Disposition::Duplicate);
+    CHECK(!get(f.repo.active(user)) && !get(f.service.claim(id, start + 2)));
+    CHECK(get(f.service.arrive(join(13, user, true), start + 3)).disposition == Disposition::Planned);
+}
+
 void external_override()
 {
     imtg::InMemoryStorageBackend backend;
@@ -651,6 +674,7 @@ int main()
     callbacks_and_trust();
     permissions_and_word();
     external_override();
+    duplicate_after_override();
     changed_policy_and_close_deadline();
     unknown_and_retries();
     preflight_retry();

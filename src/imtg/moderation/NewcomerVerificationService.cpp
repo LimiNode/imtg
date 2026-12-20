@@ -197,6 +197,8 @@ Result<Decision> NewcomerVerificationService::arrive(const Arrival& arrival, std
             auto active = db.active();
             const auto prior = active.users.find(user.value);
             if (prior != active.users.end()) {
+                // A second source can replay after this reservation is released.
+                db.remember(arrival.update_id, user);
                 return Decision{Disposition::Duplicate, prior->second};
             }
             const auto trust = db.trust(user);
