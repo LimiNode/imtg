@@ -113,10 +113,11 @@ atomicity remain deferred.
 
 ## M3 — Telegram gateway and delivery
 
-The [architecture remediation plan](ARCHITECTURE_REMEDIATION_PLAN.md) is the
-ordered acceptance gate for the audited foundation before expanding incoming
-Telegram/webhook functionality. It preserves the existing milestone contracts
-and separates behavioral corrections, structural changes and protocol coverage.
+After the [foundation corrections](ARCHITECTURE_REMEDIATION_PLAN.md) in #52,
+the [guardian verification plan](GUARDIAN_VERIFICATION_PLAN.md) authorizes
+one early vertical slice of M5: typed protocol and long polling, optional
+newcomer verification and a reference application. This supersedes the
+commerce-first ordering below for the first bot only.
 
 Add the verified Telegram boundary for typed message, edited-message,
 callback-query, chat-member, join-request and payment updates; declarative
@@ -129,7 +130,7 @@ need.
 
 **Depends on:** M2 and verified official Telegram API behavior.
 **M3a status:** the optional transport-neutral `imtg::telegram` boundary is
-implemented as a Draft slice. It validates owned text/command and callback
+integrated via #52. It validates owned text/command and callback
 updates, deduplicates bot-scoped identities, applies deterministic
 filters/middleware and serialized authorization/stale checks, and submits
 handlers through the existing keyed scheduler. No HTTP client, Telegram
@@ -144,11 +145,11 @@ or worker is included; JSON parsing is a private pinned source dependency.
 **M3b-a concrete adapter:** the separately enabled `imtg::telegram_kurlyk`
 target supplies receive-bounded HTTP through released Kurlyk `v1.2.0`, with no
 automatic retry or redirect. The application owns the shared asynchronous
-worker and shutdown. The upstream dependency is released; the imtg adapter is
-still a Draft integration and its own exact-head review remains required.
+worker and shutdown. The upstream dependency is released; the imtg adapter
+was integrated via #52.
 HTTPS/live Telegram acceptance is not claimed.
 
-**Next incoming slice:** add Telegram secret authentication, endpoint-owned bot
+**Later webhook slice:** add Telegram secret authentication, endpoint-owned bot
 identity, bounded JSON-to-DTO routing, overload rejection and polling/webhook
 exclusivity in a separate imtg PR. Durable webhook acknowledgement requires a
 persisted inbox; RAM runtime admission alone never promises crash survival.
@@ -161,7 +162,7 @@ no Telegram behavior by itself. See the
 run without a UI render intent; shutdown leaves recoverable outbox work.
 **Exit:** one minimal bot runs with documented operational limits.
 **Deferred:** advanced webhooks, Mini Apps and domain-specific
-commerce/moderation policy.
+commerce/moderation policy beyond the guardian slice.
 
 ## M4 — Application composition and localization
 

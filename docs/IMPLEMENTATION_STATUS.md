@@ -1,14 +1,19 @@
 # Implementation status
 
-The 2026-11-24 corrective composition is a validated publication candidate,
-separate from #42 and not merged into the current `main`.
+PR #52 merged into `main` at `14db35ab78f936de97519841d1586bd26afd1722`.
+Its tree matches reviewed HEAD `5fa9d55ebee9d4bc8c7a48dcdd78cd4c8d4413f8`.
+The [guardian plan](GUARDIAN_VERIFICATION_PLAN.md) records post-merge CI
+and separates the new protocol, optional moderation and application gates.
+
+The 2026-11-24 corrective composition is historical: #51 was integrated via #52,
+not merged separately.
 It assembles B1–B6, D1 and E1 with exact source/provenance recorded in the
 [composition note](research/CORRECTIVE_COMPOSITION_2026_11_24.md).
-Combined-tree hosted results are tracked by exact HEAD in Draft #51;
+Historical combined-tree results are tracked by exact HEAD in #51;
 that validated publication HEAD is `587220781dab18f2c2e1e343e22997abdc04ea87`
 on the old integration base. Its local explicit-C++17 combined Debug and
 Release passed 37/37 each, plus six installed consumers and strict Doxygen.
-These results do not validate the new current-main recomposition.
+These results are not evidence for the later recomposition.
 
 The 2026-11-30 candidate is recomposed on merged main
 `bb461d62c0f24bf50cc688820844a04b09f064ce` (including #36), preserving the
@@ -18,9 +23,8 @@ records invoked callbacks in completed history even when diagnostic allocation
 throws. Tasks discarded before invocation release only their own reservation;
 they do not fabricate semantic completion. The
 [recomposition gates](research/CORRECTIVE_RECOMPOSITION_2026_11_30.md) separate
-current checks from historical publication evidence. This candidate is not
-merged or independently accepted. Successful sibling checks do not close its
-exact-head acceptance gates.
+the recomposition checks from historical publication evidence. The submitted
+review on #52 was a comment, not a GitHub approval.
 D2, E2–E5, F, incoming
 server/webhook work and releases are not part of this corrective.
 
@@ -93,9 +97,10 @@ The implementation uses LogIt++ privately in core/router, preserves semantic
 error hooks and application logger ownership, and retains optional Telegram
 modules. This note describes the isolated validation tree, not merged `main`.
 
-The M3 Telegram entries in this document describe the optional Draft slices
-under review; they do not claim that the current `main` has merged or released
-Telegram support.
+The optional M3a router and M3b-a transport including the Kurlyk adapter
+were integrated via #52. Integration is not a release or live acceptance.
+The guardian protocol adds bounded long polling and typed headless updates
+in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
 
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.

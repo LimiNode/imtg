@@ -1,5 +1,7 @@
 #include <imtg/telegram_transport.hpp>
 
+#include "detail/GuardianCodec.hpp"
+
 #include <atomic>
 #include <charconv>
 #include <limits>
@@ -164,7 +166,9 @@ std::optional<std::int64_t> integer(const Json& value) noexcept
 TelegramResult parse_response(const HttpResponse& response,
                                std::string_view method,
                                ChatId expected_chat,
-                               std::optional<std::int64_t> expected_message)
+                               std::optional<std::int64_t> expected_message,
+                               const telegram::data::Request* projection,
+                               std::string_view bot_prefix)
 {
     TelegramResult classified = result(TelegramOutcome::UnknownOutcome);
     classified.http_status = response.status_code;
@@ -199,7 +203,10 @@ TelegramResult parse_response(const HttpResponse& response,
             return classified;
         }
         const auto& payload = envelope["result"];
-        if (method == "answerCallbackQuery") {
+        if (method == "getUpdates" || method == "getMe" || method == "getChatMember") {
+            detail::decode_read(*projection, payload, bot_prefix, classified);
+        } else if (method != "sendMessage" && method != "editMessageText"
+                   && method != "editMessageReplyMarkup") {
             if (!payload.is_boolean() || !payload.get<bool>()) {
                 return classified;
             }
@@ -347,10 +354,36 @@ TelegramResult TelegramBotApi::answer_callback_query(
     }
 }
 
+TelegramResult TelegramBotApi::execute(const telegram::data::Request& request,
+                                       const CancellationToken& cancellation) const noexcept
+{
+    try {
+        if (!valid_token(m_bot_token)) {
+            return result(TelegramOutcome::InvalidRequest);
+        }
+        auto encoded = detail::encode(request, m_config);
+        std::string body;
+        for (const auto& field : encoded.fields) {
+            if (!body.empty()) {
+                body += '&';
+            }
+            body += field.first;
+            body += '=';
+            if (!append_form_value(body, field.second, m_config.max_request_bytes)) {
+                return result(TelegramOutcome::InvalidRequest);
+            }
+        }
+        return call(encoded.method, std::move(body), encoded.chat, encoded.message,
+                    cancellation, &request);
+    } catch (...) {
+        return result(TelegramOutcome::InvalidRequest);
+    }
+}
+
 TelegramResult TelegramBotApi::call(
     std::string_view method, std::string body,
     ChatId expected_chat, std::optional<std::int64_t> expected_message,
-    const CancellationToken& cancellation) const noexcept
+    const CancellationToken& cancellation, const telegram::data::Request* projection) const noexcept
 {
     try {
         if (cancellation.is_cancelled()) {
@@ -376,7 +409,8 @@ TelegramResult TelegramBotApi::call(
                 return classified;
             }
             try {
-                return parse_response(response, method, expected_chat, expected_message);
+                return parse_response(response, method, expected_chat, expected_message, projection,
+                    std::string_view(m_bot_token).substr(0, m_bot_token.find(':')));
             } catch (...) {
                 classified.transport_failure = HttpFailureKind::MalformedResponse;
                 return classified;

@@ -12,6 +12,10 @@ public:
         const imtg::telegram_transport::CancellationToken&) noexcept override
     {
         ++calls;
+        if (request.url == "https://api.telegram.org/bot123:fixture_secret/getMe") {
+            return {imtg::telegram_transport::HttpResponse{200, {},
+                R"({"ok":true,"result":{"id":123,"is_bot":true,"first_name":"test"}})"}, {}, true};
+        }
         valid_request = request.method == "POST"
             && request.url == "https://api.telegram.org/bot123:fixture_secret/sendMessage"
             && request.body == "chat_id=-100&text=installed%20consumer"
@@ -27,7 +31,9 @@ int main()
     FixtureTransport transport;
     imtg::telegram_transport::TelegramBotApi api("123:fixture_secret", transport);
     const auto sent = api.send_message(imtg::ChatId{-100}, "installed consumer");
-    return transport.calls == 1 && transport.valid_request && sent.succeeded()
+    const auto identity = api.execute(imtg::telegram::data::GetMe{});
+    return transport.calls == 2 && transport.valid_request && sent.succeeded()
+            && identity.succeeded() && identity.me && identity.me->id.value == 123
             && sent.message_id.has_value() && sent.message_id->value == 17
             && sent.message_id->chat_id.value == -100
         ? 0 : 1;

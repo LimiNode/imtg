@@ -62,8 +62,11 @@ Public leaves remain self-contained. Normal implementation units start with
 their domain umbrella; no runtime algorithm or public declaration is changed.
 
 `cmake/ImtgPublicHeaders.cmake` explicitly enumerates 29 core-package headers,
-seven optional commerce headers, two optional Telegram gateway headers, and
-two optional Telegram transport headers. No
+seven optional commerce headers, five optional Telegram gateway headers, and
+three optional generic Telegram transport headers. The nested `telegram/data.hpp`
+entry includes only protocol values and requests, with no runtime, router,
+HTTP or JSON dependency. The private transport `detail/GuardianCodec.hpp`
+requires the transport umbrella first and is neither installed nor public. No
 recursive source-header installation remains. Core-only installation excludes
 optional modules; source-only MDBX is not in the public manifest. The
 installed-header fixture compares the complete real header inventory to the
@@ -280,8 +283,8 @@ own declared public components. The proposed include sets are:
 | `ui.hpp` | `<imtg/core.hpp>`, `<imtg/actions.hpp>` | `ui/tree.hpp` |
 | `runtime.hpp` | `<imtg/core.hpp>`, `<imtg/actions.hpp>`, `<imtg/ui.hpp>` | `runtime/reference_runtime.hpp` |
 | `commerce.hpp` (optional) | `<imtg/core.hpp>`, `<imtg/storage.hpp>` after those umbrellas land | `commerce/PaymentTypes.hpp`, `PaymentPolicy.hpp`, `PaymentRecords.hpp`, `PaymentTransaction.hpp`, `PaymentProvider.hpp`, `PaymentServices.hpp` |
-| `telegram.hpp` (optional) | `<imtg/core.hpp>`, `<imtg/runtime.hpp>` | `telegram/UpdateRouter.hpp` |
-| `telegram_transport.hpp` (optional) | `<imtg/telegram.hpp>` | `telegram_transport/TelegramBotApi.hpp` |
+| `telegram.hpp` (optional) | `<imtg/core.hpp>`, `<imtg/runtime.hpp>` | `telegram/data.hpp` (Types, Requests), `telegram/UpdateRouter.hpp` |
+| `telegram_transport.hpp` (optional) | `<imtg/telegram.hpp>` | `telegram_transport/TelegramBotApi.hpp`, `LongPoller.hpp` |
 
 The exact component order is part of each implementation PR and must be stable,
 acyclic, and tested. A component that is intentionally standalone may include

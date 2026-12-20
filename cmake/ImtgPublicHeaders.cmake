@@ -1,6 +1,6 @@
 # Supported installed entry points; implementation-only headers are never glob-installed.
 # Installed components are narrow public contracts as well as umbrella contents.
-set(IMTG_PRIVATE_HEADERS)
+set(IMTG_PRIVATE_HEADERS imtg/telegram_transport/detail/GuardianCodec.hpp)
 set(IMTG_SOURCE_ONLY_HEADERS imtg/storage/mdbx_storage.hpp)
 set(IMTG_CORE_PUBLIC_HEADERS
     imtg/actions.hpp
@@ -44,10 +44,14 @@ set(IMTG_COMMERCE_PUBLIC_HEADERS
 
 set(IMTG_TELEGRAM_PUBLIC_HEADERS
     imtg/telegram.hpp
+    imtg/telegram/data.hpp
+    imtg/telegram/data/Types.hpp
+    imtg/telegram/data/Requests.hpp
     imtg/telegram/UpdateRouter.hpp)
 
 set(IMTG_TELEGRAM_TRANSPORT_PUBLIC_HEADERS
     imtg/telegram_transport.hpp
+    imtg/telegram_transport/LongPoller.hpp
     imtg/telegram_transport/TelegramBotApi.hpp)
 
 set(IMTG_TELEGRAM_KURLYK_PUBLIC_HEADERS
