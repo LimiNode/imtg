@@ -5,6 +5,7 @@
 
 #include <imtg/telegram_transport.hpp>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -25,21 +26,32 @@ public:
 
     bool process(const data::Update& update);
     bool maintain(bool allow_delivery = true);
+    bool recover_poll(transport::LongPoller& poller, const transport::PollReport& report,
+                      std::optional<SkipPermit>& permit);
+    // Coordinator diagnostics only. A start budget is not a network SLA.
+    struct Turn {
+        std::size_t examined{};
+        std::size_t expired{};
+        unsigned http_starts{};
+        std::chrono::milliseconds elapsed{};
+    };
+    const Turn& last_turn() const noexcept { return m_last_turn; }
+    std::int64_t last_answer_ms() const noexcept { return m_answer_ms.load(); }
     void stop() noexcept;
     std::int64_t now() const;
     std::int64_t retry_at() const noexcept { return m_retry_at.load(); }
     const mod::VerificationRepository& repository() const { return m_repository; }
 
 private:
+    struct Budget;
     enum class Preflight { Ready, Defer, Overridden };
     bool command(const data::Update& update, const data::Message& message);
     bool arrival(std::int64_t id, const data::Chat& chat, const data::User& subject,
-                 std::int64_t date, std::optional<imtg::ChatId> contact);
-    transport::TelegramResult member(imtg::UserId user);
-    transport::TelegramResult call(const data::Request& request);
-    Preflight preflight(const mod::DeliveryTicket& ticket);
-    void dispatch(const std::string& id);
-    bool notify(const std::string& text);
+                 std::int64_t date, std::optional<imtg::ChatId> contact, Budget& budget);
+    transport::TelegramResult member(imtg::UserId user, Budget& budget);
+    transport::TelegramResult call(const data::Request& request, Budget& budget);
+    Preflight preflight(const mod::DeliveryTicket& ticket, Budget& budget);
+    void dispatch(const std::string& id, Budget& budget);
 
     transport::TelegramBotApi& m_api;
     imtg::IClock& m_clock;
@@ -49,7 +61,10 @@ private:
     mod::NewcomerVerificationService m_service;
     transport::CancellationSource m_cancel;
     std::atomic<std::int64_t> m_retry_at{0};
-    std::uint64_t m_after_user{}; // Coordinator thread only.
+    std::atomic<std::int64_t> m_answer_ms{-1};
+    Turn m_last_turn; // Coordinator thread only, like the three delivery cursors.
+    std::array<std::string, 3> m_after{};
+    std::size_t m_first{};
 };
 
 } // namespace guardian

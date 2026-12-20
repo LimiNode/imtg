@@ -15,7 +15,7 @@ function(guardian_executable target)
 endfunction()
 
 if(IMTG_BUILD_GUARDIAN_BOT)
-    add_executable(guardian-bot main.cpp)
+    add_executable(guardian-bot main.cpp operations.cpp)
     guardian_executable(guardian-bot)
     target_compile_definitions(guardian-bot PRIVATE KURLYK_AUTO_INIT=0)
     target_link_libraries(guardian-bot PRIVATE imtg::telegram_kurlyk imtg::mdbx
@@ -26,14 +26,22 @@ if(BUILD_TESTING)
     add_executable(imtg_guardian_application_tests offline_tests.cpp)
     guardian_executable(imtg_guardian_application_tests)
     if(IMTG_BUILD_MDBX)
+        target_sources(imtg_guardian_application_tests PRIVATE operations.cpp)
         target_compile_definitions(imtg_guardian_application_tests PRIVATE IMTG_TEST_MDBX=1)
         target_link_libraries(imtg_guardian_application_tests PRIVATE imtg::mdbx)
     endif()
     target_include_directories(imtg_guardian_application_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME imtg_guardian_application_tests COMMAND imtg_guardian_application_tests)
     set_tests_properties(imtg_guardian_application_tests PROPERTIES TIMEOUT 60)
+    add_test(NAME imtg_guardian_application_backlog COMMAND imtg_guardian_application_tests --backlog)
+    set_tests_properties(imtg_guardian_application_backlog PROPERTIES TIMEOUT 120)
     if(IMTG_BUILD_GUARDIAN_BOT)
         add_test(NAME imtg_guardian_invalid_config COMMAND ${CMAKE_COMMAND}
             "-DGUARDIAN_EXECUTABLE=$<TARGET_FILE:guardian-bot>" -P "${CMAKE_CURRENT_SOURCE_DIR}/invalid_config.cmake")
+        add_test(NAME imtg_guardian_offline_cli COMMAND ${CMAKE_COMMAND}
+            "-DGUARDIAN_EXECUTABLE=$<TARGET_FILE:guardian-bot>"
+            "-DGUARDIAN_FIXTURE=$<TARGET_FILE:imtg_guardian_application_tests>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/offline_cli.cmake")
+        set_tests_properties(imtg_guardian_offline_cli PROPERTIES TIMEOUT 60)
     endif()
 endif()

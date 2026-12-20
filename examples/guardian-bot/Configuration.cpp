@@ -30,6 +30,23 @@ std::optional<imtg::UserId> numeric_user(std::string_view text)
     return id;
 }
 
+std::optional<SkipPermit> skip_permit(const std::vector<std::string_view>& args, const Lookup& lookup)
+{
+    if (args.size() != 6 || args[0] != "skip-blocked") return {};
+    const auto* chat = lookup("GUARDIAN_CHAT_ID");
+    const auto* allowed = lookup("GUARDIAN_OPERATOR_ID");
+    const auto bot = numeric_user(args[1]);
+    const auto actor = numeric_user(args[4]);
+    SkipPermit permit;
+    if (!bot || !chat || args[2] != chat || !decimal(args[3], permit.update) || permit.update <= 0
+        || !actor || !allowed || args[4] != allowed || !decimal(args[5], permit.evidence) || !permit.evidence) {
+        return {};
+    }
+    permit.bot = {bot->value};
+    permit.actor = *actor;
+    return permit;
+}
+
 std::optional<Configuration> configuration(const Lookup& lookup)
 {
     namespace mod = imtg::moderation;
@@ -70,6 +87,15 @@ std::optional<Configuration> configuration(const Lookup& lookup)
     const auto locale = read("GUARDIAN_LOCALE", "en");
     if (locale == "ru") result.initial.locale = mod::Locale::Russian;
     else if (locale != "en") return {};
+    const auto overload = read("GUARDIAN_OVERLOAD", "observe");
+    if (overload == "manual") result.initial.overload = mod::OverloadPolicy::ManualReview;
+    else if (overload != "observe") return {};
+    const auto reset = read("GUARDIAN_RESET", "off");
+    if (reset == "on") result.initial.allow_reset = true;
+    else if (reset != "off") return {};
+    auto& deadline = result.initial.delivery_timeout;
+    if (!decimal(read("GUARDIAN_DELIVERY_TIMEOUT", "30"), deadline)
+        || deadline < 5 || deadline > 240) return {};
     return result;
 }
 

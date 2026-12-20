@@ -1,4 +1,5 @@
 #include "Application.hpp"
+#include "operations.hpp"
 
 #include <imtg/storage/mdbx_storage.hpp>
 #include <imtg/telegram_transport/KurlykHttpTransport.hpp>
@@ -35,7 +36,8 @@ public:
     ~Networking() { kurlyk::deinit(); }
 };
 
-bool serve(guardian::Application& app, guardian::transport::LongPoller& poller)
+bool serve(guardian::Application& app, guardian::transport::LongPoller& poller,
+           std::optional<guardian::SkipPermit> permit)
 {
     while (!stopping.load()) {
         if (!app.maintain()) {
@@ -53,9 +55,11 @@ bool serve(guardian::Application& app, guardian::transport::LongPoller& poller)
             std::cerr << "guardian.poll_rejected\n";
             return false;
         }
-        if (report.unsupported) {
-            std::cerr << "guardian.unsupported " << report.unsupported << '\n';
+        if (report.outcome == PollOutcome::Blocked) {
+            if (!app.recover_poll(poller, report, permit)) return false;
+            continue;
         }
+        permit.reset(); // Permission never applies to a later polling turn.
         if (report.overloaded) {
             std::cerr << "guardian.overload " << report.overloaded << '\n';
         }
@@ -85,10 +89,10 @@ int run(guardian::Configuration config)
     guardian::transport::KurlykHttpTransport http;
     guardian::transport::TelegramBotApiConfig limits;
     limits.max_response_bytes = 512 * 1024;
-    limits.timeout = 6s;
+    limits.timeout = 2s;
     guardian::transport::TelegramBotApi api(std::move(config.token), http, limits);
     const auto identity = api.execute(guardian::data::GetMe{});
-    if (!identity.me || stopping.load()) {
+    if (!identity.me || stopping.load() || (config.skip && config.skip->bot.value != identity.me->id.value)) {
         std::cerr << "guardian.identity_unconfirmed\n";
         return 2;
     }
@@ -112,9 +116,9 @@ int run(guardian::Configuration config)
         imtg::ReferenceRuntime runtime(actions, {}, {}, {});
         guardian::transport::LongPoller poller({identity.me->id.value}, api, runtime,
             [&app](const guardian::data::Update& update) { return app.process(update); },
-            {0, 8, 1});
-        auto coordinator = std::async(std::launch::async, [&app, &poller] {
-            return serve(app, poller);
+            {0, 1, 1});
+        auto coordinator = std::async(std::launch::async, [&app, &poller, permit = config.skip] {
+            return serve(app, poller, permit);
         });
         while (coordinator.wait_for(100ms) != std::future_status::ready && !stopping.load()) {}
         poller.request_stop();
@@ -129,10 +133,23 @@ int run(guardian::Configuration config)
 
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     try {
-        auto config = guardian::configuration([](const char* name) { return std::getenv(name); });
+        const guardian::Lookup lookup = [](const char* name) { return std::getenv(name); };
+        const std::vector<std::string_view> args(argv + 1, argv + argc);
+        if (!args.empty() && args.front() != "skip-blocked") {
+            const auto time = std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            if (guardian::offline(args, lookup, time, std::cout)) return 0;
+            std::cerr << "guardian.offline_rejected_or_unconfirmed\n";
+            return 2;
+        }
+        auto config = guardian::configuration(lookup);
+        if (config && !args.empty()) {
+            config->skip = guardian::skip_permit(args, lookup);
+            if (!config->skip) config.reset();
+        }
         if (!config) {
             std::cerr << "guardian.configuration_invalid\n";
             return 2;
