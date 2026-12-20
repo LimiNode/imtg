@@ -31,6 +31,7 @@ using imtg::telegram_transport::HttpResponse;
 using imtg::telegram_transport::IHttpTransport;
 using imtg::telegram_transport::LongPoller;
 using imtg::telegram_transport::PollOutcome;
+using imtg::telegram_transport::PollReport;
 using imtg::telegram_transport::TelegramBotApi;
 using imtg::telegram_transport::TelegramBotApiConfig;
 using imtg::telegram_transport::TelegramOutcome;
@@ -205,6 +206,22 @@ void updates()
         .left_chat_member->id == UserId{8});
 }
 
+// A platform sleep can wake before the poller's monotonic deadline. Only a
+// no-I/O Backoff may extend the wait; never repeat a submission or its result.
+PollReport after_backoff(LongPoller& poller, const Http& http, const PollReport& retry)
+{
+    const auto attempts = http.calls;
+    auto turn = poller.poll_once();
+    for (unsigned wake = 0; turn.outcome == PollOutcome::Backoff; ++wake) {
+        CHECK(wake < 8 && http.calls == attempts && turn.next_offset == retry.next_offset);
+        CHECK(turn.retry_in.count() > 0 && turn.retry_in <= retry.retry_in);
+        std::this_thread::sleep_for(turn.retry_in);
+        turn = poller.poll_once();
+    }
+    CHECK(http.calls == attempts + 1);
+    return turn;
+}
+
 void blocked_reads(ActionRegistry& actions)
 {
     Http http;
@@ -243,8 +260,7 @@ void blocked_reads(ActionRegistry& actions)
     turn = oversize.poll_once();
     CHECK(turn.outcome == PollOutcome::Retry && turn.limit == 1 && turn.next_offset == 1);
     CHECK(turn.retry_in >= std::chrono::milliseconds(250));
-    std::this_thread::sleep_for(turn.retry_in);
-    turn = oversize.poll_once();
+    turn = after_backoff(oversize, http, turn);
     CHECK(http.last.body.find("offset=1&limit=1&") == 0);
     CHECK(turn.blocked && turn.blocked->reason == BlockedReason::ResponseTooLarge);
     const auto attempts = http.calls;
@@ -296,8 +312,7 @@ void earlier_gap(ActionRegistry& actions)
     const auto turn = gap.poll_once();
     CHECK(turn.outcome == PollOutcome::Retry && !turn.blocked && !gap.skip_blocked(3));
     CHECK(turn.next_offset == 0 && calls == 2);
-    std::this_thread::sleep_for(turn.retry_in);
-    CHECK(gap.poll_once().next_offset == 3 && calls == 4);
+    CHECK(after_backoff(gap, http, turn).next_offset == 3 && calls == 4);
     CHECK(gap.skip_blocked(3));
     LongPoller allocation(BotId{91}, api, runtime, [](const data::Update&) -> bool {
         throw std::bad_alloc();

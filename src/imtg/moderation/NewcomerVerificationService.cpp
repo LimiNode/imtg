@@ -287,6 +287,7 @@ Result<Decision> NewcomerVerificationService::resolve(
             && (record.status == ChallengeStatus::UnknownOutcome || record.status == ChallengeStatus::ReviewRequired
                 || record.status == ChallengeStatus::ReleasePlanned || record.status == ChallengeStatus::UnbanPlanned),
             ErrorCode::StorageStaleClaim);
+        db.validate_recovery(record, *work);
         const bool obsolete = action == RecoveryAction::VerifiedObsolete;
         work->state = OutboxEffectState::Superseded;
         db.save(*work);

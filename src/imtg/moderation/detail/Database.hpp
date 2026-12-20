@@ -96,6 +96,7 @@ public:
     void increment(std::uint64_t ModerationCounters::*field);
     void prune(std::int64_t now, std::size_t limit);
     std::vector<RecoveryEntry> recovery();
+    void validate_recovery(const NewcomerChallengeRecord& record, const Work& work);
     void log(JournalEvent event, std::int64_t time, UserId user = {},
              std::string_view id = {}, std::optional<Operation> operation = {}, UserId actor = {},
              std::uint64_t evidence = 0);

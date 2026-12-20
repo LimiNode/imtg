@@ -1230,6 +1230,29 @@ void intake_budget()
     CHECK(!f.repo.processed(100, {9}, start));
 }
 
+void inconsistent_recovery()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto id = get(f.service.arrive(join(), start)).challenge_id;
+    CHECK(f.service.complete(f.admit(id).ticket, {}, start));
+    auto evidence = get(f.repo.recovery()).at(0);
+    const auto key = "GM1:91:-77:work:" + id;
+    auto tx = get(imtg::UnitOfWork::begin(backend, imtg::TransactionMode::ReadWrite));
+    auto row = *get(tx.transaction()->read("outbox", key));
+    const auto revision = row.value.find(',', row.value.find(',') + 1) + 1;
+    CHECK(evidence.challenge.revision > 1 && row.value.at(revision) != '1');
+    row.value.replace(revision, row.value.find(',', revision) - revision, "1");
+    CHECK(tx.transaction()->write("outbox", key, row.value, row.revision));
+    CHECK(tx.commit().outcome == imtg::CommitOutcome::Committed);
+    ++evidence.work_revision;
+    const auto entries = f.repo.recovery();
+    CHECK(!entries && entries.error().code == imtg::ErrorCode::StorageSerializationFailure);
+    CHECK(!mod::NewcomerVerificationService::resolve(f.repo, evidence,
+        mod::RecoveryAction::VerifiedObsolete, {77}, 88, start + 1));
+    CHECK(f.active().status == ChallengeStatus::UnknownOutcome);
+}
+
 void measure_repository()
 {
     imtg::InMemoryStorageBackend backend;
@@ -1298,6 +1321,7 @@ int main(int argc, char** argv)
     preserve_compensation_backoff();
     corrupt_record();
     intake_budget();
+    inconsistent_recovery();
     callbacks_and_trust();
     permissions_and_word();
     external_override();
