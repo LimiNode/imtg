@@ -4,7 +4,7 @@
 /// \file imtg/moderation/VerificationRepository.hpp
 /// \brief Standalone, snapshot-based inspection API of imtg::moderation.
 
-#include "Records.hpp"
+#include "records.hpp"
 
 #include <optional>
 #include <string_view>
@@ -44,6 +44,14 @@ public:
     /// \param user Numeric subject.
     /// \return Stored trust evidence, absence or failure.
     [[nodiscard]] Result<std::optional<NewcomerTrustRecord>> trust(UserId user) const;
+
+    /// \brief Reads durable overload and queue-loss counters for the configured scope.
+    /// \return A snapshot or a storage/codec failure.
+    [[nodiscard]] Result<ModerationCounters> counters() const;
+
+    /// \brief Lists unresolved admissions and outstanding compensations, never authorizing dispatch.
+    /// \return At most 256 records, bounded by the active reservation limit.
+    [[nodiscard]] Result<std::vector<RecoveryEntry>> recovery() const;
 
     /// \brief Reads an ordered bounded page of audit events.
     /// \param after Exclusive sequence cursor; zero starts at the beginning.

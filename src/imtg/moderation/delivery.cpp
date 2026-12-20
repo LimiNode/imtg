@@ -1,7 +1,7 @@
 #include <imtg/moderation.hpp>
 
 #include "detail/Database.hpp"
-#include "detail/Transitions.hpp"
+#include "detail/transitions.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -25,29 +25,27 @@ bool auxiliary(const Work& work)
 
 bool ready(const Work& work, std::int64_t now)
 {
-    return (work.state == OutboxEffectState::Pending
-            || work.state == OutboxEffectState::RetryableFailure
-            || (work.state == OutboxEffectState::ClaimedBeforeDispatch && work.lease <= now))
-        && work.due <= now;
+    return delivery_eligibility(work.state, work.due <= now, now < work.lease)
+        == DeliveryEligibility::Claim;
 }
 
 Work fenced(Database& db, Scope scope, const DeliveryTicket& ticket, OutboxEffectState state, std::int64_t now)
 {
     detail::check_time(now);
-    const auto work = db.work(ticket.id);
+    auto work = db.work(ticket.id);
     require(detail::same(scope, ticket.scope) && work && work->operation == ticket.operation
             && work->state == state && work->revision == ticket.revision
             && work->token == ticket.token && work->lease > now, ErrorCode::StorageStaleClaim);
-    return *work;
+    return std::move(*work);
 }
 
 NewcomerChallengeRecord owner(Database& db, const Work& work)
 {
-    const auto record = db.challenge(work.operation == Operation::Delete
+    auto record = db.challenge(work.operation == Operation::Delete
         ? std::string_view(work.id).substr(1) : std::string_view(work.id));
     require(record.revision == work.challenge_revision, ErrorCode::StorageStaleClaim);
     if (work.operation != Operation::Delete) {
-        const auto active = db.active();
+        const auto& active = db.active();
         const auto found = active.users.find(record.user.value);
         require(found != active.users.end() && found->second == record.id
                 && detail::operation_for(record.status) == work.operation, ErrorCode::StorageStaleClaim);
@@ -61,7 +59,8 @@ data::Request render(const NewcomerChallengeRecord& record, Operation operation,
     const auto chat = record.policy.scope.chat;
     const auto user = record.user;
     if (operation == Operation::Send || operation == Operation::Edit || operation == Operation::Restrict) {
-        require(now >= record.created_at && now < record.expires_at, ErrorCode::ExpiredAction);
+        const auto deadline = record.displayed_at ? record.expires_at : record.delivery_until;
+        require(now >= record.created_at && now < deadline, ErrorCode::ExpiredAction);
     }
     switch (operation) {
     case Operation::Send:
@@ -88,10 +87,17 @@ data::Request render(const NewcomerChallengeRecord& record, Operation operation,
         require(!record.previous_until || record.previous_until >= now + 60, ErrorCode::ExpiredAction);
         return data::RestrictChatMember{chat, user, record.previous_permissions, record.previous_until};
     case Operation::Ban:
-        require(record.source == SourceKind::PostJoin);
-        return data::BanChatMember{chat, user};
+        require(record.source == SourceKind::PostJoin && !record.prior_restriction);
+        if (record.policy.failure_action == FailureAction::Remove) {
+            require(record.removal_until >= now + 60 && record.removal_until <= now + 300,
+                    ErrorCode::ExpiredAction);
+        } else {
+            require(!record.removal_until, ErrorCode::InvalidState);
+        }
+        return data::BanChatMember{chat, user, record.removal_until};
     case Operation::Unban:
-        require(record.source == SourceKind::PostJoin);
+        require(record.source == SourceKind::PostJoin && record.removal_verified
+                && record.removal_until > now, ErrorCode::StoragePermissionDenied);
         return data::UnbanChatMember{chat, user};
     case Operation::Delete:
         return data::DeleteMessage{record.message_chat_id, record.message_id};
@@ -103,6 +109,7 @@ data::Request render(const NewcomerChallengeRecord& record, Operation operation,
 void confirmed(Database& db, NewcomerChallengeRecord& record, Operation operation,
                const DeliveryEvidence& evidence, std::int64_t now)
 {
+    record.last_confirmed = operation;
     switch (operation) {
     case Operation::Restrict:
         record.restricted = true;
@@ -113,6 +120,14 @@ void confirmed(Database& db, NewcomerChallengeRecord& record, Operation operatio
         detail::plan(db, record, ChallengeStatus::KeyboardPlanned);
         break;
     case Operation::Edit:
+        if (now < record.created_at || now >= (record.displayed_at ? record.expires_at : record.delivery_until)) {
+            detail::stop_delivery(db, record, now);
+            break;
+        }
+        if (!record.displayed_at) {
+            record.displayed_at = now;
+            record.expires_at = now + record.policy.timeout;
+        }
         record.status = ChallengeStatus::AwaitingInput;
         db.save(record);
         break;
@@ -126,22 +141,22 @@ void confirmed(Database& db, NewcomerChallengeRecord& record, Operation operatio
             detail::grant(db, record.policy, record.user, now, true, false, record.puzzle.type);
         }
         detail::finish(db, record, operation == Operation::Approve
-            ? ChallengeStatus::Approved : (passed ? ChallengeStatus::Trusted : ChallengeStatus::Restored));
+            ? ChallengeStatus::Approved : (passed ? ChallengeStatus::Trusted : ChallengeStatus::Restored), now);
         break;
     }
     case Operation::Decline:
-        detail::finish(db, record, ChallengeStatus::Declined);
+        detail::finish(db, record, ChallengeStatus::Declined, now);
         break;
     case Operation::Ban:
         record.restricted = false;
         if (record.policy.failure_action == FailureAction::Remove && !record.grant_trust) {
             detail::plan(db, record, ChallengeStatus::UnbanPlanned);
         } else {
-            detail::finish(db, record, ChallengeStatus::Banned);
+            detail::finish(db, record, ChallengeStatus::Banned, now);
         }
         break;
     case Operation::Unban:
-        detail::finish(db, record, ChallengeStatus::Removed);
+        detail::finish(db, record, ChallengeStatus::Removed, now);
         break;
     default:
         throw detail::Failure{Error{ErrorCode::InvalidState, "invalid challenge confirmation"}};
@@ -157,10 +172,7 @@ void quarantine(Database& db, Work& work, std::int64_t now)
         return;
     }
     auto record = owner(db, work);
-    record.status = ChallengeStatus::UnknownOutcome;
-    db.save(record);
-    db.log(JournalEvent::UnknownOutcome, now, record.user, record.id, work.operation);
-    db.save(work);
+    detail::hold(db, record, work, now);
 }
 
 void reject(Database& db, Work& work, std::int64_t now)
@@ -172,13 +184,17 @@ void reject(Database& db, Work& work, std::int64_t now)
         return;
     }
     auto record = owner(db, work);
-    db.save(work);
     db.log(JournalEvent::Rejected, now, record.user, record.id, work.operation);
-    if (work.operation == Operation::Send || work.operation == Operation::Edit) {
-        detail::plan(db, record, record.source == SourceKind::PostJoin
-            ? ChallengeStatus::ReleasePlanned : ChallengeStatus::DeclinePlanned);
+    if (work.operation == Operation::Restore || work.operation == Operation::Unban) {
+        detail::hold(db, record, work, now);
+        return;
+    }
+    db.save(work);
+    if (work.operation == Operation::Send || work.operation == Operation::Edit
+        || (work.operation == Operation::Ban && record.restricted)) {
+        detail::stop_delivery(db, record, now);
     } else {
-        detail::finish(db, record, ChallengeStatus::Failed);
+        detail::finish(db, record, ChallengeStatus::Failed, now);
     }
 }
 
@@ -212,7 +228,15 @@ Result<std::optional<DeliveryTicket>> NewcomerVerificationService::claim(
                 return {};
             }
             if (!auxiliary(*work)) {
-                const auto record = owner(db, *work);
+                auto record = owner(db, *work);
+                if (work->operation == Operation::Unban) {
+                    if (record.removal_until <= now) {
+                        detail::hold(db, record, *work, now);
+                        return {};
+                    }
+                    if (!record.removal_verified) return {};
+                }
+                if (detail::expire_if_due(db, record, now, false)) return {};
                 if (work->operation == Operation::Restore && record.previous_until > now
                     && record.previous_until < now + 60) {
                     return {};
@@ -250,7 +274,8 @@ Result<AdmittedEffect> NewcomerVerificationService::admit(const DeliveryTicket& 
         } else {
             const auto record = owner(db, work);
             const auto policy = db.policy();
-            const bool cleanup = work.operation == Operation::Restore || work.operation == Operation::Unban;
+            const bool cleanup = work.operation == Operation::Restore || work.operation == Operation::Unban
+                || work.operation == Operation::Delete;
             require(policy && (cleanup || (policy->enabled && !policy->dry_run
                     && record.policy.revision == policy->revision)),
                     ErrorCode::StoragePermissionDenied);
@@ -273,7 +298,7 @@ Result<Decision> NewcomerVerificationService::supersede(const DeliveryTicket& ti
         work.state = OutboxEffectState::Superseded;
         db.save(work);
         db.log(JournalEvent::AdminOverride, now, record.user, record.id, work.operation);
-        detail::finish(db, record, ChallengeStatus::Overridden, false);
+        detail::finish(db, record, ChallengeStatus::Overridden, now);
         return Decision{Disposition::Overridden, record.id};
     });
 }
@@ -316,12 +341,12 @@ Result<Maintenance> NewcomerVerificationService::maintain(
         detail::check_time(now);
         require(limit && limit <= 256);
         Maintenance result;
-        auto inspect = [now, &db, &result](const std::string& id) {
-            auto work = db.work(id);
+        auto inspect = [now, &db, &result](const std::string& id, std::optional<Work> work) {
             if (!work) {
                 return;
             }
-            if (work->state == OutboxEffectState::DispatchAdmitted && work->lease <= now) {
+            if (delivery_eligibility(work->state, work->due <= now, now < work->lease)
+                    == DeliveryEligibility::Quarantine) {
                 quarantine(db, *work, now);
                 ++result.uncertain;
             } else if (ready(*work, now)) {
@@ -333,32 +358,41 @@ Result<Maintenance> NewcomerVerificationService::maintain(
             }
         };
         for (const auto& id : db.auxiliary('!', limit)) {
-            inspect(id);
+            inspect(id, db.work(id));
         }
-        const auto active = db.active();
+        const auto& active = db.active();
         const auto policy = db.policy();
         auto it = active.users.upper_bound(after_user);
         while (it != active.users.end() && result.examined < limit) {
             auto record = db.challenge(it->second);
             require(it->first == record.user.value, ErrorCode::StorageSerializationFailure);
-            const auto work = db.work(record.id);
+            result.next_user = it->first;
+            ++result.examined;
+            ++it; // The current reservation may be retired by the transition.
+            auto work = db.work(record.id);
             const bool disabled = !policy || !policy->enabled || policy->dry_run
                 || policy->revision != record.policy.revision;
             if ((!work || !detail::in_flight(*work))
                 && detail::expire_if_due(db, record, now, disabled)) {
                 ++result.expired;
+                work = db.work(record.id);
             }
-            inspect(record.id);
-            ++result.examined;
-            result.next_user = it->first;
-            ++it;
+            if (record.status == ChallengeStatus::UnbanPlanned && work && !detail::in_flight(*work)) {
+                if (record.removal_until <= now) {
+                    detail::hold(db, record, *work, now);
+                    continue;
+                }
+                if (!record.removal_verified) continue;
+            }
+            inspect(record.id, std::move(work));
         }
         if (it == active.users.end()) {
             result.next_user = 0;
         }
         for (const auto& id : db.auxiliary('#', limit)) {
-            inspect(id);
+            inspect(id, db.work(id));
         }
+        db.prune(now, (std::min)(limit, std::size_t{8}));
         return result;
     });
 }

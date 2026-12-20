@@ -37,14 +37,15 @@ void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::Handler& h
               std::vector<data::Update>& batch, const CancellationToken& stop, PollReport& report)
 {
     std::unordered_map<ChatId, std::shared_ptr<KeyProgress>> keys;
-    std::vector<std::future<bool>> outcomes(batch.size());
+    std::vector<std::future<bool>> outcomes;
     std::size_t submitted = 0;
     try {
+        outcomes.resize(batch.size());
         for (; submitted < batch.size() && !stop.is_cancelled(); ++submitted) {
             auto& update = batch[submitted];
             if (std::holds_alternative<data::UnsupportedUpdate>(update.payload)) {
                 ++report.unsupported;
-                continue;
+                break;
             }
             const auto chat = origin(update);
             auto& progress = keys[chat];
@@ -88,7 +89,7 @@ void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::Handler& h
 
     bool prefix = true;
     for (std::size_t index = 0; index < submitted; ++index) {
-        bool done = std::holds_alternative<data::UnsupportedUpdate>(batch[index].payload);
+        bool done = false;
         if (outcomes[index].valid()) {
             try {
                 done = outcomes[index].get();
@@ -111,6 +112,9 @@ void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::Handler& h
             report.outcome = PollOutcome::Overloaded;
         } else if (!prefix) {
             report.outcome = PollOutcome::Retry;
+        } else if (report.unsupported) {
+            report.outcome = PollOutcome::Blocked;
+            report.blocked = BlockedUpdate{BlockedReason::Unsupported, batch[submitted].update_id};
         }
     }
 }
@@ -128,6 +132,22 @@ void LongPoller::request_stop() noexcept
     m_stop.cancel();
 }
 
+void LongPoller::resume() noexcept
+{
+    m_blocked.reset();
+}
+
+bool LongPoller::skip_blocked(std::int64_t update_id) noexcept
+{
+    if (!m_blocked || m_blocked->update_id != update_id || m_stop.token().is_cancelled()) {
+        return false;
+    }
+    // The decoder validates the identity and reserves headroom for its successor.
+    m_options.offset = update_id + 1;
+    resume();
+    return true;
+}
+
 PollReport LongPoller::poll_once()
 {
     using std::chrono::ceil;
@@ -136,6 +156,7 @@ PollReport LongPoller::poll_once()
     using std::chrono::seconds;
     using std::chrono::steady_clock;
     PollReport report;
+    report.limit = m_options.limit;
     report.next_offset = m_options.offset;
     const auto stop = m_stop.token();
     if (stop.is_cancelled() || !m_runtime.failure_status()) {
@@ -144,6 +165,11 @@ PollReport LongPoller::poll_once()
     }
     if (!m_handler || !m_bot.value) {
         report.outcome = PollOutcome::Rejected;
+        return report;
+    }
+    if (m_blocked) {
+        report.outcome = PollOutcome::Blocked;
+        report.blocked = m_blocked;
         return report;
     }
     const auto now = steady_clock::now();
@@ -157,13 +183,31 @@ PollReport LongPoller::poll_once()
     report.transport = result.outcome;
     if (stop.is_cancelled()) {
         report.outcome = PollOutcome::Stopped;
-    } else if (result.succeeded()) {
-        if (result.updates.empty()) {
-            report.next_offset = 0;
-        } else {
+    } else if (result.succeeded() || result.malformed_update_id) {
+        if (!result.updates.empty()) {
             dispatch(m_bot, m_runtime, m_handler, result.updates, stop, report);
+        } else if (!result.malformed_update_id) {
+            report.next_offset = 0;
+        }
+        if (report.outcome == PollOutcome::Completed && result.malformed_update_id) {
+            report.outcome = PollOutcome::Blocked;
+            report.blocked = BlockedUpdate{BlockedReason::Malformed, result.malformed_update_id};
         }
         m_options.offset = report.next_offset;
+    } else if (result.transport_failure == HttpFailureKind::ResponseTooLarge
+               || (result.transport_failure == HttpFailureKind::MalformedResponse
+                   && result.http_status >= 200 && result.http_status < 300)) {
+        if (m_options.limit > 1) {
+            m_options.limit /= 2;
+            report.limit = m_options.limit;
+            report.outcome = PollOutcome::Retry;
+        } else {
+            report.outcome = PollOutcome::Blocked;
+            report.blocked = BlockedUpdate{
+                result.transport_failure == HttpFailureKind::ResponseTooLarge
+                    ? BlockedReason::ResponseTooLarge : BlockedReason::Malformed,
+                std::nullopt};
+        }
     } else if (result.outcome == TelegramOutcome::InvalidRequest
                || result.outcome == TelegramOutcome::ClientError) {
         report.outcome = PollOutcome::Rejected;
@@ -171,6 +215,7 @@ PollReport LongPoller::poll_once()
         report.outcome = PollOutcome::Retry;
     }
 
+    m_blocked = report.blocked;
     if (report.outcome == PollOutcome::Retry || report.outcome == PollOutcome::Overloaded) {
         const auto delay = milliseconds(250U << m_failures);
         m_failures = (std::min)(m_failures + 1U, 7U);

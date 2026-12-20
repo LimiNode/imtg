@@ -6,6 +6,46 @@ See [ADR 0016](../adr/0016-guardian-domain-outbox.md). Enable
 `<imtg/moderation.hpp>` and `imtg::moderation` (installed component
 `moderation`). No HTTP client or storage engine is required to link it.
 
+## Corrective boundaries
+
+A ban for **Remove** is always finite, for a supergroup only. Freeze an
+absolute five-minute deadline when planning it. Never send it with less
+than 60 seconds remaining. Telegram treats periods shorter than 30 seconds or
+longer than 366 days as permanent. The margin assumes a synchronized host and
+bounded transport, not remote conditional mutation. Permanent Ban requires a
+separate explicit policy. A failed Ban does not remove a confirmed restriction.
+Do not escalate an existing administrator restriction into a ban.
+
+Unban uses only_if_banned. Recheck the subject and rights immediately before
+dispatch. A different or indefinite ban, loss of bot rights, a lost reply,
+permanent rejection or exhausted compensation budget must not become an
+implicit release. A matching timestamp alone is not authorship. Require a
+matching actor observation or explicit external verification before lifting
+a ban. Uncertain actions and failed cleanup reserve the subject until an
+auditable operator decision. A policy change alone never proves cleanup.
+
+Count the response interval from the first confirmed keyboard edit, never from
+creation, claim, preflight or Send. Sign the immutable delivery/contact bound
+and configured interval before the edit; check the resulting response deadline
+on every callback. A later generation never renews it. Stop without a negative
+verdict if delivery fails, the deadline is missed, a required follow-up edit
+is not visible, or the full interval no longer fits. Restore any confirmed
+temporary restriction. The private contact ends five minutes after the request;
+this is an upper bound, not a guarantee of reachability.
+
+New service and member updates for the same observed join coalesce. A
+departure, later application or fresh entry invalidates old interactive and
+sanction work. Keep admitted or uncertain work for manual verification;
+never apply a delayed sanction to a later generation. No Telegram request
+ID or remote compare-and-set is inferred from local observation.
+
+Record a per-update, per-subject decision before ACK, including skips and
+overload. Keep a bounded replay window rather than writing one new key for
+every rejected newcomer. Only an observed decision is a duplicate. Missing
+evidence outside the horizon cannot authorize a fresh action. Saturation
+counts unprotected arrivals and may escalate to manual review; neither
+mode implements an automatic raid ban.
+
 ## Storage schema
 
 The caller supplies a schema-validated IStorageBackend. GM1 uses versioned,
@@ -21,19 +61,62 @@ contact chat is a separate signed value, never the moderation namespace.
 | event_journal | challenge / id | NewcomerChallengeRecord; source update, user, policy revision, decision, deadlines, exact message origin, sequence, layout, progress, attempts and previous permissions |
 | event_journal | trust / user | NewcomerTrustRecord; grant/revocation, expiry, reason, preset and revision |
 | event_journal | window / user | Fixed-window admission counter |
-| event_journal | seen / update / subject | Durable processing marker for replayable events; service messages can contain several subjects |
-| event_journal | journal / sequence | ModerationJournalRecord; ordered reason, actor, time, challenge and operation; no message history |
-| outbox | work / id | One challenge slot or callback answer; kind, owner revision, lifecycle, attempt, token, lease and next due time |
+| event_journal | replay, group / slot | GR1 big-endian ledger: high ID, activity, epoch, 2048 primary subjects (zero = gap); additional subjects for the same ID in a bounded slot |
+| event_journal | journal / slot | Last 4096 sequence-numbered events; actor, challenge, operation and operator evidence reference, never chat history |
+| event_journal | counters, queue / kind, prune / kind | Saturating totals, round-robin auxiliary slots and exclusive retention cursors |
+| outbox | work / id | One challenge-owned operation, with revision, lifecycle, attempt, token, lease and next due time |
+| outbox | slot / kind / index | 256 reusable answer slots and 256 cleanup slots; full admission increments a loss counter |
 
-The journal sequence is scoped. A cursor bounds returned rows, not native
-tombstone examinations. Challenge history, journal and deduplication markers
-need a deployment retention policy before production; a capacity bound on
-active work is not a bound on lifetime disk usage.
+GM1 is an unreleased private draft. Use a fresh test database. Pre-corrective
+policy and challenge tuples lack safety evidence and fail closed; they must not
+be silently upgraded or discarded with outstanding remote effects. IMR1, IMS1
+and the underlying storage profile have not changed.
 
-A second source for an already active subject also commits a processing
-marker. Replaying that update after an administrator cancels the challenge
-must not create a new reservation. The marker is per subject, not per
-message: other members listed in the same service message remain eligible.
+The replay horizon is the last 2048 update IDs per scope. The service records
+each subject independently, including coalesced arrivals, denials, stale events,
+dry runs and saturation. A lower ID inside a gap is eligible, not a duplicate.
+Outside the horizon return ExpiredAction for owner inspection, not implicit ACK.
+After seven days without new scoped decisions a new epoch is allowed; Telegram
+retains updates for at most a day. This is not deduplication for unbounded
+historical imports. See [getUpdates and Update](https://core.telegram.org/bots/api#update).
+Transient lookup or commit failure is not an intentional skip. The caller must
+retry a failed transaction; after Unknown re-read authoritative evidence first.
+Never authorize HTTP from an unconfirmed admission.
+
+ObserveOnly counts AtCapacity/RateLimited and unprotected post-join arrivals.
+ManualReview also journals the subject for the operator. Neither denies a
+pending application nor claims a participant was restricted atomically.
+A second post-join notice with the same Telegram timestamp coalesces while
+the reservation is live; a distinct request ID here means a distinct **update**
+ID only. The source update and random challenge identify the observed attempt;
+keyboard generation, work token and storage revision have independent roles.
+
+Maintenance rotates answer and cleanup positions independently of active users.
+A turn examines at most eight returned rows each for terminal history, trust
+and admission windows (or the smaller caller limit). Terminal challenges and
+their work are collectible after one day, never while active, admitted,
+uncertain, under review or referenced by cleanup. Expired grants, revocations
+and elapsed admission windows are collectible. Physical tombstones survive:
+a bound on returned rows is not a bound on native I/O, file size or elapsed
+time. Track storage and export the audit trail before rollover.
+
+## Offline recovery
+
+Inspect recovery() with the correct authenticated bot and target chat. The
+snapshot includes subject, challenge, last confirmed operation, token, work
+revision and challenge revision. Journal entries are ordered, not proof of
+remote success. An application must separately authorize the local operator,
+verify current membership and provenance, and supply a nonzero audit reference.
+An admitted call cannot be resolved while live. After an ambiguous commit,
+inspect again; do not assume the previous fence is valid.
+
+VerifiedObsolete retires work without declaring success or granting trust.
+VerifiedRestriction and VerifiedRemoval only plan a compensating Restore or
+Unban for the same non-obsolete subject generation. Each requires a new
+claim, fresh permission and target checks and a committed admission. Never
+repeat an ambiguous Send, Ban, Decline or Approve. Nor can a guessed timestamp,
+new policy or operator shortcut grant trust. If external evidence is unclear,
+retain the reservation for review.
 
 ## State transitions
 
@@ -51,6 +134,8 @@ supergroup join -> RestrictionPlanned -> ChallengePlanned -> KeyboardPlanned
 pending -> claimed -> admitted -> confirmed, definitely rejected, or unknown
   expired pre-dispatch claim -> higher token
   expired admission / lost response -> UnknownOutcome -> manual inspection
+  rejected / exhausted compensation -> ReviewRequired -> verified operator decision
+  undelivered challenge -> Undelivered or ReleasePlanned, never a failed human
 ```
 
 - Join requests need invite rights. A pending request can be processed by
@@ -67,11 +152,13 @@ pending -> claimed -> admitted -> confirmed, definitely rejected, or unknown
   the layout even if the shuffle returned its input. Word choices come only
   from bounded, NFC, single-alphabet literals; no free-form dictionary input.
 - Authenticate the version, random 96-bit challenge ID, keyboard generation,
-  choice position and bot/chat/user/message/contact/expiry context with
+  choice or reset position, bot/chat/user/message, source update, delivery
+  bound and response interval with
   HMAC-SHA-256 (128-bit tag). Use constant-time tag comparison. Identity is
   numeric, never derived from a displayed name. Reject stale, expired,
-  malformed or foreign clicks without changing progress. Plan a short answer
-  for each query, including rejected ones. The signing key must survive restart.
+  malformed or foreign clicks without changing progress. A reset changes the
+  keyboard generation but not attempts, visibility or expiry. Answer even
+  rejected queries subject to the capacity bound. Keep the signing key across restarts.
 - Challenge writes check expected revision, including expiry and administrative
   override. Read current policy before admission; disabled or dry-run policy
   cannot authorize a new destructive operation. A trust grant or authenticated

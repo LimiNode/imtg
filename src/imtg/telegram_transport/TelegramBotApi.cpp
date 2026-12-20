@@ -1,10 +1,11 @@
 #include <imtg/telegram_transport.hpp>
 
-#include "detail/GuardianCodec.hpp"
+#include "detail/guardian_codec.hpp"
 
 #include <atomic>
 #include <charconv>
 #include <limits>
+#include <new>
 #include <unordered_set>
 #include <utility>
 
@@ -205,6 +206,7 @@ TelegramResult parse_response(const HttpResponse& response,
         const auto& payload = envelope["result"];
         if (method == "getUpdates" || method == "getMe" || method == "getChatMember") {
             detail::decode_read(*projection, payload, bot_prefix, classified);
+            if (classified.malformed_update_id) return classified;
         } else if (method != "sendMessage" && method != "editMessageText"
                    && method != "editMessageReplyMarkup") {
             if (!payload.is_boolean() || !payload.get<bool>()) {
@@ -375,6 +377,8 @@ TelegramResult TelegramBotApi::execute(const telegram::data::Request& request,
         }
         return call(encoded.method, std::move(body), encoded.chat, encoded.message,
                     cancellation, &request);
+    } catch (const std::bad_alloc&) {
+        return result(TelegramOutcome::TransportFailure);
     } catch (...) {
         return result(TelegramOutcome::InvalidRequest);
     }
@@ -411,6 +415,9 @@ TelegramResult TelegramBotApi::call(
             try {
                 return parse_response(response, method, expected_chat, expected_message, projection,
                     std::string_view(m_bot_token).substr(0, m_bot_token.find(':')));
+            } catch (const std::bad_alloc&) {
+                // A local resource failure is not evidence of a bad Telegram record.
+                return classified;
             } catch (...) {
                 classified.transport_failure = HttpFailureKind::MalformedResponse;
                 return classified;
@@ -434,6 +441,8 @@ TelegramResult TelegramBotApi::call(
             failed.outcome = TelegramOutcome::TransportFailure;
         }
         return failed;
+    } catch (const std::bad_alloc&) {
+        return result(TelegramOutcome::UnknownOutcome);
     } catch (...) {
         TelegramResult failed;
         failed.outcome = TelegramOutcome::UnknownOutcome;

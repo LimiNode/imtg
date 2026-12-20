@@ -709,17 +709,10 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
                 return err(ErrorCode::StorageSerializationFailure,
                            "effect identity does not match storage key");
             }
-            if (current.state == OutboxEffectState::Succeeded
-                || current.state == OutboxEffectState::Failed
-                || current.state == OutboxEffectState::Superseded
-                || current.state == OutboxEffectState::UnknownOutcome)
-                continue;
-            if (current.next_eligible_at > now) continue;
-            if (current.state == OutboxEffectState::ClaimedBeforeDispatch
-                && now < current.lease_until)
-                continue;
-            if (current.state == OutboxEffectState::DispatchAdmitted) {
-                if (now < current.lease_until) continue;
+            const auto eligibility = delivery_eligibility(current.state,
+                current.next_eligible_at <= now, now < current.lease_until);
+            if (eligibility == DeliveryEligibility::Wait) continue;
+            if (eligibility == DeliveryEligibility::Quarantine) {
                 current.state = OutboxEffectState::UnknownOutcome;
                 current.lease_until = ClockTime{};
                 current.next_eligible_at = now;

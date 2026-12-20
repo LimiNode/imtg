@@ -12,6 +12,15 @@ namespace {
 using namespace imtg;
 using namespace std::chrono_literals;
 
+static_assert(delivery_eligibility(OutboxEffectState::ClaimedBeforeDispatch, true, true)
+              == DeliveryEligibility::Wait);
+static_assert(delivery_eligibility(OutboxEffectState::ClaimedBeforeDispatch, true, false)
+              == DeliveryEligibility::Claim);
+static_assert(delivery_eligibility(OutboxEffectState::DispatchAdmitted, false, false)
+              == DeliveryEligibility::Quarantine);
+static_assert(delivery_eligibility(OutboxEffectState::UnknownOutcome, true, false)
+              == DeliveryEligibility::Wait);
+
 UnitOfWork begin(IStorageBackend& backend, TransactionMode mode = TransactionMode::ReadWrite)
 {
     auto result = UnitOfWork::begin(backend, mode);

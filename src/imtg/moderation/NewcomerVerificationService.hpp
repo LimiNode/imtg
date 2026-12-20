@@ -4,9 +4,9 @@
 /// \file imtg/moderation/NewcomerVerificationService.hpp
 /// \brief Standalone headless newcomer verification and outbox API for imtg::moderation.
 
-#include <imtg/reconciliation/outbox.hpp>
+#include <imtg/storage/delivery.hpp>
 
-#include "Challenge.hpp"
+#include "challenge.hpp"
 #include "VerificationRepository.hpp"
 
 namespace imtg::moderation {
@@ -33,7 +33,8 @@ struct Administrator {
 /// \brief Application-visible disposition, distinct from Telegram success.
 enum class Disposition {
     Planned, Duplicate, Ignored, DryRun, MissingRights, AtCapacity, RateLimited,
-    Foreign, Invalid, Stale, Expired, Passed, Failed, Progress, Trusted, Overridden
+    Foreign, Invalid, Stale, Expired, Passed, Failed, Progress, Trusted, Overridden,
+    ManualReview, Departed, Reset
 };
 
 /// \brief Committed decision. Each referenced operation still requires dispatch admission.
@@ -41,6 +42,7 @@ struct Decision {
     Disposition disposition = Disposition::Ignored; ///< Local policy outcome.
     std::string challenge_id; ///< New or existing identity if applicable.
     std::string answer_id; ///< High-priority answer slot for a callback, even on rejection.
+    bool manual_review{}; ///< An operator must check a saturated or ambiguous arrival.
 };
 
 /// \brief Opaque-to-callers evidence of a committed outbox claim or admission.
@@ -104,6 +106,34 @@ public:
     /// \param now Current time.
     /// \return Committed disposition, never an assertion of external success.
     [[nodiscard]] Result<Decision> arrive(const Arrival& arrival, std::int64_t now);
+
+    /// \brief Records an intentional skip in the same replay window as domain actions.
+    /// \param update_id Telegram identity, scoped by this repository.
+    /// \param user Subject, or zero for a command/callback.
+    /// \param now Current Unix seconds.
+    /// \return Ignored or Duplicate after commit; no approval or sanction is scheduled.
+    [[nodiscard]] Result<Decision> skip(std::int64_t update_id, UserId user, std::int64_t now);
+
+    /// \brief Fences a departure, or records bot-authored removal evidence for compensation.
+    /// \param update_id Telegram source identity.
+    /// \param chat Chat that supplied the membership observation; must equal the configured group.
+    /// \param member Departing subject with the actual observed status and ban expiry.
+    /// \param actor Performer of the change, zero if absent from the source.
+    /// \param date Telegram event seconds.
+    /// \param now Current Unix seconds.
+    /// \return Durable transition or conservative review decision.
+    [[nodiscard]] Result<Decision> depart(std::int64_t update_id, ChatId chat, const telegram::data::ChatMember& member,
+        UserId actor, std::int64_t date, std::int64_t now);
+
+    /// \brief Applies a trusted offline operator's verified conclusion with two exact row fences.
+    /// \param expected Earlier recovery snapshot; never a source of policy or permission values.
+    /// \param action External fact just verified. No generic retry is available.
+    /// \param operator_id Application-authorized local operator.
+    /// \param evidence Nonzero external audit reference; no free-form user data.
+    /// \param now Verification time in Unix seconds.
+    /// \return A committed release or a pending compensating operation requiring fresh preflight.
+    [[nodiscard]] Result<Decision> resolve(const RecoveryEntry& expected, RecoveryAction action,
+        UserId operator_id, std::uint64_t evidence, std::int64_t now);
 
     /// \brief Plans a prompt answer for every callback and validates before mutation.
     /// \param update_id Stable Telegram update identity.

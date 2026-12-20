@@ -106,7 +106,7 @@ endif()
 if(IMTG_BUILD_TELEGRAM_TRANSPORT)
     add_library(imtg_telegram_transport STATIC
         src/imtg/telegram_transport/LongPoller.cpp
-        src/imtg/telegram_transport/GuardianCodec.cpp
+        src/imtg/telegram_transport/detail/guardian_codec.cpp
         src/imtg/telegram_transport/TelegramBotApi.cpp)
     add_library(imtg::telegram_transport ALIAS imtg_telegram_transport)
     set_target_properties(imtg_telegram_transport PROPERTIES EXPORT_NAME telegram_transport)
@@ -164,10 +164,12 @@ if(IMTG_BUILD_MODERATION)
         endif()
     endif()
     add_library(imtg_moderation STATIC
-        src/imtg/moderation/Challenge.cpp
+        src/imtg/moderation/challenge.cpp
+        src/imtg/moderation/detail/Database.cpp
+        src/imtg/moderation/detail/transitions.cpp
         src/imtg/moderation/VerificationRepository.cpp
         src/imtg/moderation/NewcomerVerificationService.cpp
-        src/imtg/moderation/Delivery.cpp)
+        src/imtg/moderation/delivery.cpp)
     add_library(imtg::moderation ALIAS imtg_moderation)
     set_target_properties(imtg_moderation PROPERTIES EXPORT_NAME moderation)
     target_compile_features(imtg_moderation PUBLIC cxx_std_17)

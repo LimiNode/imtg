@@ -1,4 +1,10 @@
-#include <imtg/telegram_transport.hpp>
+#include <imtg/telegram_transport/TelegramBotApi.hpp>
+
+#if defined(IMTG_RUNTIME_HPP) || defined(IMTG_TELEGRAM_UPDATE_ROUTER_HPP)
+#error "Standalone client imported the scheduler or router"
+#endif
+
+#include <imtg/telegram_transport/LongPoller.hpp>
 
 #include <string>
 

@@ -1,6 +1,6 @@
 #include <imtg/telegram_transport.hpp>
 
-#include "detail/GuardianCodec.hpp"
+#include "guardian_codec.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -62,30 +62,6 @@ data::Chat chat(const Json& value)
     return result;
 }
 
-struct Permission {
-    const char* field;
-    bool data::ChatPermissions::*flag;
-};
-
-constexpr Permission permissions[] = {
-    {"can_send_messages", &data::ChatPermissions::can_send_messages},
-    {"can_send_audios", &data::ChatPermissions::can_send_audios},
-    {"can_send_documents", &data::ChatPermissions::can_send_documents},
-    {"can_send_photos", &data::ChatPermissions::can_send_photos},
-    {"can_send_videos", &data::ChatPermissions::can_send_videos},
-    {"can_send_video_notes", &data::ChatPermissions::can_send_video_notes},
-    {"can_send_voice_notes", &data::ChatPermissions::can_send_voice_notes},
-    {"can_send_polls", &data::ChatPermissions::can_send_polls},
-    {"can_send_other_messages", &data::ChatPermissions::can_send_other_messages},
-    {"can_add_web_page_previews", &data::ChatPermissions::can_add_web_page_previews},
-    {"can_react_to_messages", &data::ChatPermissions::can_react_to_messages},
-    {"can_edit_tag", &data::ChatPermissions::can_edit_tag},
-    {"can_change_info", &data::ChatPermissions::can_change_info},
-    {"can_invite_users", &data::ChatPermissions::can_invite_users},
-    {"can_pin_messages", &data::ChatPermissions::can_pin_messages},
-    {"can_manage_topics", &data::ChatPermissions::can_manage_topics},
-};
-
 data::ChatMember member(const Json& value)
 {
     data::ChatMember result;
@@ -105,7 +81,7 @@ data::ChatMember member(const Json& value)
     } else if (status == "restricted") {
         result.status = data::MemberStatus::Restricted;
         result.is_member = value.at("is_member").get<bool>();
-        for (const auto& permission : permissions) {
+        for (const auto& permission : data::chat_permission_fields) {
             result.permissions.*permission.flag = value.at(permission.field).get<bool>();
         }
         result.until_date = number(value, "until_date", 0);
@@ -137,11 +113,15 @@ data::Message message(const Json& value, bool origin)
         result.text = field(value, "text", 16384);
     }
     if (value.contains("new_chat_members")) {
+        require(!value.contains("left_chat_member"));
         const auto& users = value.at("new_chat_members");
         require(users.is_array() && !users.empty() && users.size() <= 100);
         for (const auto& entry : users) {
             result.new_chat_members.push_back(user(entry));
         }
+    }
+    if (value.contains("left_chat_member")) {
+        result.left_chat_member = user(value.at("left_chat_member"));
     }
     return result;
 }
@@ -174,11 +154,11 @@ data::Update update(const Json& value)
     require(value.size() == 2);
     if (value.contains("chat_join_request")) {
         const auto& join = value.at("chat_join_request");
-        if (!join.contains("query_id")) {
-            result.payload = data::ChatJoinRequest{
-                chat(join.at("chat")), user(join.at("from")),
-                ChatId{number(join, "user_chat_id", 1, max_id)}, number(join, "date")};
-        }
+        data::ChatJoinRequest request{
+            chat(join.at("chat")), user(join.at("from")),
+            ChatId{number(join, "user_chat_id", 1, max_id)}, number(join, "date")};
+        if (join.contains("query_id")) (void)field(join, "query_id");
+        else result.payload = std::move(request);
     } else if (value.contains("chat_member")) {
         const auto& change = value.at("chat_member");
         data::ChatMemberUpdated event{
@@ -188,11 +168,13 @@ data::Update update(const Json& value)
         result.payload = std::move(event);
     } else if (value.contains("message")) {
         auto event = message(value.at("message"), false);
-        if (!event.text.empty() || !event.new_chat_members.empty()) {
-            result.payload = std::move(event);
-        }
+        result.payload = std::move(event);
     } else if (value.contains("callback_query")) {
         result.payload = callback(value.at("callback_query"));
+    } else {
+        for (auto item = value.begin(); item != value.end(); ++item) {
+            if (item.key() != "update_id") require(item->is_object());
+        }
     }
     return result;
 }
@@ -223,10 +205,21 @@ void decode_read(const telegram::data::Request& request, const Json& payload,
         require(payload.is_array() && payload.size() <= poll->limit);
         auto minimum = poll->offset;
         for (const auto& entry : payload) {
-            auto event = update(entry);
-            require(event.update_id >= minimum);
-            minimum = event.update_id + 1;
-            result.updates.push_back(std::move(event));
+            const auto id = number(entry, "update_id", 1, max_integer - 1);
+            require(id >= minimum);
+            minimum = id + 1;
+        }
+        result.updates.reserve(payload.size());
+        for (const auto& entry : payload) {
+            try {
+                result.updates.push_back(update(entry));
+            } catch (const InvalidField&) {
+                result.malformed_update_id = number(entry, "update_id");
+                break;
+            } catch (const Json::exception&) {
+                result.malformed_update_id = number(entry, "update_id");
+                break;
+            }
         }
     } else if (const auto* lookup = std::get_if<data::GetChatMember>(&request)) {
         auto found = member(payload);
@@ -252,10 +245,16 @@ EncodedRequest encode(const data::Request& request, const TelegramBotApiConfig& 
                     && value.timeout > 0 && value.timeout <= 60
                     && std::chrono::seconds(value.timeout) < config.timeout);
             result.method = "getUpdates";
+            Json topics = Json::array();
+            if (value.allowed_updates.chat_join_request) topics.push_back("chat_join_request");
+            if (value.allowed_updates.chat_member) topics.push_back("chat_member");
+            if (value.allowed_updates.callback_query) topics.push_back("callback_query");
+            if (value.allowed_updates.message) topics.push_back("message");
+            require(!topics.empty());
             fields = {{"offset", std::to_string(value.offset)},
                       {"limit", std::to_string(value.limit)},
                       {"timeout", std::to_string(value.timeout)},
-                      {"allowed_updates", R"(["chat_join_request","chat_member","callback_query","message"])"}};
+                      {"allowed_updates", topics.dump()}};
         } else if constexpr (std::is_same_v<T, data::AnswerCallbackQuery>) {
             result.method = "answerCallbackQuery";
             require(!value.callback_query_id.empty()
@@ -301,6 +300,8 @@ EncodedRequest encode(const data::Request& request, const TelegramBotApiConfig& 
                     result.method = "declineChatJoinRequest";
                 } else if constexpr (std::is_same_v<T, data::BanChatMember>) {
                     result.method = "banChatMember";
+                    require(value.until_date >= 0);
+                    fields.emplace_back("until_date", std::to_string(value.until_date));
                 } else if constexpr (std::is_same_v<T, data::UnbanChatMember>) {
                     result.method = "unbanChatMember";
                     fields.emplace_back("only_if_banned", "true");
@@ -308,7 +309,7 @@ EncodedRequest encode(const data::Request& request, const TelegramBotApiConfig& 
                     require(value.until_date >= 0);
                     result.method = "restrictChatMember";
                     Json flags = Json::object();
-                    for (const auto& permission : permissions) {
+                    for (const auto& permission : data::chat_permission_fields) {
                         flags[permission.field] = value.permissions.*permission.flag;
                     }
                     fields.emplace_back("permissions", flags.dump());

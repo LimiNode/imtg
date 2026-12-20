@@ -9,7 +9,10 @@ bool in_flight(const Work& work) noexcept;
 bool expire_if_due(Database& db, NewcomerChallengeRecord& record, std::int64_t now, bool disabled);
 void plan(Database& db, NewcomerChallengeRecord& record, ChallengeStatus status);
 void finish(Database& db, NewcomerChallengeRecord& record, ChallengeStatus status,
-            bool cleanup = true);
+            std::int64_t now, bool cleanup = true);
+void stop_delivery(Database& db, NewcomerChallengeRecord& record, std::int64_t now);
+void hold(Database& db, NewcomerChallengeRecord& record, Work& work, std::int64_t now);
+bool retire(Database& db, NewcomerChallengeRecord& record, std::int64_t now, bool observed_departure);
 void fail_challenge(Database& db, NewcomerChallengeRecord& record, std::int64_t now,
                     JournalEvent event);
 void grant(Database& db, const ModerationPolicyRecord& policy, UserId user,

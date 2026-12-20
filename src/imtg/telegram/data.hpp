@@ -4,7 +4,7 @@
 /// \file imtg/telegram/data.hpp
 /// \brief Standalone Bot API data and requests without transport or routing.
 
-#include "data/Types.hpp"
-#include "data/Requests.hpp"
+#include "data/types.hpp"
+#include "data/requests.hpp"
 
 #endif

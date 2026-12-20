@@ -1,10 +1,10 @@
 #ifndef IMTG_MODERATION_CHALLENGE_HPP
 #define IMTG_MODERATION_CHALLENGE_HPP
 
-/// \file imtg/moderation/Challenge.hpp
+/// \file imtg/moderation/challenge.hpp
 /// \brief Standalone deterministic rendering and authenticated choices for imtg::moderation.
 
-#include "Records.hpp"
+#include "records.hpp"
 
 #include <array>
 #include <cstddef>
@@ -39,6 +39,8 @@ using SigningKey = std::array<std::uint8_t, 32>;
 /// \brief Immutable, thread-safe renderer. Never draws entropy or changes a challenge.
 class ChallengeRenderer {
 public:
+    /// \brief Reserved authenticated action outside both preset alphabets.
+    static constexpr std::size_t reset_position = 9;
     /// \brief Retains an owned signing key for the renderer lifetime.
     /// \param key Application-supplied secret, not the Telegram bot token.
     /// \throws std::invalid_argument if the key is all zeros.
@@ -59,9 +61,9 @@ public:
         const NewcomerChallengeRecord& record) const;
 
     /// \brief Authenticates a token against an authoritative record.
-    /// \param record Stored bot, chat, user, message, deadline and generation.
+    /// \param record Stored bot, chat, user, message, delivery bound, interval and generation.
     /// \param token Untrusted callback data.
-    /// \return Valid position or absence. The service checks actor, time and state separately.
+    /// \return Valid glyph index, reset_position or absence. The service checks actor, time and state.
     [[nodiscard]] std::optional<std::size_t> choice(
         const NewcomerChallengeRecord& record, std::string_view token) const;
 
