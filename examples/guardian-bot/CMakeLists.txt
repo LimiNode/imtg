@@ -1,0 +1,35 @@
+add_library(imtg_guardian_application STATIC Application.cpp Configuration.cpp)
+target_link_libraries(imtg_guardian_application PUBLIC imtg::moderation imtg::telegram_transport)
+target_compile_features(imtg_guardian_application PUBLIC cxx_std_17)
+
+function(guardian_executable target)
+    target_link_libraries(${target} PRIVATE imtg_guardian_application)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8)
+    endif()
+    if(IMTG_KURLYK_RUNTIME_DLLS OR IMTG_CRYPTO_DLL)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${IMTG_KURLYK_RUNTIME_DLLS} ${IMTG_CRYPTO_DLL}
+                $<TARGET_FILE_DIR:${target}>)
+    endif()
+endfunction()
+
+if(IMTG_BUILD_GUARDIAN_BOT)
+    add_executable(guardian-bot main.cpp)
+    guardian_executable(guardian-bot)
+    target_compile_definitions(guardian-bot PRIVATE KURLYK_AUTO_INIT=0)
+    target_link_libraries(guardian-bot PRIVATE imtg::telegram_kurlyk imtg::mdbx
+        imtg_kurlyk_private_dependency log-it-cpp::log-it-cpp)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(imtg_guardian_application_tests offline_tests.cpp)
+    guardian_executable(imtg_guardian_application_tests)
+    target_include_directories(imtg_guardian_application_tests PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME imtg_guardian_application_tests COMMAND imtg_guardian_application_tests)
+    set_tests_properties(imtg_guardian_application_tests PROPERTIES TIMEOUT 60)
+    if(IMTG_BUILD_GUARDIAN_BOT)
+        add_test(NAME imtg_guardian_invalid_config COMMAND ${CMAKE_COMMAND}
+            "-DGUARDIAN_EXECUTABLE=$<TARGET_FILE:guardian-bot>" -P "${CMAKE_CURRENT_SOURCE_DIR}/invalid_config.cmake")
+    endif()
+endif()

@@ -9,6 +9,7 @@ option(IMTG_BUILD_TELEGRAM "Build the optional typed Telegram gateway boundary" 
 option(IMTG_BUILD_TELEGRAM_TRANSPORT "Build the optional bounded Telegram Bot API transport" OFF)
 option(IMTG_BUILD_TELEGRAM_KURLYK "Build the optional kurlyk HTTP transport implementation" OFF)
 option(IMTG_BUILD_MODERATION "Build optional transactional guardian moderation" OFF)
+option(IMTG_BUILD_GUARDIAN_BOT "Build the source-only guardian-bot example" OFF)
 include(GNUInstallDirs)
 include(CTest)
 include(CMakePackageConfigHelpers)
@@ -238,6 +239,15 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/imtg)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/imtg")
+
+if(IMTG_BUILD_GUARDIAN_BOT)
+    if(NOT IMTG_BUILD_MODERATION OR NOT IMTG_BUILD_MDBX OR NOT IMTG_BUILD_TELEGRAM_KURLYK)
+        message(FATAL_ERROR "guardian-bot requires moderation, MDBX and the Kurlyk Telegram adapter")
+    endif()
+endif()
+if(IMTG_BUILD_GUARDIAN_BOT OR (BUILD_TESTING AND IMTG_BUILD_MODERATION AND IMTG_BUILD_TELEGRAM_TRANSPORT))
+    add_subdirectory(examples/guardian-bot)
+endif()
 
 if(BUILD_TESTING)
     add_subdirectory(tests)

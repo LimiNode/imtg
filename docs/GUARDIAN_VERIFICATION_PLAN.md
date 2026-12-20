@@ -24,7 +24,7 @@ workflows passed 17/17 and 7/7 respectively. These runs cover the base only.
    polling, delivery and shutdown. Test offline before any separately
    authorized live test with a dedicated bot and isolated chat.
 
-Each stage has a separate Draft PR, exact-head CI and independent review.
+Each stage requires a separate Draft PR, exact-head CI and independent review.
 No tag, release, webhook, new scheduler, generic CAPTCHA framework, database
 engine, AI moderation, GUI or additional payment functionality. D2, remaining
 E work and TimeShield integration are separate tracks.
@@ -49,3 +49,33 @@ E work and TimeShield integration are separate tracks.
 - Release tests use active checks. CI must cover platform builds, sanitizer
   runs and package boundaries. Reopening durable records does not prove
   power-loss safety, exactly-once Telegram delivery or production readiness.
+
+## Offline acceptance map
+
+Review the [protocol projection](contracts/GUARDIAN_PROTOCOL.md), [schema,
+state diagrams and invariants](contracts/GUARDIAN_MODERATION.md) and
+[application instructions](../examples/guardian-bot/README.md) together.
+The test groups below name executable checks, not a claim about a live chat.
+P = [protocol](../tests/guardian_protocol_tests.cpp), M =
+[moderation](../tests/moderation_tests.cpp), C =
+[application](../examples/guardian-bot/offline_tests.cpp).
+
+| Gate | Evidence and negative control |
+|---|---|
+| 1–2. Duplicate / concurrent identities | M callbacks_and_trust, C fallback: replay the same event, then report the subject again by another source; keep one reservation. |
+| 3–5. Foreign, stale or modified click | M callbacks_and_trust: check the response slot and unchanged revision, including different origin, bot, scope and expiration. |
+| 6. Reopen | M reopen (MDBX): compare persisted progress, layout, expiry and signed button, continue and strand an admission across the next close. |
+| 7. Last click vs expiry | M last_click_versus_expiry: one winner and one decision; stale revision cannot apply again. |
+| 8–9. Lost response | M unknown_and_retries, storage_faults; C negative_controls: no guessed success, repeated edit or follow-up sanction. |
+| 10. Override | M sanction_and_fences, changed_policy_and_close_deadline, external_override: deny the old claim, preserve cleanup without fabricating trust. |
+| 11–12. Trust and bot policy | M callbacks_and_trust, rights_bounds_and_admin; C commands: trusted return, ignore/reject real bots, refuse unauthorized commands. |
+| 13. Flood | M rights_bounds_and_admin: 1,000 additional subjects after saturation, stable row count and paged expiry. |
+| 14. Isolation and overload | P polling, overload: inject failed admission and fail-stop, keep another key progressing, retain the incomplete suffix. |
+| 15–16. Deterministic output | M callbacks_and_trust, permissions_and_word: repeated render without entropy and same seed in independent stores. |
+| 17. Release checks | [CHECK](../tests/test_support.hpp) throws independently of NDEBUG. |
+| 18. Hosted matrix | [CI](../.github/workflows/ci.yml): Debug/Release on Linux, Windows and macOS, Linux ASan/UBSan, and Linux combined builds with the actual executable. Check runs for each exact HEAD. |
+
+C requests and fallback use the real typed codec, keyed runtime, service and
+outbox against synthetic exchanges. M preflight_retry and C negative_controls
+cover rate limiting before and after a claim. No credentials, real bot traffic,
+screenshots or live acceptance are implied by any offline result.
