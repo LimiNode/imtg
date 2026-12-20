@@ -164,6 +164,8 @@ if(IMTG_BUILD_MODERATION)
     endif()
     add_library(imtg_moderation STATIC
         src/imtg/moderation/challenge.cpp
+        src/imtg/moderation/detail/Database.cpp
+        src/imtg/moderation/detail/transitions.cpp
         src/imtg/moderation/VerificationRepository.cpp
         src/imtg/moderation/NewcomerVerificationService.cpp
         src/imtg/moderation/delivery.cpp)

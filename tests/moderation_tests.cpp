@@ -123,6 +123,19 @@ struct Fixture {
               == OutboxEffectState::Succeeded);
     }
 
+    void observe_removal(std::int64_t now)
+    {
+        const auto record = active();
+        CHECK(record.status == ChallengeStatus::UnbanPlanned);
+        CHECK(!get(service.claim(record.id, now)));
+        data::ChatMember removed;
+        removed.user.id = record.user;
+        removed.status = data::MemberStatus::Kicked;
+        removed.until_date = record.removal_until;
+        CHECK(get(service.depart(++update, scope.chat, removed, {scope.bot.value}, now, now)).disposition
+              == Disposition::Planned);
+    }
+
     mod::NewcomerChallengeRecord active()
     {
         auto current = get(repo.active(user));
@@ -180,7 +193,8 @@ struct Fixture {
         auto answer = admit(result.answer_id, now);
         const auto& request = std::get<data::AnswerCallbackQuery>(answer.request);
         CHECK(request.callback_query_id == query.id);
-        CHECK(request.text.empty() == (result.disposition != Disposition::Foreign));
+        CHECK(request.text.empty() == (result.disposition != Disposition::Foreign
+            && result.disposition != Disposition::Passed && result.disposition != Disposition::Failed));
         confirm(answer, now);
         return result;
     }
@@ -218,7 +232,7 @@ void callbacks_and_trust()
     Fixture f(backend);
     const auto id = f.begin();
     CHECK(get(f.service.arrive(join(), start)).disposition == Disposition::Duplicate);
-    CHECK(get(f.service.arrive(join(2), start)).challenge_id == id);
+    CHECK(f.active().id == id);
     const auto before = f.active();
     const auto valid = f.query();
     CHECK(f.query().data == valid.data);
@@ -312,6 +326,7 @@ void rights_bounds_and_admin()
     imtg::InMemoryStorageBackend backend;
     auto p = policy();
     p.max_active_challenges = 2;
+    p.max_challenges_per_user_window = 2;
     Fixture f(backend, true, p);
     auto update = join();
     update.bot.can_invite_users = false;
@@ -330,14 +345,8 @@ void rights_bounds_and_admin()
     CHECK(get(f.service.arrive(update, start)).disposition == Disposition::Ignored);
     CHECK(get(f.service.arrive(join(6), start + 300)).disposition == Disposition::Expired);
     auto late = get(f.service.arrive(join(7), start + 295));
-    CHECK(f.active().expires_at == start + 300);
-    auto lease = get(f.service.claim(late.challenge_id, start + 295));
-    CHECK(lease && !f.service.admit(*lease, start + 300));
-    CHECK(get(f.service.maintain(start + 300, 1)).expired == 1);
-    auto decline = f.admit(late.challenge_id, start + 300);
-    CHECK(std::holds_alternative<data::DeclineChatJoinRequest>(decline.request));
-    CHECK(get(f.service.complete(decline.ticket, {DeliveryOutcome::Rejected}, start + 301))
-          == OutboxEffectState::Failed);
+    CHECK(late.disposition == Disposition::Expired && late.challenge_id.empty());
+    CHECK(get(f.service.maintain(start + 300, 1)).ready.empty());
     CHECK(!get(f.repo.active(user)));
 
     auto settings = *get(f.repo.policy());
@@ -451,7 +460,9 @@ void preflight_retry()
             ? OutboxEffectState::Failed : OutboxEffectState::RetryableFailure));
         now += 1 << attempt;
     }
-    CHECK(f.active().status == ChallengeStatus::DeclinePlanned);
+    CHECK(!get(f.repo.active(user)));
+    CHECK(get(f.repo.challenge(id))->status == ChallengeStatus::Undelivered);
+    CHECK(!get(f.service.claim(id, now)));
 }
 
 void sanction_and_fences()
@@ -465,7 +476,9 @@ void sanction_and_fences()
     CHECK(f.active().status == ChallengeStatus::SanctionPlanned);
     auto ban = f.admit(id);
     CHECK(std::holds_alternative<data::BanChatMember>(ban.request));
+    CHECK(std::get<data::BanChatMember>(ban.request).until_date == start + 300);
     f.confirm(ban);
+    f.observe_removal(start);
     CHECK(!f.service.complete(ban.ticket, {DeliveryOutcome::Confirmed}, start));
     const auto pending = get(f.service.claim(id, start));
     CHECK(pending && f.service.set_trust(user, false, admin(130), start));
@@ -667,10 +680,586 @@ void external_override()
     CHECK(get(f.repo.challenge(id))->status == ChallengeStatus::Overridden);
 }
 
+void replay_decisions()
+{
+    for (const auto outcome : {Disposition::Ignored, Disposition::Expired,
+                               Disposition::AtCapacity, Disposition::RateLimited}) {
+        imtg::InMemoryStorageBackend backend;
+        auto settings = policy();
+        settings.enabled = outcome != Disposition::Ignored;
+        settings.max_active_challenges = 1;
+        settings.max_challenges_per_user_window = 1;
+        Fixture f(backend, true, settings);
+        if (outcome == Disposition::AtCapacity || outcome == Disposition::RateLimited) {
+            CHECK(f.service.arrive(join(1), start));
+            if (outcome == Disposition::RateLimited) CHECK(f.service.set_trust(user, false, admin(2), start));
+        }
+        auto event = join(3, UserId{outcome == Disposition::AtCapacity ? 99U : 8U}, true);
+        const auto now = start + (outcome == Disposition::Expired ? 60 : 0);
+        CHECK(get(f.service.arrive(event, now)).disposition == outcome);
+        settings = *get(f.repo.policy());
+        settings.enabled = true;
+        settings.timeout = 120;
+        settings.max_active_challenges = 4;
+        settings.max_challenges_per_user_window = 4;
+        CHECK(f.service.configure(settings, admin(4), now));
+        CHECK(get(f.service.arrive(event, now)).disposition == Disposition::Duplicate);
+        CHECK(!get(f.repo.active(event.user.id)));
+    }
+}
+
+void rejected_compensation()
+{
+    for (const bool remove : {true, false}) {
+        imtg::InMemoryStorageBackend backend;
+        Fixture f(backend);
+        const auto id = f.begin(join(1, user, true));
+        if (remove) {
+            CHECK(f.service.expire(id, f.active().revision, start + 30));
+            f.confirm(f.admit(id, start + 30), start + 30);
+            f.observe_removal(start + 30);
+        } else {
+            f.solve();
+        }
+        const auto cleanup = f.admit(id, start + 31);
+        CHECK(cleanup.ticket.operation == (remove ? mod::Operation::Unban : mod::Operation::Restore));
+        CHECK(f.service.complete(cleanup.ticket, {DeliveryOutcome::Rejected}, start + 31));
+        CHECK(get(f.repo.active(user)).has_value());
+        CHECK(!get(f.service.claim(id, start + 100)));
+    }
+}
+
+void different_request()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto id = f.begin();
+    const auto old_choice = f.query();
+    auto next = join(2);
+    next.date += 4;
+    next.contact = {345};
+    const auto replacement = get(f.service.arrive(next, start + 4));
+    CHECK(replacement.disposition == Disposition::Planned && replacement.challenge_id != id);
+    CHECK(f.click(old_choice, start + 4).disposition == Disposition::Stale);
+    CHECK(!get(f.service.claim(id, start + 5)));
+}
+
+void delayed_display()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto id = get(f.service.arrive(join(), start)).challenge_id;
+    f.confirm(f.admit(id, start + 3), start + 12);
+    const auto edit = f.admit(id, start + 16);
+    const auto markup = std::get<data::EditMessageText>(edit.request).reply_markup;
+    f.confirm(edit, start + 22);
+    CHECK(f.active().expires_at == start + 52);
+    CHECK(f.renderer.choice(f.active(), markup->inline_keyboard.front().front().callback_data));
+    CHECK(!get(f.service.maintain(start + 35, 1)).expired);
+}
+
+void auxiliary_fairness()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    data::CallbackQuery query;
+    query.from.id = user;
+    for (int i = 10; i <= 14; ++i) {
+        query.id = std::to_string(i);
+        const auto id = get(f.service.callback(i, query, start)).answer_id;
+        if (i < 14) {
+            const auto admitted = f.admit(id);
+            CHECK(f.service.complete(admitted.ticket, {DeliveryOutcome::Retryable, {}, 0, 7}, start));
+        }
+    }
+    for (int page = 0; page < 4; ++page) {
+        const auto ready = get(f.service.maintain(start + 1, 2)).ready;
+        if (std::find(ready.begin(), ready.end(), "!14") != ready.end()) return;
+    }
+    CHECK(false && "delayed first page starved a ready answer");
+}
+
+void full_retry_budget_and_override()
+{
+    for (const bool remove : {true, false}) {
+        imtg::InMemoryStorageBackend backend;
+        Fixture f(backend);
+        const auto id = f.begin(join(1, user, true));
+        std::int64_t now = start;
+        if (remove) {
+            now += 30;
+            CHECK(f.service.expire(id, f.active().revision, now));
+            f.confirm(f.admit(id, now), now);
+            f.observe_removal(now);
+        } else {
+            f.solve();
+        }
+        auto settings = *get(f.repo.policy());
+        settings.enabled = false;
+        settings.dry_run = true;
+        CHECK(f.service.configure(settings, admin(400), now));
+        for (unsigned attempt = 0; attempt < 5; ++attempt) {
+            auto ticket = *get(f.service.claim(id, now));
+            const auto outcome = attempt % 2
+                ? get(f.service.complete(get(f.service.admit(ticket, now)).ticket, {DeliveryOutcome::Retryable}, now))
+                : get(f.service.defer(ticket, now)); // insufficient rights before dispatch
+            CHECK(outcome == (attempt == 4 ? OutboxEffectState::Failed : OutboxEffectState::RetryableFailure));
+            now += 1 << attempt;
+        }
+        CHECK(f.active().status == ChallengeStatus::ReviewRequired);
+        CHECK(!get(f.service.claim(id, now)));
+        CHECK(!f.service.set_trust(user, false, admin(401), now));
+        const auto review = get(f.repo.recovery()).at(0);
+        const auto action = remove ? mod::RecoveryAction::VerifiedRemoval : mod::RecoveryAction::VerifiedRestriction;
+        auto stale = review;
+        ++stale.work_revision;
+        CHECK(!f.service.resolve(stale, action, {88}, 1, now));
+        stale = review;
+        ++stale.token.value;
+        CHECK(!f.service.resolve(stale, action, {88}, 1, now));
+        stale = review;
+        --stale.challenge.policy.scope.chat.value;
+        CHECK(!f.service.resolve(stale, action, {88}, 1, now));
+        CHECK(!f.service.resolve(review, action, {}, 1, now));
+        CHECK(!f.service.resolve(review, action, {88}, 0, now));
+        CHECK(f.service.resolve(review, action, {88}, 42, now));
+        CHECK(!f.service.resolve(review, action, {88}, 42, now));
+        const auto cleanup = f.admit(id, now);
+        CHECK(cleanup.ticket.operation == (remove ? mod::Operation::Unban : mod::Operation::Restore));
+        CHECK(get(f.service.complete(cleanup.ticket, {}, now)) == OutboxEffectState::UnknownOutcome);
+        CHECK(!get(f.service.claim(id, now + 31)));
+        const auto unresolved = get(f.repo.recovery()).at(0);
+        CHECK(f.service.resolve(unresolved, mod::RecoveryAction::VerifiedObsolete, {88}, 43, now + 31));
+        CHECK(!get(f.repo.active(user)) && !get(f.repo.trust(user)));
+        const auto log = get(f.repo.journal(0, 100));
+        CHECK(log.back().evidence == 43 && log.back().actor == UserId{88});
+        CHECK(log.back().event == mod::JournalEvent::VerifiedObsolete);
+    }
+}
+
+void unknown_and_reentry()
+{
+    for (const bool ban : {false, true}) {
+        imtg::InMemoryStorageBackend backend;
+        Fixture f(backend);
+        auto now = start;
+        const auto id = ban ? f.begin(join(1, user, true))
+                            : get(f.service.arrive(join(1), now)).challenge_id;
+        if (ban) {
+            now += 30;
+            CHECK(f.service.expire(id, f.active().revision, now));
+        }
+        const auto first = f.admit(id, now);
+        CHECK(get(f.service.complete(first.ticket, {}, now)) == OutboxEffectState::UnknownOutcome);
+        const auto old = get(f.repo.recovery()).at(0);
+        auto next = join(5, user, true);
+        next.date = now + 1;
+        CHECK(get(f.service.arrive(next, now + 1)).disposition == Disposition::ManualReview);
+        CHECK(!get(f.service.claim(id, now + 1)));
+        auto current = get(f.repo.recovery()).at(0);
+        CHECK(current.challenge.obsolete && current.challenge.id == id);
+        CHECK(!f.service.resolve(old, mod::RecoveryAction::VerifiedObsolete, {77}, 6, now + 1));
+        CHECK(!f.service.resolve(current, mod::RecoveryAction::VerifiedRemoval, {77}, 7, now + 1));
+        CHECK(f.service.resolve(current, mod::RecoveryAction::VerifiedObsolete, {77}, 8, now + 1));
+        CHECK(!get(f.repo.active(user)));
+        CHECK(get(f.service.arrive(next, now + 2)).disposition == Disposition::Duplicate);
+    }
+}
+
+void membership_generations()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto id = f.begin(join(1, user, true));
+    const auto old_query = f.query();
+    CHECK(get(f.service.arrive(join(2, user, true), start)).challenge_id == id);
+    CHECK(f.service.expire(id, f.active().revision, start + 30));
+    const auto old = *get(f.service.claim(id, start + 30));
+    auto left = join().subject;
+    CHECK(!f.service.depart(3, {-88}, left, {}, start + 31, start + 31));
+    CHECK(get(f.service.depart(3, scope.chat, left, {}, start + 31, start + 31)).disposition == Disposition::Departed);
+    CHECK(get(f.service.depart(3, scope.chat, left, {}, start + 31, start + 31)).disposition == Disposition::Duplicate);
+    CHECK(!f.service.admit(old, start + 31));
+    auto next = join(4, user, true);
+    next.date = start + 32;
+    const auto fresh = get(f.service.arrive(next, start + 32));
+    CHECK(!fresh.challenge_id.empty() && fresh.challenge_id != id);
+    CHECK(f.click(old_query, start + 32).disposition == Disposition::Stale);
+    CHECK(!f.service.admit(old, start + 32));
+    CHECK(f.active().source_update_id == 4 && f.active().status == ChallengeStatus::RestrictionPlanned);
+
+    imtg::InMemoryStorageBackend other;
+    Fixture g(other);
+    const auto request = g.begin();
+    const auto stale = g.query();
+    CHECK(get(g.service.arrive(join(2, user, true), start)).disposition == Disposition::Overridden);
+    CHECK(!get(g.repo.active(user)) && !get(g.service.claim(request, start)));
+    CHECK(g.click(stale).disposition == Disposition::Stale);
+}
+
+void reset_and_expiry()
+{
+    for (const bool russian : {false, true}) {
+        imtg::InMemoryStorageBackend backend;
+        auto settings = policy();
+        settings.allow_reset = true;
+        settings.locale = russian ? mod::Locale::Russian : mod::Locale::English;
+        settings.enabled_challenge_types = russian ? mod::Presets::Word : mod::Presets::Digits;
+        Fixture f(backend, true, settings);
+        const auto id = f.begin();
+        CHECK(f.click(f.query(false)).disposition == Disposition::Progress);
+        f.confirm(f.admit(id));
+        f.advance();
+        const auto before = f.active();
+        const auto prompt = f.renderer.prompt(before);
+        CHECK(prompt.find(russian ? "Набрано: К" : "Entered: 1") != std::string::npos);
+        CHECK(prompt.find(russian ? "Осталось попыток: 2" : "Attempts left: 2") != std::string::npos);
+        auto reset = f.query();
+        reset.data = get(f.renderer.keyboard(before)).inline_keyboard.back().front().callback_data;
+        auto forged = reset;
+        forged.data.back() = forged.data.back() == '0' ? '1' : '0';
+        CHECK(f.click(forged).disposition == Disposition::Invalid);
+        CHECK(f.click(reset, start + 2).disposition == Disposition::Reset);
+        const auto after = f.active();
+        CHECK(after.puzzle.attempts == 1 && after.puzzle.progress == 0);
+        CHECK(after.puzzle.generation == before.puzzle.generation + 1);
+        CHECK(after.expires_at == before.expires_at && after.displayed_at == before.displayed_at);
+        f.confirm(f.admit(id, start + 3), start + 4);
+        CHECK(f.click(reset, start + 5).disposition == Disposition::Invalid);
+        CHECK(f.active().expires_at == before.expires_at);
+    }
+}
+
+void slow_delivery()
+{
+    for (const bool post : {true, false}) {
+        for (const bool retry : {true, false}) {
+            imtg::InMemoryStorageBackend backend;
+            Fixture f(backend);
+            const auto id = get(f.service.arrive(join(1, user, post), start)).challenge_id;
+            if (post) f.confirm(f.admit(id), start + 5);
+            auto send = f.admit(id, start + 6);
+            if (retry) {
+                CHECK(f.service.complete(send.ticket, {DeliveryOutcome::Retryable, {}, 0, 40}, start + 7));
+                CHECK(get(f.service.maintain(start + 30, 2)).expired == 1);
+            } else {
+                f.confirm(send, start + 19);
+                const auto edit = f.admit(id, start + 21);
+                f.confirm(edit, start + 31);
+            }
+            if (post) {
+                const auto cleanup = f.admit(id, start + 32);
+                CHECK(cleanup.ticket.operation == mod::Operation::Restore);
+                f.confirm(cleanup, start + 32);
+            }
+            CHECK(!get(f.repo.active(user)) && !get(f.service.claim(id, start + 50)));
+            const auto record = *get(f.repo.challenge(id));
+            CHECK(record.status == (post ? ChallengeStatus::Restored : ChallengeStatus::Undelivered));
+            CHECK(!record.displayed_at && !record.grant_trust);
+        }
+    }
+}
+
+void replay_window_and_capacity()
+{
+    auto settings = policy();
+    settings.overload = mod::OverloadPolicy::ManualReview;
+    settings.max_active_challenges = 1;
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend, true, settings);
+    const auto first = get(f.service.arrive(join(100), start));
+    CHECK(first.disposition == Disposition::Planned);
+    auto denied = join(102, {99}, true);
+    auto decision = get(f.service.arrive(denied, start));
+    CHECK(decision.manual_review && decision.disposition == Disposition::AtCapacity);
+    CHECK(get(f.service.skip(101, {99}, start)).disposition == Disposition::Ignored);
+    CHECK(get(f.service.skip(101, {99}, start)).disposition == Disposition::Duplicate);
+    CHECK(f.service.set_trust(user, false, admin(103), start));
+    CHECK(get(f.service.arrive(denied, start)).disposition == Disposition::Duplicate);
+    const auto counters = get(f.repo.counters());
+    CHECK(counters.at_capacity == 1 && counters.unprotected == 1 && counters.manual_reviews == 1);
+    CHECK(get(f.service.skip(2150, {101}, start)).disposition == Disposition::Ignored);
+    const auto stale = f.service.arrive(denied, start);
+    CHECK(!stale && stale.error().code == imtg::ErrorCode::ExpiredAction);
+    CHECK(!get(f.repo.active(denied.user.id)));
+    auto reset = join(3, {99});
+    reset.date = start + 7 * 86400;
+    CHECK(get(f.service.arrive(reset, reset.date)).disposition == Disposition::Planned);
+    CHECK(get(f.service.arrive(reset, reset.date)).disposition == Disposition::Duplicate);
+}
+
+void retention_and_review()
+{
+    imtg::InMemoryStorageBackend backend;
+    auto p = policy();
+    p.trust_ttl = p.window_seconds = 10;
+    p.max_challenges_per_user_window = 1;
+    Fixture f(backend, true, p);
+    const auto id = f.begin();
+    f.solve();
+    f.confirm(f.admit(id));
+    f.confirm(f.admit("#" + id));
+    const auto uncertain = get(f.service.arrive(join(2, {111}), start)).challenge_id;
+    CHECK(f.service.complete(f.admit(uncertain).ticket, {}, start));
+    const auto later = start + 86401;
+    for (unsigned page = 0; page < 6; ++page) CHECK(f.service.maintain(later, 1));
+    CHECK(!get(f.repo.challenge(id)) && !get(f.repo.trust(user)));
+    CHECK(get(f.repo.recovery()).size() == 1);
+    CHECK(get(f.repo.active({111}))->status == ChallengeStatus::UnknownOutcome);
+    auto next = join(501);
+    next.date = later;
+    CHECK(get(f.service.arrive(next, later)).disposition == Disposition::Planned);
+    CHECK(f.service.set_trust(user, true, admin(502), later));
+    CHECK(get(f.repo.trust(user))->trusted);
+}
+
+void commitment_evidence()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto id = f.begin(join(1, user, true));
+    CHECK(f.service.expire(id, f.active().revision, start + 30));
+    const auto ban = f.admit(id, start + 30);
+    backend.set_failure_injection({false, false, false, true});
+    const auto lost = f.service.complete(ban.ticket, {DeliveryOutcome::Confirmed}, start + 31);
+    CHECK(!lost && lost.error().code == imtg::ErrorCode::StorageUnknownCommit);
+    CHECK(!get(f.service.claim(id, start + 32)));
+    CHECK(f.active().status == ChallengeStatus::UnbanPlanned);
+    CHECK(f.active().last_confirmed == mod::Operation::Ban);
+    auto external = join().subject;
+    external.status = data::MemberStatus::Kicked;
+    external.until_date = f.active().removal_until;
+    CHECK(get(f.service.depart(400, scope.chat, external, {77}, start + 32, start + 32)).manual_review);
+    CHECK(!get(f.service.claim(id, start + 33)));
+    CHECK(!f.service.resolve(get(f.repo.recovery()).at(0), mod::RecoveryAction::VerifiedRemoval, {77}, 6, start + 33));
+    CHECK(!get(f.repo.trust(user)));
+}
+
+void backlog(imtg::IStorageBackend& backend, unsigned count)
+{
+    auto settings = policy();
+    settings.max_active_challenges = count;
+    Fixture f(backend, true, settings);
+    std::vector<std::string> ids;
+    for (unsigned i = 0; i != count; ++i) {
+        ids.push_back(get(f.service.arrive(join(i + 1, {2000 + i}), start)).challenge_id);
+    }
+    const auto now = start + 35;
+    std::uint64_t cursor{};
+    std::size_t expired{};
+    do {
+        const auto page = get(f.service.maintain(now, 8, cursor));
+        CHECK(page.examined <= 8 && page.ready.empty());
+        expired += page.expired;
+        cursor = page.next_user;
+    } while (cursor && expired < count);
+    CHECK(expired == count);
+    for (const auto& id : ids) {
+        const auto record = get(f.repo.challenge(id));
+        CHECK(record && record->status == ChallengeStatus::Undelivered && !record->displayed_at);
+        CHECK(!get(f.service.claim(id, now)));
+    }
+}
+
+void bounded_answers()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    data::CallbackQuery query;
+    query.from.id = user;
+    for (int i = 0; i < 258; ++i) {
+        query.id = std::to_string(i + 1);
+        const auto answer = get(f.service.callback(1 + i, query, start));
+        CHECK(answer.answer_id.empty() == (i >= 256));
+    }
+    CHECK(get(f.repo.counters()).answers_dropped == 2);
+    const auto first = *get(f.service.claim("!1", start));
+    f.confirm(get(f.service.admit(first, start)));
+    const auto replacement = get(f.service.callback(259, query, start));
+    CHECK(!replacement.answer_id.empty() && !f.service.admit(first, start));
+    CHECK(get(f.service.maintain(start + 13, 256)).ready.empty());
+    CHECK(!get(f.service.claim(replacement.answer_id, start + 13)));
+}
+
+#ifdef IMTG_TEST_MDBX
+void flood_measurement()
+{
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    imtg::MdbxStorageConfig config;
+    config.path = (std::filesystem::current_path() / ("guardian-disk-" + std::to_string(stamp))).string();
+    config.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    auto backend = get(imtg::MdbxStorageBackend::open(config));
+    auto p = policy();
+    p.max_active_challenges = 1;
+    Fixture f(*backend, true, p);
+    CHECK(f.service.arrive(join(1), start));
+    for (unsigned batch = 0; batch < 4; ++batch) {
+        const auto began = std::chrono::steady_clock::now();
+        for (unsigned i = 0; i < 1024; ++i) {
+            const unsigned id = batch * 1024 + i + 2;
+            CHECK(get(f.service.arrive(join(id, {id + 100}, true), start)).disposition
+                == Disposition::AtCapacity);
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - began;
+        const auto lost = get(f.repo.counters()).unprotected;
+        CHECK(lost == 1024 * (batch + 1));
+        std::cout << "unprotected=" << lost << " file=" << std::filesystem::file_size(config.path)
+                  << " us=" << std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count() << '\n';
+    }
+    CHECK(backend->close());
+    std::filesystem::remove(config.path);
+}
+
+void reopen_compensation()
+{
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    imtg::MdbxStorageConfig config;
+    config.path = (std::filesystem::current_path() / ("guardian-comp-" + std::to_string(stamp))).string();
+    config.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    std::string id;
+    {
+        auto backend = get(imtg::MdbxStorageBackend::open(config));
+        Fixture f(*backend);
+        id = f.begin(join(1, user, true));
+        CHECK(f.service.expire(id, f.active().revision, start + 30));
+        const auto ban = f.admit(id, start + 30);
+        CHECK(std::get<data::BanChatMember>(ban.request).until_date == start + 330);
+        f.confirm(ban, start + 30);
+        CHECK(backend->close());
+    }
+    {
+        auto backend = get(imtg::MdbxStorageBackend::open(config));
+        Fixture f(*backend, false);
+        f.update = 140;
+        const auto unverified = get(f.repo.recovery()).at(0);
+        CHECK(unverified.challenge.last_confirmed == mod::Operation::Ban);
+        CHECK(!f.service.resolve(unverified, mod::RecoveryAction::VerifiedRestriction, {77}, 1, start + 31));
+        f.observe_removal(start + 31);
+        auto unban = f.admit(id, start + 31);
+        CHECK(f.service.complete(unban.ticket, {DeliveryOutcome::Rejected}, start + 32));
+        CHECK(backend->close());
+    }
+    {
+        auto backend = get(imtg::MdbxStorageBackend::open(config));
+        Fixture f(*backend, false);
+        CHECK(get(f.service.arrive(join(1, user, true), start + 33)).disposition == Disposition::Duplicate);
+        auto review = get(f.repo.recovery()).at(0);
+        CHECK(review.challenge.status == ChallengeStatus::ReviewRequired);
+        CHECK(!get(f.service.claim(id, start + 33)));
+        CHECK(f.service.resolve(review, mod::RecoveryAction::VerifiedRemoval, {77}, 82, start + 33));
+        f.confirm(f.admit(id, start + 34), start + 34);
+        CHECK(!get(f.repo.active(user)) && get(f.repo.recovery()).empty());
+        CHECK(backend->close());
+    }
+    std::filesystem::remove(config.path);
+}
+#endif
+
+void preserve_compensation_backoff()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto id = f.begin(join(1, user, true));
+    f.solve();
+    auto claim = *get(f.service.claim(id, start));
+    CHECK(f.service.defer(claim, start, 21));
+    CHECK(f.service.set_trust(user, false, admin(501), start));
+    CHECK(!get(f.service.claim(id, start + 20)));
+    auto retry = *get(f.service.claim(id, start + 21));
+    CHECK(retry.token.value > claim.token.value && retry.operation == mod::Operation::Restore);
+}
+
+void corrupt_record()
+{
+    for (const bool corrupt_schema : {true, false}) {
+        imtg::InMemoryStorageBackend backend;
+        Fixture f(backend);
+        const auto id = f.begin();
+        const auto name = std::string("GM1:91:-77:") + (corrupt_schema ? "policy" : "challenge:" + id);
+        auto tx = get(imtg::UnitOfWork::begin(backend, imtg::TransactionMode::ReadWrite));
+        auto row = *get(tx.transaction()->read("event_journal", name));
+        if (corrupt_schema) {
+            row.value.insert(row.value.size() - 1, ",0"); // unknown shape
+        } else {
+            const auto deadline = row.value.find(std::to_string(start + 30));
+            CHECK(deadline != std::string::npos);
+            row.value.replace(deadline, 10, std::to_string(start + 31)); // inconsistent first-display interval
+        }
+        CHECK(tx.transaction()->write("event_journal", name, row.value, row.revision));
+        CHECK(tx.commit().outcome == imtg::CommitOutcome::Committed);
+        const auto decision = f.service.maintain(start + 32, 1);
+        CHECK(!decision && decision.error().code == imtg::ErrorCode::StorageSerializationFailure);
+        CHECK(!get(f.service.claim(id, start + 32)));
+    }
+}
+
+void measure_repository()
+{
+    imtg::InMemoryStorageBackend backend;
+    auto p = policy();
+    p.max_active_challenges = 64;
+    Fixture f(backend, true, p);
+    using Clock = std::chrono::steady_clock;
+    const auto t0 = Clock::now();
+    for (unsigned i = 0; i < 64; ++i) {
+        CHECK(get(f.service.arrive(join(i + 1, UserId{2000 + i}), start)).disposition == Disposition::Planned);
+    }
+    const auto t1 = Clock::now();
+    for (int i = 0; i != 10; ++i) CHECK(get(f.service.maintain(start + 1, 64)).ready.size() == 64);
+    const auto t2 = Clock::now();
+    const auto before = backend.record_count();
+    for (unsigned i = 0; i != 1000; ++i) {
+        CHECK(get(f.service.arrive(join(1000 + i, UserId{4000 + i}, true), start + 2)).disposition
+              == Disposition::AtCapacity);
+    }
+    const auto t3 = Clock::now();
+    auto us = [](Clock::duration d) { return std::chrono::duration_cast<std::chrono::microseconds>(d).count(); };
+    std::cout << "create64=" << us(t1-t0) << " maintain10=" << us(t2-t1)
+              << " overflow1000=" << us(t3-t2) << " records=" << before << "/" << backend.record_count() << '\n';
+}
+
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+#ifdef IMTG_TEST_MDBX
+    if (argc == 2 && std::string_view(argv[1]) == "--measure-disk") {
+        flood_measurement();
+        return 0;
+    }
+#endif
+    if (argc == 2 && std::string_view(argv[1]) == "--backlog") {
+        bounded_answers();
+        for (auto count : {64U, 256U}) {
+            imtg::InMemoryStorageBackend memory;
+            backlog(memory, count);
+        }
+        return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--measure") {
+        for (int pass = 0; pass < 4; ++pass) measure_repository();
+        return 0;
+    }
+    int failures = 0;
+    for (auto scenario : {replay_decisions, rejected_compensation, different_request, delayed_display, auxiliary_fairness}) {
+        try {
+            scenario();
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            ++failures;
+        }
+    }
+    if (failures) return failures;
+    full_retry_budget_and_override();
+    unknown_and_reentry();
+    membership_generations();
+    reset_and_expiry();
+    slow_delivery();
+    replay_window_and_capacity();
+    retention_and_review();
+    commitment_evidence();
+    preserve_compensation_backoff();
+    corrupt_record();
     callbacks_and_trust();
     permissions_and_word();
     external_override();
@@ -683,6 +1272,7 @@ int main()
     storage_faults();
 #ifdef IMTG_TEST_MDBX
     reopen();
+    reopen_compensation();
 #endif
     rights_bounds_and_admin();
 }

@@ -45,6 +45,14 @@ public:
     /// \return Stored trust evidence, absence or failure.
     [[nodiscard]] Result<std::optional<NewcomerTrustRecord>> trust(UserId user) const;
 
+    /// \brief Reads durable overload and queue-loss counters for the configured scope.
+    /// \return A snapshot or a storage/codec failure.
+    [[nodiscard]] Result<ModerationCounters> counters() const;
+
+    /// \brief Lists unresolved admissions and outstanding compensations, never authorizing dispatch.
+    /// \return At most 256 records, bounded by the active reservation limit.
+    [[nodiscard]] Result<std::vector<RecoveryEntry>> recovery() const;
+
     /// \brief Reads an ordered bounded page of audit events.
     /// \param after Exclusive sequence cursor; zero starts at the beginning.
     /// \param limit Maximum returned entries, 1–256.

@@ -62,7 +62,8 @@ std::string token(const SigningKey& key, const NewcomerChallengeRecord& record, 
         + std::to_string(record.policy.scope.chat.value) + ":"
         + std::to_string(record.user.value) + ":"
         + std::to_string(record.message_chat_id.value) + ":"
-        + std::to_string(record.message_id) + ":" + std::to_string(record.expires_at);
+        + std::to_string(record.message_id) + ":" + std::to_string(record.source_update_id) + ":"
+        + std::to_string(record.delivery_until) + ":" + std::to_string(record.policy.timeout);
     unsigned char digest[EVP_MAX_MD_SIZE]{};
     unsigned int length{};
     if (!HMAC(EVP_sha256(), key.data(), static_cast<int>(key.size()),
@@ -127,7 +128,8 @@ bool valid_puzzle(const SequenceChallenge& puzzle, Locale locale)
     if (puzzle.generation == 0 || puzzle.progress > puzzle.expected_sequence.size()) {
         return false;
     }
-    for (std::size_t index = 0; index < english.size(); ++index) {
+    const auto count = puzzle.type == ChallengeType::Word ? english.size() : std::size_t{1};
+    for (std::size_t index = 0; index < count; ++index) {
         const auto candidate = puzzle.type == ChallengeType::Word
             ? ordered_word(locale, index) : ordered_digits();
         if (puzzle.expected_sequence == candidate.expected_sequence
@@ -161,14 +163,22 @@ ChallengeRenderer::~ChallengeRenderer()
 
 std::string ChallengeRenderer::prompt(const NewcomerChallengeRecord& record) const
 {
-    std::string text = record.policy.locale == Locale::Russian
-        ? "Нажимайте по порядку: " : "Press in order: ";
-    for (const auto& glyph : record.puzzle.expected_sequence) {
-        text += glyph;
-        text += ' ';
+    const bool ru = record.policy.locale == Locale::Russian;
+    const bool word = record.puzzle.type == ChallengeType::Word;
+    std::string text = word ? (ru ? "Соберите слово: " : "Spell the word: ")
+                            : (ru ? "Наберите число: " : "Enter the number: ");
+    const auto& puzzle = record.puzzle;
+    for (const auto& glyph : puzzle.expected_sequence) text += glyph;
+    text += ru ? "\nНажимайте кнопки по порядку. Набрано: " : "\nTap the buttons in order. Entered: ";
+    if (!puzzle.progress) text += "—";
+    for (std::size_t i = 0; i < puzzle.progress && i < puzzle.expected_sequence.size(); ++i) {
+        text += puzzle.expected_sequence[i];
     }
-    text += "(" + std::to_string(record.puzzle.progress) + "/"
-        + std::to_string(record.puzzle.expected_sequence.size()) + ")";
+    text += " (" + std::to_string(puzzle.progress) + "/" + std::to_string(puzzle.expected_sequence.size()) + ")";
+    text += ru ? "\nОсталось попыток: " : "\nAttempts left: ";
+    text += std::to_string(record.policy.max_attempts - (std::min)(puzzle.attempts, record.policy.max_attempts));
+    text += ru ? "\nНужна помощь? Обратитесь к администратору."
+               : "\nNeed help? Ask an administrator for manual verification.";
     if (record.source == SourceKind::PostJoin) {
         text += " [ID " + std::to_string(record.user.value) + "]";
     }
@@ -193,18 +203,26 @@ Result<telegram::data::InlineKeyboardMarkup> ChallengeRenderer::keyboard(
         }
         result.inline_keyboard.back().push_back({record.puzzle.permutation[index], std::move(data)});
     }
+    if (record.policy.allow_reset) {
+        auto data = token(m_key, record, reset_position);
+        if (data.size() != 64) return Error{ErrorCode::InvalidState, "reset signing failed"};
+        result.inline_keyboard.push_back({{record.policy.locale == Locale::Russian ? "Сбросить" : "Reset",
+                                          std::move(data)}});
+    }
     return result;
 }
 
 std::optional<std::size_t> ChallengeRenderer::choice(
     const NewcomerChallengeRecord& record, std::string_view data) const
 {
-    if (data.size() != 64 || data[30] != '0' || data[31] < '0' || data[31] > '8'
-        || record.message_id <= 0 || !detail::valid_id(record.id)) {
+    if (data.size() != 64 || data[30] != '0' || data[31] < '0' || data[31] > '9'
+        || record.message_id <= 0 || !detail::valid_id(record.id)
+        || record.displayed_at < 0 || record.displayed_at > 253402300799LL
+        || record.expires_at != record.displayed_at + record.policy.timeout) {
         return {};
     }
     const auto index = static_cast<unsigned>(data[31] - '0');
-    if (index >= record.puzzle.permutation.size()) {
+    if (index == reset_position ? !record.policy.allow_reset : index >= record.puzzle.permutation.size()) {
         return {};
     }
     const auto expected = token(m_key, record, index);

@@ -41,6 +41,14 @@ struct Window {
     std::int64_t start{};
     std::uint32_t count{};
     StorageRevision revision{};
+    std::int64_t expires{};
+};
+
+struct Queue {
+    std::vector<std::string> ids;
+    std::size_t cursor{};
+    StorageRevision revision{};
+    bool dirty{};
 };
 
 struct Work {
@@ -66,8 +74,9 @@ public:
     Database(ITransaction& transaction, Scope scope);
     std::optional<ModerationPolicyRecord> policy();
     void save(const ModerationPolicyRecord& record);
-    Active active();
-    void save(Active& record);
+    Active& active();
+    void changed() noexcept { m_active_dirty = true; }
+    void flush();
     Window window(UserId user);
     void save(UserId user, const Window& record);
     std::optional<NewcomerTrustRecord> trust(UserId user);
@@ -79,19 +88,33 @@ public:
     void save(Work& work);
     void erase(const Work& work);
     std::vector<std::string> auxiliary(char prefix, std::size_t limit);
-    bool seen(std::int64_t update, UserId user);
-    void remember(std::int64_t update, UserId user);
+    bool consume(std::int64_t update, UserId user, std::int64_t now);
+    bool enqueue(Work& work);
+    ModerationCounters& counters();
+    void increment(std::uint64_t ModerationCounters::*field);
+    void prune(std::int64_t now, std::size_t limit);
+    std::vector<RecoveryEntry> recovery();
     void log(JournalEvent event, std::int64_t time, UserId user = {},
-             std::string_view id = {}, std::optional<Operation> operation = {}, UserId actor = {});
+             std::string_view id = {}, std::optional<Operation> operation = {}, UserId actor = {},
+             std::uint64_t evidence = 0);
     std::vector<ModerationJournalRecord> journal(std::uint64_t after, std::size_t limit);
 
 private:
+    Queue& queue(char prefix);
+    std::string work_key(std::string_view id);
     std::optional<StorageRecord> read(const std::string& key, bool outbox = false);
     StorageRevision put(const std::string& key, const std::string& bytes,
                         StorageRevision revision, bool outbox = false);
     ITransaction& m_tx;
     Scope m_scope;
     std::string m_prefix;
+    std::optional<Active> m_active;
+    bool m_active_dirty{};
+    std::optional<Queue> m_answer;
+    std::optional<Queue> m_cleanup;
+    std::optional<ModerationCounters> m_counters;
+    StorageRevision m_counters_revision{};
+    bool m_counters_dirty{};
 };
 
 template<typename T, typename Function>
@@ -103,6 +126,7 @@ Result<T> transaction(IStorageBackend& backend, Scope scope, Function function,
         Database db(*unit.transaction(), scope);
         T result = function(db);
         if (mode == TransactionMode::ReadWrite) {
+            db.flush();
             const auto outcome = unit.commit();
             if (outcome.outcome == CommitOutcome::Unknown) {
                 return Error{ErrorCode::StorageUnknownCommit, "inspect guardian records"};

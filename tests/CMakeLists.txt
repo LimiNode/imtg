@@ -157,6 +157,8 @@ if(IMTG_BUILD_MODERATION)
     endif()
     add_test(NAME imtg_moderation_tests COMMAND imtg_moderation_tests)
     set_tests_properties(imtg_moderation_tests PROPERTIES TIMEOUT 60)
+    add_test(NAME imtg_moderation_backlog COMMAND imtg_moderation_tests --backlog)
+    set_tests_properties(imtg_moderation_backlog PROPERTIES TIMEOUT 120)
 endif()
 
 add_executable(imtg_session_tests session_tests.cpp)

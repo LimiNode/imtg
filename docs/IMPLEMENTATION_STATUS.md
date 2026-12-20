@@ -112,6 +112,12 @@ without importing sessions into the headless service. It adds
 including transactional moderation, authenticated keyboards and a fenced
 preflight retry before dispatch. A compensating restore is distinct from a
 trust grant. This is not the general M5 service or a live anti-spam deployment.
+The moderation corrective records bounded replay evidence, distinguishes
+undelivered prompts from human timeouts, requires finite Remove and preserves
+uncertain work for audited offline resolution. Arrival generations are local
+observations only; a remote conditional ban or approval is not available.
+The GM1 application records remain an unreleased draft; old incomplete tuples
+are rejected, not migrated. See [retention and operator requirements](contracts/GUARDIAN_MODERATION.md).
 
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.

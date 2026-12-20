@@ -13,5 +13,8 @@ int main()
     imtg::moderation::NewcomerVerificationService service(repository, random, renderer);
     imtg::moderation::ModerationPolicyRecord policy;
     policy.scope = repository.scope();
-    return service.configure(policy, {}, 1) && repository.policy().value().has_value() ? 0 : 1;
+    policy.overload = imtg::moderation::OverloadPolicy::ManualReview;
+    if (!service.configure(policy, {}, 1) || !repository.policy().value()) return 1;
+    return service.skip(42, {11}, 1) && repository.counters().value().at_capacity == 0
+        && repository.recovery().value().empty() ? 0 : 1;
 }
