@@ -60,7 +60,7 @@ contact chat is a separate signed value, never the moderation namespace.
 | event_journal | active | Bounded map from user to challenge ID; the same CAS enforces capacity and uniqueness |
 | event_journal | challenge / id | NewcomerChallengeRecord; source update, user, policy revision, decision, deadlines, exact message origin, sequence, layout, progress, attempts and previous permissions |
 | event_journal | trust / user | NewcomerTrustRecord; grant/revocation, expiry, reason, preset and revision |
-| event_journal | window / user | Fixed-window admission counter |
+| event_journal | window / user | Fixed-window admission counter, paired notice fence after observed request acceptance |
 | event_journal | replay, group / slot | GR1 big-endian ledger: high ID, activity, epoch, 2048 primary subjects (zero = gap); additional subjects for the same ID in a bounded slot |
 | event_journal | journal / slot | Last 4096 sequence-numbered events; actor, challenge, operation and operator evidence reference, never chat history |
 | event_journal | counters, queue / kind, prune / kind | Saturating totals, round-robin auxiliary slots and exclusive retention cursors |
@@ -83,12 +83,24 @@ Transient lookup or commit failure is not an intentional skip. The caller must
 retry a failed transaction; after Unknown re-read authoritative evidence first.
 Never authorize HTTP from an unconfirmed admission.
 
+Use `processed(update, user, now)` before mutable or expensive rights checks.
+This read-only probe never reserves a slot. The service rechecks the same
+identity in the transaction that commits the decision. For a group message
+track up to 100 subjects independently. If the owner cannot start more
+lookups within its intake budget, `Arrival::preflight_limited` records
+AtCapacity for otherwise eligible arrivals before any permissions are used.
+It cannot authorize a sanction, grant trust or claim a successful lookup.
+
 ObserveOnly counts AtCapacity/RateLimited and unprotected post-join arrivals.
 ManualReview also journals the subject for the operator. Neither denies a
 pending application nor claims a participant was restricted atomically.
 A second post-join notice with the same Telegram timestamp coalesces while
-the reservation is live; a distinct request ID here means a distinct **update**
-ID only. The source update and random challenge identify the observed attempt;
+the reservation is live. When a join retires a pending application (e.g.
+manual approval), retain that observation in the existing admission window
+for at least the maximum delivery time (240 s). An observed subsequent
+departure clears it, even in the same second. This is not a permanent
+membership registry. A distinct request ID means a distinct **update** ID
+only. The source update and random challenge identify the observed attempt;
 keyboard generation, work token and storage revision have independent roles.
 
 Maintenance rotates answer and cleanup positions independently of active users.
@@ -102,8 +114,10 @@ time. Track storage and export the audit trail before rollover.
 
 ## Offline recovery
 
-Inspect recovery() with the correct authenticated bot and target chat. The
-snapshot includes subject, challenge, last confirmed operation, token, work
+Inspect `recovery()` with the correct authenticated bot and target chat. The
+static `NewcomerVerificationService::resolve` accepts this repository directly;
+offline operators do not need a token, callback signing key, renderer or RNG.
+The snapshot includes subject, challenge, last confirmed operation, token, work
 revision and challenge revision. Journal entries are ordered, not proof of
 remote success. An application must separately authorize the local operator,
 verify current membership and provenance, and supply a nonzero audit reference.

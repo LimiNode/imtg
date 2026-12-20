@@ -53,6 +53,13 @@ Result<std::optional<NewcomerTrustRecord>> VerificationRepository::trust(UserId 
         }, TransactionMode::ReadOnly);
 }
 
+Result<bool> VerificationRepository::processed(std::int64_t update_id, UserId user, std::int64_t now) const
+{
+    return detail::transaction<bool>(m_backend, m_scope, [=](detail::Database& db) {
+        return !db.consume(update_id, user, now, false);
+    }, TransactionMode::ReadOnly);
+}
+
 Result<ModerationCounters> VerificationRepository::counters() const
 {
     return detail::transaction<ModerationCounters>(m_backend, m_scope, [](detail::Database& db) {

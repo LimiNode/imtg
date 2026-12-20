@@ -49,6 +49,14 @@ public:
     /// \return A snapshot or a storage/codec failure.
     [[nodiscard]] Result<ModerationCounters> counters() const;
 
+    /// \brief Checks for a committed decision before expensive membership calls.
+    /// \param update_id Telegram identity in this scope.
+    /// \param user Subject, or zero for a command/callback.
+    /// \param now Current Unix seconds for replay epoch selection.
+    /// \return True only for a duplicate. Absence does not reserve anything: the
+    /// service rechecks atomically. An out-of-window gap returns an error.
+    [[nodiscard]] Result<bool> processed(std::int64_t update_id, UserId user, std::int64_t now) const;
+
     /// \brief Lists unresolved admissions and outstanding compensations, never authorizing dispatch.
     /// \return At most 256 records, bounded by the active reservation limit.
     [[nodiscard]] Result<std::vector<RecoveryEntry>> recovery() const;

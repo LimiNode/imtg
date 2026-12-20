@@ -81,11 +81,20 @@ Result<Decision> NewcomerVerificationService::arrive(const Arrival& arrival, std
                     && (request ? arrival.contact.value > 0 : arrival.contact == m_scope.chat));
             if (!db.consume(arrival.update_id, user, now)) return Decision{Disposition::Duplicate};
 
+            // A second signal can arrive after manual acceptance retired the request.
+            // Reuse its window rather than creating a row for each rejected subject.
+            auto window = request ? detail::Window{} : db.window(user);
             auto& active = db.active();
             const auto prior = active.users.find(user.value);
+            if (!request && prior == active.users.end() && window.joined_at >= arrival.date) {
+                return Decision{window.joined_at == arrival.date ? Disposition::Duplicate : Disposition::Stale};
+            }
             if (prior != active.users.end()) {
                 auto previous = db.challenge(prior->second);
                 require(previous.user == user, ErrorCode::StorageSerializationFailure);
+                if (!request && previous.source == SourceKind::JoinRequest && window.joined_at >= arrival.date) {
+                    return Decision{Disposition::Stale};
+                }
                 if (arrival.date < previous.arrival_at
                     || (arrival.date == previous.arrival_at && arrival.update_id < previous.source_update_id)) {
                     return Decision{Disposition::Stale};
@@ -100,7 +109,13 @@ Result<Decision> NewcomerVerificationService::arrive(const Arrival& arrival, std
                 if (!detail::retire(db, previous, now, false)) {
                     return Decision{Disposition::ManualReview, previous.id, {}, true};
                 }
-                if (accepted) return Decision{Disposition::Overridden, previous.id};
+                if (accepted) {
+                    require(window.start != 0, ErrorCode::StorageSerializationFailure);
+                    window.joined_at = arrival.date;
+                    window.join_update = arrival.update_id;
+                    db.save(user, window);
+                    return Decision{Disposition::Overridden, previous.id};
+                }
             }
             const auto current = db.policy();
             if (!current || !accepts(*current, arrival.source)) return Decision{Disposition::Ignored};
@@ -112,6 +127,18 @@ Result<Decision> NewcomerVerificationService::arrive(const Arrival& arrival, std
                 db.log(JournalEvent::DryRun, now, user);
                 return Decision{Disposition::DryRun};
             }
+            auto overloaded = [&db, &policy, request, now, user](Disposition why) {
+                db.increment(why == Disposition::AtCapacity ? &ModerationCounters::at_capacity
+                                                          : &ModerationCounters::rate_limited);
+                if (!request) db.increment(&ModerationCounters::unprotected);
+                const bool escalate = policy.overload == OverloadPolicy::ManualReview;
+                if (escalate) {
+                    db.increment(&ModerationCounters::manual_reviews);
+                    db.log(JournalEvent::ManualReview, now, user);
+                }
+                return Decision{why, {}, {}, escalate};
+            };
+            if (arrival.preflight_limited) return overloaded(Disposition::AtCapacity);
             const auto& bot = arrival.bot;
             const auto& subject = arrival.subject;
             if (bot.user.id.value != m_scope.bot.value || !bot.user.is_bot || !bot.is_admin()
@@ -135,19 +162,8 @@ Result<Decision> NewcomerVerificationService::arrive(const Arrival& arrival, std
             if (trusted && !request) {
                 return Decision{Disposition::Trusted};
             }
-            auto overloaded = [&db, &policy, request, now, user](Disposition why) {
-                db.increment(why == Disposition::AtCapacity ? &ModerationCounters::at_capacity
-                                                          : &ModerationCounters::rate_limited);
-                if (!request) db.increment(&ModerationCounters::unprotected);
-                const bool escalate = policy.overload == OverloadPolicy::ManualReview;
-                if (escalate) {
-                    db.increment(&ModerationCounters::manual_reviews);
-                    db.log(JournalEvent::ManualReview, now, user);
-                }
-                return Decision{why, {}, {}, escalate};
-            };
             if (active.users.size() >= policy.max_active_challenges) return overloaded(Disposition::AtCapacity);
-            auto window = db.window(user);
+            if (request) window = db.window(user);
             if (!window.start || now >= window.expires) {
                 window.start = now;
                 window.expires = now + policy.window_seconds;
@@ -214,6 +230,12 @@ Result<Decision> NewcomerVerificationService::depart(std::int64_t update_id, Cha
         const auto user = member.user.id;
         require(chat == m_scope.chat && user.value && date > 0 && date <= now && !member.is_member);
         if (!db.consume(update_id, user, now)) return Decision{Disposition::Duplicate};
+        auto window = db.window(user);
+        if (window.joined_at && (date > window.joined_at
+            || (date == window.joined_at && update_id > window.join_update))) {
+            window.joined_at = window.join_update = 0;
+            db.save(user, window);
+        }
         const auto& active = db.active().users;
         const auto it = active.find(user.value);
         if (it == active.end()) return Decision{Disposition::Ignored};
@@ -249,12 +271,13 @@ Result<Decision> NewcomerVerificationService::depart(std::int64_t update_id, Cha
 }
 
 Result<Decision> NewcomerVerificationService::resolve(
-    const RecoveryEntry& expected, RecoveryAction action, UserId operator_id,
+    VerificationRepository& repository, const RecoveryEntry& expected, RecoveryAction action, UserId operator_id,
     std::uint64_t evidence, std::int64_t now)
 {
-    return detail::transaction<Decision>(m_backend, m_scope, [=, &expected](Database& db) {
+    const auto scope = repository.scope();
+    return detail::transaction<Decision>(repository.m_backend, scope, [=, &expected](Database& db) {
         detail::check_time(now);
-        require(operator_id.value && evidence && detail::same(expected.challenge.policy.scope, m_scope),
+        require(operator_id.value && evidence && detail::same(expected.challenge.policy.scope, scope),
                 ErrorCode::StoragePermissionDenied);
         auto record = db.challenge(expected.challenge.id);
         auto work = db.work(record.id);
