@@ -10,7 +10,9 @@
 
 namespace guardian {
 
-// Local maintenance on a stopped deployment. No networking or signing configuration.
+/// \brief Inspects or reconciles one existing scope on a stopped deployment.
+/// \details Requires OS-authorized access. Does not initialize networking or signing.
+/// \return False on invalid input, stale evidence or unconfirmed storage outcomes.
 bool offline(const std::vector<std::string_view>& args, const Lookup& lookup,
              std::int64_t now, std::ostream& output);
 

@@ -13,8 +13,11 @@
 #include <cstdlib>
 #include <future>
 #include <iostream>
+#include <optional>
+#include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace {
 

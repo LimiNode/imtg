@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -426,7 +427,8 @@ void Application::dispatch(const std::string& id, Budget& budget)
     if (check == Preflight::Defer || !budget.available() || m_cancel.token().is_cancelled()) {
         if (ticket.operation == mod::Operation::Answer || ticket.operation == mod::Operation::Delete) return;
         const auto time = now();
-        const auto delay = static_cast<std::uint32_t>((std::max)(std::int64_t{0}, retry_at() - time));
+        const auto delay = static_cast<std::uint32_t>(std::clamp<std::int64_t>(
+            retry_at() - time, 0, (std::numeric_limits<std::uint32_t>::max)()));
         const auto deferred = m_service.defer(ticket, time, delay);
         std::cerr << (deferred && deferred.value() == imtg::OutboxEffectState::RetryableFailure
             ? "guardian.preflight_deferred\n" : "guardian.preflight_failed\n");
@@ -455,7 +457,8 @@ bool Application::recover_poll(transport::LongPoller& poller, const transport::P
     const auto reason = barrier.reason == transport::BlockedReason::ResponseTooLarge ? "oversize"
         : barrier.reason == transport::BlockedReason::Unsupported ? "unsupported" : "malformed";
     std::cerr << "guardian.poll_blocked " << reason << " update=" << barrier.update_id.value_or(0) << '\n';
-    if (!once || once->bot.value != m_bot.id.value || !once->actor.value || !once->evidence
+    if (!once || once->bot.value != m_bot.id.value || !(once->chat == m_repository.scope().chat)
+        || !once->actor.value || !once->evidence
         || barrier.update_id != once->update) return false;
     std::cerr << "guardian.skip_authorized bot=" << once->bot.value << " chat=" << m_repository.scope().chat.value
               << " update=" << once->update << " actor=" << once->actor.value

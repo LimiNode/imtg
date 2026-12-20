@@ -11,13 +11,16 @@
 
 namespace guardian {
 
+/// \brief One explicit, first-poll-only exception for an observed barrier.
 struct SkipPermit {
     imtg::BotId bot;
+    imtg::ChatId chat;
     imtg::UserId actor;
     std::int64_t update{};
     std::uint64_t evidence{};
 };
 
+/// \brief Private process settings. Only a new scope consumes the initial policy.
 struct Configuration {
     std::string token;
     imtg::moderation::SigningKey key{};
@@ -29,6 +32,7 @@ struct Configuration {
 using Lookup = std::function<const char*(const char*)>;
 std::optional<Configuration> configuration(const Lookup& lookup);
 std::optional<imtg::UserId> numeric_user(std::string_view text);
+/// \brief Matches a scoped skip request to the operator assigned by the trusted launcher.
 std::optional<SkipPermit> skip_permit(const std::vector<std::string_view>& args, const Lookup& lookup);
 
 } // namespace guardian

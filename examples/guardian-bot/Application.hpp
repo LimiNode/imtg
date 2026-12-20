@@ -8,6 +8,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -18,17 +19,20 @@ namespace mod = imtg::moderation;
 namespace data = imtg::telegram::data;
 namespace transport = imtg::telegram_transport;
 
-// One configured scope. Keyed callbacks can overlap; storage revisions own domain ordering.
+/// \brief One configured scope. Storage revisions order overlapping keyed callbacks.
 class Application {
 public:
     Application(transport::TelegramBotApi& api, imtg::IClock& clock, imtg::IStorageBackend& backend,
                 const data::User& identity, const Configuration& config, mod::IRandomSource& random);
 
+    /// \brief Returns true for handled updates or deliberate skips, never for mere admission.
     bool process(const data::Update& update);
+    /// \brief Checks local expiry and optionally attempts bounded delivery on the coordinator.
     bool maintain(bool allow_delivery = true);
+    /// \brief Consumes one permit; never infers an update ID from a polling offset.
     bool recover_poll(transport::LongPoller& poller, const transport::PollReport& report,
                       std::optional<SkipPermit>& permit);
-    // Coordinator diagnostics only. A start budget is not a network SLA.
+    /// \brief Work and elapsed time observed by the coordinator, not a network SLA.
     struct Turn {
         std::size_t examined{};
         std::size_t expired{};
@@ -36,6 +40,7 @@ public:
         std::chrono::milliseconds elapsed{};
     };
     const Turn& last_turn() const noexcept { return m_last_turn; }
+    /// \brief Milliseconds spent in the last callback turn, not proof of an answer.
     std::int64_t last_answer_ms() const noexcept { return m_answer_ms.load(); }
     void stop() noexcept;
     std::int64_t now() const;

@@ -34,11 +34,13 @@ std::optional<SkipPermit> skip_permit(const std::vector<std::string_view>& args,
 {
     if (args.size() != 6 || args[0] != "skip-blocked") return {};
     const auto* chat = lookup("GUARDIAN_CHAT_ID");
+    if (!chat || args[2] != chat) return {};
     const auto* allowed = lookup("GUARDIAN_OPERATOR_ID");
     const auto bot = numeric_user(args[1]);
     const auto actor = numeric_user(args[4]);
     SkipPermit permit;
-    if (!bot || !chat || args[2] != chat || !decimal(args[3], permit.update) || permit.update <= 0
+    if (!bot || !decimal(args[2], permit.chat.value) || permit.chat.value >= 0 || permit.chat.value < -largest_id
+        || !decimal(args[3], permit.update) || permit.update <= 0
         || !actor || !allowed || args[4] != allowed || !decimal(args[5], permit.evidence) || !permit.evidence) {
         return {};
     }

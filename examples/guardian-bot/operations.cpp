@@ -124,10 +124,12 @@ bool offline(const Arguments& args, const Lookup& lookup, std::int64_t now, std:
     const bool edit = args[0] == "resolve" && args.size() == 12;
     if (!edit && !(args[0] == "list" && args.size() == 3)
         && !(args[0] == "journal" && args.size() == 4)) return false;
-    const auto* path = lookup("GUARDIAN_DATABASE");
+    const auto* location = lookup("GUARDIAN_DATABASE");
+    if (!location || !*location) return false;
+    const std::string path(location);
     const auto* chat = lookup("GUARDIAN_CHAT_ID");
     const auto bot = numeric_user(args[1]);
-    if (!path || !chat || !bot || args[2] != chat || args[2].empty() || args[2].front() != '-') return false;
+    if (!chat || !bot || args[2] != chat || args[2].empty() || args[2].front() != '-') return false;
     const auto group = numeric_user(args[2].substr(1));
     if (!group || !std::filesystem::is_regular_file(path) || !std::filesystem::file_size(path)) return false;
     const mod::Scope scope{{bot->value}, {-static_cast<std::int64_t>(group->value)}};

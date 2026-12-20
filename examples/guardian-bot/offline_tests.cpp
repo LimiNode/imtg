@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <functional>
 #include <chrono>
 #include <iostream>
 #include <map>
@@ -52,7 +51,7 @@ public:
     std::map<std::string, std::chrono::milliseconds> latency;
     std::string reject;
     std::string lost;
-    std::function<void()> before_return;
+    guardian::Application* stop_during_request{};
     bool fail_edit{};
     bool rate_limit{};
     bool denied{};
@@ -79,7 +78,7 @@ public:
         calls.push_back(method);
         bodies.push_back(body);
         if (clock) clock->advance(latency[method]);
-        if (before_return) before_return();
+        if (stop_during_request) stop_during_request->stop();
         if (method == reject) {
             return {transport::HttpResponse{400, {},
                 R"({"ok":false,"error_code":400,"description":"rejected"})"}, {}, true};
@@ -645,6 +644,9 @@ void blocked_poll()
         wrong->bot.value = 92;
         CHECK(!s.app.recover_poll(s.poller, report, wrong) && !wrong);
         wrong = grant;
+        wrong->chat = {-99};
+        CHECK(!s.app.recover_poll(s.poller, report, wrong) && !wrong);
+        wrong = grant;
         wrong->update = 11;
         CHECK(!s.app.recover_poll(s.poller, report, wrong) && !wrong);
         CHECK(s.poller.poll_once().outcome == transport::PollOutcome::Blocked);
@@ -726,7 +728,7 @@ void slow_network()
         s.enable();
         s.poll(join);
         const auto count = s.http.calls.size();
-        s.http.before_return = [&s] { s.app.stop(); };
+        s.http.stop_during_request = &s.app;
         CHECK(s.app.maintain());
         CHECK(s.http.calls.size() == count + 1 && s.http.calls.back() == "getChatMember");
         CHECK(!s.app.maintain() && s.active().status == mod::ChallengeStatus::ChallengePlanned);

@@ -25,6 +25,11 @@ workflows passed 17/17 and 7/7 respectively. These runs cover the base only.
    authorized live test with a dedicated bot and isolated chat.
 
 Each stage requires a separate Draft PR, exact-head CI and independent review.
+Review the inherited callback lifetime corrective first, then A independently
+of storage. After each accepted merge, check the exact main result and CI,
+then update the next base and verify ancestry, scoped diff and CI again.
+Test C on the combined tree with the separate D2 table adapter before live
+acceptance. A local integration build does not replace that review sequence.
 No tag, release, webhook, new scheduler, generic CAPTCHA framework, database
 engine, AI moderation, GUI or additional payment functionality. D2, remaining
 E work and TimeShield integration are separate tracks.
@@ -69,7 +74,7 @@ P = [protocol](../tests/guardian_protocol_tests.cpp), M =
 | 8–9. Lost response | M unknown_and_retries, storage_faults; C negative_controls: no guessed success, repeated edit or follow-up sanction. |
 | 10. Override | M sanction_and_fences, changed_policy_and_close_deadline, external_override and C conditional_unban: deny the old claim, preserve cleanup without fabricating trust and retain a changed ban. |
 | 11–12. Trust and bot policy | M callbacks_and_trust, rights_bounds_and_admin; C commands: trusted return, ignore/reject real bots, refuse unauthorized commands. |
-| 13. Flood | M rights_bounds_and_admin: 1,000 additional subjects after saturation, stable row count and paged expiry. |
+| 13. Flood | M rights_bounds_and_admin, intake_budget, backlog and C intake_saturation, expiry_backlog: bounded decision slots, 100 subjects in a message, 64/256 expirations. Physical work is not bounded by visible results. |
 | 14. Isolation and overload | P polling, overload: inject failed admission and fail-stop, keep another key progressing, retain the incomplete suffix. |
 | 15–16. Deterministic output | M callbacks_and_trust, permissions_and_word: repeated render without entropy and same seed in independent stores. |
 | 17. Release checks | [CHECK](../tests/test_support.hpp) throws independently of NDEBUG. |
@@ -79,3 +84,40 @@ C requests and fallback use the real typed codec, keyed runtime, service and
 outbox against synthetic exchanges. M preflight_retry and C negative_controls
 cover rate limiting before and after a claim. No credentials, real bot traffic,
 screenshots or live acceptance are implied by any offline result.
+
+## Corrective acceptance
+
+- P blocked_reads, earlier_gap: malformed and unsupported barriers, halved
+  receive batch, no implicit skip, retry only after backoff, completed prefix,
+  allocation failure. C blocked_poll: one-use, scope-checked operator decision;
+  no guessed ID even when a single response is too large.
+- M replay_decisions, replay_window_and_capacity; C replay_disabled,
+  replay_denied, replay_command: persist the first decision before ACK,
+  including mutable authorization denials and saturation.
+- M membership_generations and C new_generation: recognize paired notices,
+  manual acceptance, replacement, departure, rejoin and stale controls.
+- M delayed_display, reset_and_expiry and C slow_network, coordinator_budget:
+  no deadline renewal on reset, no decline on missing display, a direct
+  callback answer attempt, five HTTP starts at most per maintenance turn,
+  local expiry during pauses. Report measured time, not an end-to-end SLA.
+- M rejected_compensation, inconsistent_recovery and C conditional_unban,
+  compensation: verify scope, provenance and finite deadline, retain
+  uncertainty and failed cleanup, reject inconsistent row pairs.
+- C operator_commands and the [executable test](../examples/guardian-bot/offline_cli.cmake):
+  inspect a normally reopened file, reject forged or stale inputs, journal
+  a verified decision without loading credentials. Follow the [runbook](../examples/guardian-bot/README.md)
+  only after separate authorization for a controlled Telegram trial.
+
+## Consumers after stabilization
+
+1. A notification bot exercises outgoing delivery, scheduling and rate limits.
+2. Echo adds inbound handling and the existing completion barrier.
+3. A counter/menu exercises actual immediate-mode UI, registered actions,
+   FSM, reconciliation and delivery. Guardian's headless puzzle renderer
+   is not evidence that the interactive UI is ready.
+4. A payment-link profile follows durable delivery acceptance and tests
+   PayWeaver, idempotency, urgent pre-checkout and fulfillment.
+
+Reuse the transport, completion, clock, lease and storage boundaries. Do not
+copy the Guardian coordinator, generalize moderation policy or add a scheduler.
+MDBX export, crash testing, remaining E work and TimeShield remain independent.
