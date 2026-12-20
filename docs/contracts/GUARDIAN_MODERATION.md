@@ -118,7 +118,10 @@ Inspect `recovery()` with the correct authenticated bot and target chat. The
 static `NewcomerVerificationService::resolve` accepts this repository directly;
 offline operators do not need a token, callback signing key, renderer or RNG.
 The snapshot includes subject, challenge, last confirmed operation, token, work
-revision and challenge revision. Journal entries are ordered, not proof of
+revision and challenge revision. Inspection and resolution both check
+the active owner, the stored cross-row revision and recovery lifecycle.
+Inconsistent evidence is a storage error, not permission to repair.
+Journal entries are ordered, not proof of
 remote success. An application must separately authorize the local operator,
 verify current membership and provenance, and supply a nonzero audit reference.
 An admitted call cannot be resolved while live. After an ambiguous commit,

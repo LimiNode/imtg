@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <limits>
-#include <limits>
 #include <stdexcept>
 
 namespace imtg::moderation::detail {
@@ -638,6 +637,24 @@ void Database::increment(std::uint64_t ModerationCounters::*field)
     m_counters_dirty = true;
 }
 
+void Database::validate_recovery(const NewcomerChallengeRecord& record, const Work& work)
+{
+    const auto& users = active().users;
+    const auto owner = users.find(record.user.value);
+    verify(owner != users.end() && owner->second == record.id && !record.finished_at
+        && work.id == record.id && work.challenge_revision == record.revision);
+    if (record.status == ChallengeStatus::UnknownOutcome) {
+        verify(work.state == OutboxEffectState::UnknownOutcome);
+    } else if (record.status == ChallengeStatus::ReviewRequired) {
+        verify(work.state == OutboxEffectState::Failed);
+    } else {
+        verify((record.status == ChallengeStatus::ReleasePlanned && work.operation == Operation::Restore)
+            || (record.status == ChallengeStatus::UnbanPlanned && work.operation == Operation::Unban));
+        verify(work.state == OutboxEffectState::Pending || work.state == OutboxEffectState::RetryableFailure
+            || work.state == OutboxEffectState::ClaimedBeforeDispatch || work.state == OutboxEffectState::DispatchAdmitted);
+    }
+}
+
 std::vector<RecoveryEntry> Database::recovery()
 {
     std::vector<RecoveryEntry> result;
@@ -650,6 +667,7 @@ std::vector<RecoveryEntry> Database::recovery()
             && record.status != ChallengeStatus::ReleasePlanned) continue;
         auto work_item = work(record.id);
         verify(work_item.has_value());
+        validate_recovery(record, *work_item);
         result.push_back({std::move(record), work_item->operation, work_item->revision, work_item->token});
     }
     return result;
