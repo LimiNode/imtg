@@ -41,6 +41,14 @@ Exceptions are caught at the dispatcher boundary, associated with the event/subs
 
 M1d's `NotificationDispatcher` is the reference implementation of this boundary. It has no `event-hub-cpp` dependency; a future adapter may map the same semantics after review. Nested publication tracks per-thread publication depth and rejects recursive delivery beyond a fixed bound; callback failures are reported to an injectable error sink. `close_and_wait()` tracks active publication scopes separately from selected callbacks, rejects self-wait from either a callback or its error sink, and waits until both callbacks and error reporting have completed; callbacks already selected by the current publication are allowed to finish. `ReferenceRuntime` uses a bounded worker pool with per-`ConversationKey` serial mailboxes and global/per-key admission limits. Admission rollback is transactional under the runtime mutex and never removes an earlier accepted task when a later insertion fails. `request_shutdown()` closes intake and drains queued work; a callback may request it, but only an external coordinator completes joins. If an internal requeue allocation fails, the runtime enters an observable allocation-safe fail-stop state: accepted queued work is counted as discarded, new submissions are rejected, and `shutdown()` returns a `RuntimeFailure`. Destruction is an external-owner operation: the runtime must be destroyed from a non-worker thread after shutdown; destruction from a callback is unsupported and rejected by the ownership contract.
 
+Callback targets are prepared before taking the mailbox mutex. Admission
+transfers only an owning pointer; rollback never releases the target under
+that mutex. A failed requeue extracts the mailbox without allocating, publishes
+failure and discard counts, and retires its contents on the worker after
+unlocking. Workers may request shutdown from capture destructors. External
+shutdown joins them through retirement; callers must separately quiesce their
+own concurrent submissions, including rejected callbacks.
+
 ## Internal diagnostics
 
 LogIt++ is a required implementation dependency, not a public API dependency.

@@ -210,6 +210,7 @@ Result<std::size_t> UpdateRouter::add_route(Route route)
         return Error{ErrorCode::InvalidArgument,
                      "callback-data filter is only valid for callback queries"};
     }
+    auto prepared = std::make_shared<const Route>(std::move(route));
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_accepting) {
         return Error{ErrorCode::InvalidState, "telegram router is closed"};
@@ -218,7 +219,7 @@ Result<std::size_t> UpdateRouter::add_route(Route route)
         return Error{ErrorCode::InvalidState, "routes cannot change after intake begins"};
     }
     const auto id = m_routes.size();
-    m_routes.push_back(std::make_shared<const Route>(std::move(route)));
+    m_routes.push_back(std::move(prepared));
     return id;
 }
 
@@ -227,6 +228,7 @@ Result<void> UpdateRouter::add_middleware(Middleware middleware)
     if (!middleware) {
         return Error{ErrorCode::InvalidArgument, "telegram middleware is empty"};
     }
+    auto prepared = std::make_unique<const Middleware>(std::move(middleware));
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_accepting) {
         return Error{ErrorCode::InvalidState, "telegram router is closed"};
@@ -234,9 +236,7 @@ Result<void> UpdateRouter::add_middleware(Middleware middleware)
     if (m_started) {
         return Error{ErrorCode::InvalidState, "middleware cannot change after intake begins"};
     }
-    auto next = std::make_shared<std::vector<Middleware>>(*m_middleware);
-    next->push_back(std::move(middleware));
-    m_middleware = std::move(next);
+    m_middleware->push_back(std::move(prepared));
     return Result<void>();
 }
 
@@ -348,7 +348,7 @@ UpdateOutcome UpdateRouter::receive(Update update)
             const auto identity = UpdateIdentity{update.bot_id, update.update_id};
             const auto deduplication = m_deduplication;
             RoutePtr route;
-            MiddlewareList middleware;
+            std::shared_ptr<const MiddlewareList> middleware;
             ConversationKey key;
             std::shared_ptr<Reservation> reservation;
             {
@@ -391,7 +391,7 @@ UpdateOutcome UpdateRouter::receive(Update update)
                     };
                     try {
                         for (const auto& policy : *middleware) {
-                            const auto result = policy(context);
+                            const auto result = (*policy)(context);
                             if (!result) {
                                 report(UpdateOutcome::Rejected, result.error());
                                 return result;
