@@ -1,10 +1,10 @@
 #ifndef IMTG_MODERATION_CHALLENGE_HPP
 #define IMTG_MODERATION_CHALLENGE_HPP
 
-/// \file imtg/moderation/Challenge.hpp
+/// \file imtg/moderation/challenge.hpp
 /// \brief Standalone deterministic rendering and authenticated choices for imtg::moderation.
 
-#include "Records.hpp"
+#include "records.hpp"
 
 #include <array>
 #include <cstddef>

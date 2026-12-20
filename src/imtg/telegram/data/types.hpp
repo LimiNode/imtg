@@ -1,7 +1,7 @@
 #ifndef IMTG_TELEGRAM_DATA_TYPES_HPP
 #define IMTG_TELEGRAM_DATA_TYPES_HPP
 
-/// \file imtg/telegram/data/Types.hpp
+/// \file imtg/telegram/data/types.hpp
 /// \brief Owned projections of Telegram protocol objects used by headless handlers.
 
 #include <imtg/core/identifiers.hpp>
@@ -12,7 +12,15 @@
 #include <variant>
 #include <vector>
 
-namespace imtg::telegram::data {
+namespace imtg::telegram {
+
+/// \brief Telegram message identity shared by routing and the standalone client.
+struct MessageId {
+    ChatId chat_id; ///< Chat namespace of the message.
+    std::int64_t value{}; ///< Telegram message number.
+};
+
+namespace data {
 
 /// \brief Numeric account identity and display metadata; names are not authorization.
 struct User {
@@ -52,12 +60,41 @@ struct ChatPermissions {
 
     /// \brief Builds the Telegram instruction to remove an individual restriction.
     /// \return All supported permission flags enabled, not a bypass of chat defaults.
-    [[nodiscard]] static constexpr ChatPermissions unrestricted() noexcept
-    {
-        return {true, true, true, true, true, true, true, true,
-                true, true, true, true, true, true, true, true};
-    }
+    [[nodiscard]] static constexpr ChatPermissions unrestricted() noexcept;
 };
+
+/// \brief One independent permission shared by wire and stored snapshots.
+struct ChatPermissionField {
+    const char* field; ///< Bot API property name.
+    bool ChatPermissions::*flag; ///< Matching typed flag.
+};
+
+/// \brief Stable permission order; never reorder an existing stored snapshot.
+inline constexpr ChatPermissionField chat_permission_fields[] = {
+    {"can_send_messages", &ChatPermissions::can_send_messages},
+    {"can_send_audios", &ChatPermissions::can_send_audios},
+    {"can_send_documents", &ChatPermissions::can_send_documents},
+    {"can_send_photos", &ChatPermissions::can_send_photos},
+    {"can_send_videos", &ChatPermissions::can_send_videos},
+    {"can_send_video_notes", &ChatPermissions::can_send_video_notes},
+    {"can_send_voice_notes", &ChatPermissions::can_send_voice_notes},
+    {"can_send_polls", &ChatPermissions::can_send_polls},
+    {"can_send_other_messages", &ChatPermissions::can_send_other_messages},
+    {"can_add_web_page_previews", &ChatPermissions::can_add_web_page_previews},
+    {"can_react_to_messages", &ChatPermissions::can_react_to_messages},
+    {"can_edit_tag", &ChatPermissions::can_edit_tag},
+    {"can_change_info", &ChatPermissions::can_change_info},
+    {"can_invite_users", &ChatPermissions::can_invite_users},
+    {"can_pin_messages", &ChatPermissions::can_pin_messages},
+    {"can_manage_topics", &ChatPermissions::can_manage_topics},
+};
+
+constexpr ChatPermissions ChatPermissions::unrestricted() noexcept
+{
+    ChatPermissions result{};
+    for (const auto& permission : chat_permission_fields) result.*permission.flag = true;
+    return result;
+}
 
 /// \brief Membership state, distinguishing a former member from a restricted participant.
 enum class MemberStatus { Creator, Administrator, Member, Restricted, Left, Kicked };
@@ -98,7 +135,7 @@ struct ChatJoinRequest {
     std::int64_t date{}; ///< Server Unix seconds starting the contact window.
 };
 
-/// \brief Supported text or new-members message, also used for callback origins.
+/// \brief Message projection, including service events and callback origins.
 struct Message {
     Chat chat; ///< Message namespace.
     std::int64_t message_id{}; ///< Positive number within the chat.
@@ -106,6 +143,7 @@ struct Message {
     std::optional<User> from; ///< Absent for anonymous/chat senders.
     std::string text; ///< Plain text if present.
     std::vector<User> new_chat_members; ///< Newly joined subjects, not the inviter.
+    std::optional<User> left_chat_member; ///< Departed subject, not the actor.
 };
 
 /// \brief Protocol callback including non-actionable variants that still need an answer.
@@ -126,7 +164,7 @@ struct UnsupportedUpdate {};
 struct Update {
     std::int64_t update_id{}; ///< Positive polling identity.
     std::variant<UnsupportedUpdate, ChatJoinRequest, ChatMemberUpdated,
-                 Message, CallbackQuery> payload; ///< Exactly one supported shape or explicit skip.
+                 Message, CallbackQuery> payload; ///< One supported shape or an unsupported variant.
 };
 
 /// \brief One callback button, never a URL, payment, game or Web App.
@@ -140,6 +178,7 @@ struct InlineKeyboardMarkup {
     std::vector<std::vector<InlineKeyboardButton>> inline_keyboard; ///< Visual rows in render order.
 };
 
-} // namespace imtg::telegram::data
+} // namespace data
+} // namespace imtg::telegram
 
 #endif

@@ -7,11 +7,10 @@
 
 #include <imtg/core.hpp>
 #include <imtg/storage.hpp>
-#include <imtg/reconciliation.hpp>
 #include <imtg/telegram/data.hpp>
 
-#include "moderation/Records.hpp"
-#include "moderation/Challenge.hpp"
+#include "moderation/records.hpp"
+#include "moderation/challenge.hpp"
 #include "moderation/VerificationRepository.hpp"
 #include "moderation/NewcomerVerificationService.hpp"
 

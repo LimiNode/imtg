@@ -1,7 +1,7 @@
 #include <imtg/moderation.hpp>
 
 #include "detail/Database.hpp"
-#include "detail/Puzzle.hpp"
+#include "detail/puzzle.hpp"
 
 #include <nlohmann/json.hpp>
 

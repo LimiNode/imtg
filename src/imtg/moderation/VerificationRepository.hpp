@@ -4,7 +4,7 @@
 /// \file imtg/moderation/VerificationRepository.hpp
 /// \brief Standalone, snapshot-based inspection API of imtg::moderation.
 
-#include "Records.hpp"
+#include "records.hpp"
 
 #include <optional>
 #include <string_view>

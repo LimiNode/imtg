@@ -15,6 +15,13 @@ UnitOfWork. Claims and dispatch admission commit separately. Render a
 deterministic request from the fenced challenge snapshot; never persist
 closures, credentials or callback signing keys. No network inside a transaction.
 
+Use the independent `storage/delivery.hpp` for ClaimToken, OutboxEffectState
+and lease eligibility. The UI outbox and moderation both reclaim an expired
+preflight and quarantine an expired admission. They do not share reservation
+identity, clocks, acknowledgement, retry proofs or policy checks. A shared
+repository or callback runner would erase those distinctions. Moderation
+headers cannot transitively import sessions, UI, runtime or HTTP.
+
 Use an authenticated, position-only keyboard after the initial send returns
 the physical message identity. This costs one edit but avoids signing tokens
 before the destination is known. A fixed, precomposed NFC vocabulary avoids

@@ -4,7 +4,7 @@
 /// \file imtg/telegram_transport/TelegramBotApi.hpp
 /// \brief Bounded, injectable Telegram Bot API request boundary.
 
-#include <imtg/telegram.hpp>
+#include <imtg/telegram/data.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -124,7 +124,8 @@ struct TelegramResult {
     std::optional<telegram::MessageId> message_id; ///< Confirmed send/edit identity, scoped to the requested chat.
     std::optional<telegram::data::User> me; ///< Confirmed authenticated bot for getMe.
     std::optional<telegram::data::ChatMember> member; ///< Verified subject for getChatMember.
-    std::vector<telegram::data::Update> updates; ///< Ordered bounded getUpdates batch.
+    std::vector<telegram::data::Update> updates; ///< Ordered batch, or valid prefix before malformed_update_id.
+    std::optional<std::int64_t> malformed_update_id; ///< Verified ID at a projection failure, never guessed.
 
     /// \brief Reports successful Telegram acknowledgement.
     /// \return True only for `TelegramOutcome::Succeeded`.

@@ -1,6 +1,6 @@
 #include <imtg/moderation.hpp>
 
-#include "detail/Puzzle.hpp"
+#include "detail/puzzle.hpp"
 
 #include <openssl/crypto.h>
 #include <openssl/hmac.h>

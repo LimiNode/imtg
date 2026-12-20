@@ -101,7 +101,14 @@ The optional M3a router and M3b-a transport including the Kurlyk adapter
 were integrated via #52. Integration is not a release or live acceptance.
 The guardian protocol adds bounded long polling and typed headless updates
 in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
-The dependent Draft adds [optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
+Its F-08 corrective isolates unsupported or malformed records without implicit
+ACK, halves oversized batches down to one and requires explicit owner recovery.
+Topic selection, departure messages and finite ban timestamps are supported.
+There is no general payment decoder, durable polling cursor or live acceptance.
+
+The dependent Draft shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
+without importing sessions into the headless service. It adds
+[optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
 including transactional moderation, authenticated keyboards and a fenced
 preflight retry before dispatch. A compensating restore is distinct from a
 trust grant. This is not the general M5 service or a live anti-spam deployment.

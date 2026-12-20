@@ -6,10 +6,13 @@
 
 #include "TelegramBotApi.hpp"
 
+#include <imtg/runtime.hpp>
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 
 namespace imtg::telegram_transport {
 
@@ -21,6 +24,16 @@ enum class PollOutcome {
     Overloaded, ///< Keyed runtime could not admit at least one update.
     Stopped, ///< Cancellation, closed runtime or worker fail-stop.
     Rejected, ///< Invalid configuration or permanent API failure.
+    Blocked, ///< Operator decision required; no further reads until resolved.
+};
+
+/// \brief Evidence available at an unacknowledged polling barrier.
+enum class BlockedReason { Unsupported, Malformed, ResponseTooLarge };
+
+/// \brief A polling barrier without untrusted body data or inferred identifiers.
+struct BlockedUpdate {
+    BlockedReason reason{}; ///< Why the read cannot advance.
+    std::optional<std::int64_t> update_id; ///< Verified ordered identity, absent for unframed data.
 };
 
 /// \brief Per-turn evidence; later successful callbacks can replay after a gap.
@@ -28,10 +41,12 @@ struct PollReport {
     PollOutcome outcome = PollOutcome::Completed; ///< Coordinator status.
     TelegramOutcome transport = TelegramOutcome::Succeeded; ///< Read result if attempted.
     std::size_t handled{}; ///< Completed application handlers in this batch.
-    std::size_t unsupported{}; ///< Outside the declared projection, deliberately skipped.
+    std::size_t unsupported{}; ///< Unsupported record encountered, never automatically skipped.
     std::size_t overloaded{}; ///< Updates denied by capacity, including their keyed suffix.
     std::int64_t next_offset{}; ///< First unconfirmed update, zero for the oldest available.
     std::chrono::milliseconds retry_in{}; ///< Minimum delay before the next request.
+    unsigned limit{}; ///< Maximum batch size on the next read, reduced on framing/size errors.
+    std::optional<BlockedUpdate> blocked; ///< Present only at a confirmed polling barrier.
 };
 
 /// \brief One external owner polls one bot and borrows an existing keyed runtime.
@@ -58,6 +73,16 @@ public:
     /// \return Explicit overload, unsupported count, next offset and enforced retry delay.
     [[nodiscard]] PollReport poll_once();
 
+    /// \brief Allows the coordinator to reread a blocked record without acknowledging it.
+    /// \note Owner thread only, outside a polling turn. Does not undo request_stop().
+    void resume() noexcept;
+
+    /// \brief Explicitly discards only the observed barrier on the next successful request submission.
+    /// \param update_id Exact identity reviewed by the operator.
+    /// \return False for absent, unidentifiable, mismatched or stopped barriers.
+    /// \note Owner thread only. Audit the decision before calling; never use for automatic recovery.
+    [[nodiscard]] bool skip_blocked(std::int64_t update_id) noexcept;
+
     /// \brief Thread-safe cooperative stop; in-flight handlers finish, no new turn starts.
     void request_stop() noexcept;
 
@@ -67,6 +92,7 @@ private:
     ReferenceRuntime& m_runtime;
     Handler m_handler;
     telegram::data::GetUpdates m_options;
+    std::optional<BlockedUpdate> m_blocked;
     CancellationSource m_stop;
     std::chrono::steady_clock::time_point m_next{};
     unsigned m_failures{};

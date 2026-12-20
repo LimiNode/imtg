@@ -1,10 +1,10 @@
 #ifndef IMTG_TELEGRAM_DATA_REQUESTS_HPP
 #define IMTG_TELEGRAM_DATA_REQUESTS_HPP
 
-/// \file imtg/telegram/data/Requests.hpp
+/// \file imtg/telegram/data/requests.hpp
 /// \brief Typed requests for the bounded, numeric-chat Bot API profile.
 
-#include "Types.hpp"
+#include "types.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -16,11 +16,20 @@ namespace imtg::telegram::data {
 /// \brief Retrieves the authenticated bot identity.
 struct GetMe {};
 
-/// \brief Polls the four guardian update classes explicitly on every call.
+/// \brief Explicit subscriptions with decoders, defaulting to the Guardian profile.
+struct UpdateSubscriptions {
+    bool chat_join_request = true; ///< Ordinary pending join requests.
+    bool chat_member = true; ///< Membership changes, including departures.
+    bool callback_query = true; ///< Button events.
+    bool message = true; ///< Messages including service reports.
+};
+
+/// \brief Polls a nonempty selection of supported update classes on every call.
 struct GetUpdates {
     std::int64_t offset{}; ///< First unconfirmed update, zero starts at the oldest.
     unsigned limit = 16; ///< Maximum updates, 1–100.
     unsigned timeout = 5; ///< Long-poll time in seconds, below the HTTP timeout.
+    UpdateSubscriptions allowed_updates{}; ///< Sent explicitly, never inherited from Telegram.
 };
 
 /// \brief Sends plain text and optionally a callback keyboard.
@@ -69,10 +78,11 @@ struct DeclineChatJoinRequest {
     UserId user_id; ///< Numeric subject.
 };
 
-/// \brief Permanently bans a member.
+/// \brief Bans a member; the caller must check Telegram's finite-window rules before dispatch.
 struct BanChatMember {
     ChatId chat_id; ///< Moderated chat.
     UserId user_id; ///< Numeric subject.
+    std::int64_t until_date{}; ///< Unix seconds for supergroups/channels, zero for permanent.
 };
 
 /// \brief Unbans only if banned, avoiding removal of a current participant.

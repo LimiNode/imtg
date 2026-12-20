@@ -1,7 +1,7 @@
 #include <imtg/moderation.hpp>
 
 #include "detail/Database.hpp"
-#include "detail/Transitions.hpp"
+#include "detail/transitions.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -25,10 +25,8 @@ bool auxiliary(const Work& work)
 
 bool ready(const Work& work, std::int64_t now)
 {
-    return (work.state == OutboxEffectState::Pending
-            || work.state == OutboxEffectState::RetryableFailure
-            || (work.state == OutboxEffectState::ClaimedBeforeDispatch && work.lease <= now))
-        && work.due <= now;
+    return delivery_eligibility(work.state, work.due <= now, now < work.lease)
+        == DeliveryEligibility::Claim;
 }
 
 Work fenced(Database& db, Scope scope, const DeliveryTicket& ticket, OutboxEffectState state, std::int64_t now)

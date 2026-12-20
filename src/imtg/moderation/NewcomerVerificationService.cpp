@@ -1,8 +1,8 @@
 #include <imtg/moderation.hpp>
 
 #include "detail/Database.hpp"
-#include "detail/Puzzle.hpp"
-#include "detail/Transitions.hpp"
+#include "detail/puzzle.hpp"
+#include "detail/transitions.hpp"
 
 #include <algorithm>
 #include <limits>

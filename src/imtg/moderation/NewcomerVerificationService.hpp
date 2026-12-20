@@ -4,9 +4,9 @@
 /// \file imtg/moderation/NewcomerVerificationService.hpp
 /// \brief Standalone headless newcomer verification and outbox API for imtg::moderation.
 
-#include <imtg/reconciliation/outbox.hpp>
+#include <imtg/storage/delivery.hpp>
 
-#include "Challenge.hpp"
+#include "challenge.hpp"
 #include "VerificationRepository.hpp"
 
 namespace imtg::moderation {

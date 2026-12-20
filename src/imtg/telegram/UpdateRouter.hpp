@@ -6,6 +6,7 @@
 
 #include <imtg/core.hpp>
 #include <imtg/runtime.hpp>
+#include "data/types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -58,12 +59,6 @@ enum class ConversationScope {
 struct UpdateIdentity {
     BotId bot_id; ///< Bot namespace supplied by the transport boundary.
     std::uint64_t update_id{}; ///< Monotonic identity scoped to `bot_id`.
-};
-
-/// \brief Telegram message identity normalized at the adapter boundary.
-struct MessageId {
-    ChatId chat_id; ///< Chat namespace of the message.
-    std::int64_t value{}; ///< Telegram message number.
 };
 
 /// \brief Owned text message DTO used by the router.

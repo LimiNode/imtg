@@ -1,7 +1,7 @@
 #ifndef IMTG_MODERATION_RECORDS_HPP
 #define IMTG_MODERATION_RECORDS_HPP
 
-/// \file imtg/moderation/Records.hpp
+/// \file imtg/moderation/records.hpp
 /// \brief Standalone, scoped records of the optional imtg::moderation target.
 
 #include <imtg/storage.hpp>
