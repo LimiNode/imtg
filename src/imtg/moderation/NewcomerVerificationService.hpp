@@ -1,0 +1,177 @@
+#ifndef IMTG_MODERATION_NEWCOMER_VERIFICATION_SERVICE_HPP
+#define IMTG_MODERATION_NEWCOMER_VERIFICATION_SERVICE_HPP
+
+/// \file imtg/moderation/NewcomerVerificationService.hpp
+/// \brief Standalone headless newcomer verification and outbox API for imtg::moderation.
+
+#include <imtg/reconciliation/outbox.hpp>
+
+#include "Challenge.hpp"
+#include "VerificationRepository.hpp"
+
+namespace imtg::moderation {
+
+/// \brief Fresh authorization and subject evidence for one attempt, fetched outside storage.
+struct Arrival {
+    std::int64_t update_id{}; ///< Source update identity.
+    SourceKind source{}; ///< Request or verified transition into membership.
+    telegram::data::Chat chat; ///< Group receiving the event.
+    telegram::data::User user; ///< Applicant or new participant.
+    ChatId contact; ///< Temporary private chat for a request, group for a join.
+    std::int64_t date{}; ///< Telegram event Unix seconds.
+    telegram::data::ChatMember bot; ///< Trusted fresh getChatMember result for the bot.
+    telegram::data::ChatMember subject; ///< Fresh subject lookup; required for post-join.
+};
+
+/// \brief Authorization evidence from a trusted source for an administrator command.
+struct Administrator {
+    std::int64_t update_id{}; ///< Positive command identity, zero only for initial configuration.
+    Scope scope; ///< Verified bot and target chat.
+    telegram::data::ChatMember member; ///< Verified sender and current role.
+};
+
+/// \brief Application-visible disposition, distinct from Telegram success.
+enum class Disposition {
+    Planned, Duplicate, Ignored, DryRun, MissingRights, AtCapacity, RateLimited,
+    Foreign, Invalid, Stale, Expired, Passed, Failed, Progress, Trusted, Overridden
+};
+
+/// \brief Committed decision. Each referenced operation still requires dispatch admission.
+struct Decision {
+    Disposition disposition = Disposition::Ignored; ///< Local policy outcome.
+    std::string challenge_id; ///< New or existing identity if applicable.
+    std::string answer_id; ///< High-priority answer slot for a callback, even on rejection.
+};
+
+/// \brief Opaque-to-callers evidence of a committed outbox claim or admission.
+struct DeliveryTicket {
+    std::string id; ///< Scope-local operation slot.
+    ClaimToken token; ///< Fencing token for this attempt.
+    StorageRevision revision{}; ///< Expected outbox row generation.
+    Scope scope; ///< Prevents claim reuse across bots or groups.
+    Operation operation{}; ///< Identifies the required remote preflight check.
+};
+
+/// \brief Request authorized by a confirmed dispatch admission; send at most once.
+struct AdmittedEffect {
+    DeliveryTicket ticket; ///< Required by the acknowledgement transaction.
+    telegram::data::Request request; ///< Exact authorized method and arguments.
+};
+
+/// \brief Distinguishes confirmed, proven non-acceptance and uncertain delivery.
+enum class DeliveryOutcome { Confirmed, Retryable, Rejected, Unknown };
+
+/// \brief Transport evidence; only definite non-acceptance permits a bounded retry.
+struct DeliveryEvidence {
+    DeliveryOutcome outcome = DeliveryOutcome::Unknown; ///< Authoritative classification.
+    ChatId message_chat; ///< Confirmed chat for send/edit.
+    std::int64_t message_id{}; ///< Confirmed message for send/edit.
+    std::uint32_t retry_after{}; ///< Minimum retry delay in seconds.
+};
+
+/// \brief Bounded maintenance evidence for one pass through a scope.
+struct Maintenance {
+    std::size_t examined{}; ///< Active entries examined.
+    std::size_t expired{}; ///< Expiry decisions committed.
+    std::size_t uncertain{}; ///< Lost dispatch admissions quarantined.
+    std::uint64_t next_user{}; ///< Exclusive continuation, zero restarts at the first user.
+    std::vector<std::string> ready; ///< Eligible outbox slots, not authorization to send.
+};
+
+/// \brief Transactional owner of a single bot/chat policy and fenced outbox.
+/// \details Times are caller-supplied Unix seconds. Each method owns short transactions;
+/// no HTTP runs inside them. Concurrent workers require a thread-safe backend and entropy
+/// source. A conflict requires a fresh read. Unknown commit never authorizes dispatch.
+class NewcomerVerificationService {
+public:
+    /// \brief Borrows dependencies that must outlive all calls.
+    /// \param repository Scoped storage authority.
+    /// \param random Production entropy or a deterministic test substitute.
+    /// \param renderer Immutable renderer with an application-owned signing secret.
+    NewcomerVerificationService(VerificationRepository& repository, IRandomSource& random,
+                                const ChallengeRenderer& renderer);
+
+    /// \brief Installs or updates a policy with an expected storage revision.
+    /// \param policy Desired rules with current revision or zero on creation.
+    /// \param admin Authorized operator; update zero is reserved for local bootstrap.
+    /// \param now Current time.
+    /// \return Committed change or duplicate; stale writes fail.
+    [[nodiscard]] Result<Decision> configure(const ModerationPolicyRecord& policy,
+                                             const Administrator& admin, std::int64_t now);
+
+    /// \brief Applies bounded join policy and plans at most one active challenge per user.
+    /// \param arrival Verified event and fresh membership evidence.
+    /// \param now Current time.
+    /// \return Committed disposition, never an assertion of external success.
+    [[nodiscard]] Result<Decision> arrive(const Arrival& arrival, std::int64_t now);
+
+    /// \brief Plans a prompt answer for every callback and validates before mutation.
+    /// \param update_id Stable Telegram update identity.
+    /// \param query Untrusted query from this bot's authenticated polling endpoint.
+    /// \param now Current time.
+    /// \return Decision including the answer outbox slot, or storage failure.
+    [[nodiscard]] Result<Decision> callback(std::int64_t update_id,
+                                           const telegram::data::CallbackQuery& query,
+                                           std::int64_t now);
+
+    /// \brief Grants or revokes trust and fences outstanding work for the subject.
+    /// \param user Numeric subject.
+    /// \param grant True to grant, false to revoke.
+    /// \param admin Authorized operator with a nonzero update ID.
+    /// \param now Current time.
+    /// \return Committed override, duplicate or error. Already admitted HTTP cannot be recalled.
+    [[nodiscard]] Result<Decision> set_trust(UserId user, bool grant,
+                                            const Administrator& admin, std::int64_t now);
+
+    /// \brief Attempts expiry with an explicit row fence shared with the last click.
+    /// \param id Canonical challenge identity.
+    /// \param revision Expected challenge revision.
+    /// \param now Current time.
+    /// \return Committed expiry, unchanged state or conflict.
+    [[nodiscard]] Result<Decision> expire(std::string_view id, StorageRevision revision,
+                                         std::int64_t now);
+
+    /// \brief Inspects a bounded page for expiry, stranded admissions and pending effects.
+    /// \param now Current time.
+    /// \param limit Maximum active entries and answer slots per page, 1–256.
+    /// \param after_user Previous exclusive user cursor, zero starts a new pass.
+    /// \return Committed maintenance results; claims are still required.
+    [[nodiscard]] Result<Maintenance> maintain(std::int64_t now, std::size_t limit,
+                                              std::uint64_t after_user = 0);
+
+    /// \brief Commits a short lease on eligible work, never on an ambiguous operation.
+    /// \param id Slot from a decision or maintenance page.
+    /// \param now Current time.
+    /// \return Claim for admission, absence for unavailable work or storage error.
+    [[nodiscard]] Result<std::optional<DeliveryTicket>> claim(std::string_view id, std::int64_t now);
+
+    /// \brief Fences a claim, checks policy and commits DispatchAdmitted before I/O.
+    /// \param ticket Exact claimed identity, token and row revision.
+    /// \param now Current time.
+    /// \return One authorized request only after confirmed commit, otherwise error.
+    [[nodiscard]] Result<AdmittedEffect> admit(const DeliveryTicket& ticket, std::int64_t now);
+
+    /// \brief Withdraws a pre-dispatch claim on authoritative evidence of an external override.
+    /// \param ticket Exact live claim, never an admitted operation.
+    /// \param now Current time.
+    /// \return A committed override without success, trust or a compensating remote call.
+    [[nodiscard]] Result<Decision> supersede(const DeliveryTicket& ticket, std::int64_t now);
+
+    /// \brief Fences delivery evidence and advances state or preserves uncertainty.
+    /// \param ticket Exact dispatch admission evidence.
+    /// \param evidence Authoritative result, never derived from HTTP status alone.
+    /// \param now Current time.
+    /// \return Recorded outbox outcome, or explicit conflict, storage or stale-lease error.
+    [[nodiscard]] Result<OutboxEffectState> complete(const DeliveryTicket& ticket,
+                                                    DeliveryEvidence evidence, std::int64_t now);
+
+private:
+    IStorageBackend& m_backend;
+    Scope m_scope;
+    IRandomSource& m_random;
+    const ChallengeRenderer& m_renderer;
+};
+
+} // namespace imtg::moderation
+
+#endif

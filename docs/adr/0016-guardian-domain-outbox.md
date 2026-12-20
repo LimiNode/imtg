@@ -1,0 +1,29 @@
+# ADR 0016: fenced headless moderation on existing storage
+
+**Status:** proposed for guardian B. **Owners:** moderation and storage.
+**Review trigger:** new action categories, multiple bots per process, new
+Telegram permissions or a change to the storage profile.
+
+A join has no UI session or render intent. The UI OutboxRepository admits
+only session-fenced LT1 effects. Inventing an intent to authorize a ban or
+adding arbitrary UI EffectKind values would defeat those invariants.
+Use the [headless exception in ADR 0006](0006-headless-routing-and-application-composition.md):
+a typed moderation adapter over the existing transactional outbox namespace,
+OutboxEffectState and ClaimToken. No second scheduler or database. Publish
+domain state, decision journal, deduplication and pending operation in one
+UnitOfWork. Claims and dispatch admission commit separately. Render a
+deterministic request from the fenced challenge snapshot; never persist
+closures, credentials or callback signing keys. No network inside a transaction.
+
+Use an authenticated, position-only keyboard after the initial send returns
+the physical message identity. This costs one edit but avoids signing tokens
+before the destination is known. A fixed, precomposed NFC vocabulary avoids
+accepting or normalizing arbitrary text at the trust boundary. OpenSSL supplies
+CSPRNG and HMAC; the optional component alone needs the crypto library.
+
+One operation per challenge may be live. A committed dispatch that loses its
+response cannot be resubmitted merely because its lease expired. Keep the
+subject reserved for explicit inspection. A later administrator may supersede
+a pending decision, not retract an already admitted network call. The same
+distinction applies to earlier remote administrator actions. See the
+[storage and recovery contract](../contracts/GUARDIAN_MODERATION.md).

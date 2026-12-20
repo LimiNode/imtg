@@ -5,7 +5,7 @@ pending independent review.
 **Scope:** `core`, `actions`, `storage`, `sessions`, `reconciliation`, `ui`,
 `runtime`, the optional `commerce` addendum, the optional `telegram` gateway
 boundary, the optional `telegram_transport` boundary, and its standalone
-optional kurlyk adapter.
+optional kurlyk adapter. The optional moderation target is separate from all HTTP components.
 
 This guide records the current include topology and the selected hybrid
 profile: domain umbrellas plus standalone public components and optional modules
@@ -73,6 +73,14 @@ installed-header fixture compares the complete real header inventory to the
 manifest and compiles every entry first. Optional fixtures link their headers
 to the corresponding `imtg::commerce`, `imtg::telegram`, or
 `imtg::telegram_transport` target.
+
+The five optional moderation entries are `imtg/moderation.hpp` and the
+standalone `Records.hpp`, `Challenge.hpp`, `VerificationRepository.hpp` and
+`NewcomerVerificationService.hpp` under `imtg/moderation/`. Their target is
+`imtg::moderation` (installed component `moderation`), depending on the public
+core, storage, reconciliation and Telegram data contracts. Private
+`moderation/detail/` headers use the moderation umbrella context; Transitions
+also requires Database. No vendor symbols are exposed.
 
 `<imtg/telegram_transport/KurlykHttpTransport.hpp>` is a separate standalone
 optional component. It is installed only with
@@ -267,6 +275,7 @@ core
               └── reconciliation
 telegram ────────┘ (optional; depends on core and runtime)
 telegram_transport → telegram (optional)
+moderation → core, storage, reconciliation, telegram (optional)
 ```
 
 This is a partial order, not a requirement that all domains be merged into one

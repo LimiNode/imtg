@@ -124,6 +124,7 @@ if(IMTG_BUILD_TELEGRAM_KURLYK)
             -DIMTG_BINARY_DIR=${PROJECT_BINARY_DIR}
             -DIMTG_CONFIG=$<CONFIG>
             -DIMTG_COMMERCE=${IMTG_BUILD_COMMERCE}
+            -DIMTG_MODERATION=${IMTG_BUILD_MODERATION}
             -DIMTG_MINGW=${MINGW}
             "-DIMTG_GENERATOR=${CMAKE_GENERATOR}"
             -DIMTG_CXX_COMPILER=${CMAKE_CXX_COMPILER}
@@ -137,6 +138,25 @@ if(IMTG_BUILD_TELEGRAM_KURLYK)
             "-DOPENSSL_CRYPTO_LIBRARY=${OPENSSL_CRYPTO_LIBRARY}"
             -P ${PROJECT_SOURCE_DIR}/cmake/CheckKurlykInstalledConsumer.cmake)
     set_tests_properties(imtg_kurlyk_installed_consumer PROPERTIES TIMEOUT 300)
+endif()
+
+if(IMTG_BUILD_MODERATION)
+    add_executable(imtg_moderation_tests moderation_tests.cpp)
+    target_link_libraries(imtg_moderation_tests PRIVATE imtg::moderation)
+    if(IMTG_BUILD_MDBX)
+        target_compile_definitions(imtg_moderation_tests PRIVATE IMTG_TEST_MDBX=1)
+        target_link_libraries(imtg_moderation_tests PRIVATE imtg::mdbx)
+    endif()
+    if(MSVC)
+        target_compile_options(imtg_moderation_tests PRIVATE /utf-8)
+    endif()
+    if(IMTG_CRYPTO_DLL OR IMTG_KURLYK_RUNTIME_DLLS)
+        add_custom_command(TARGET imtg_moderation_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${IMTG_CRYPTO_DLL} ${IMTG_KURLYK_RUNTIME_DLLS}
+                $<TARGET_FILE_DIR:imtg_moderation_tests>)
+    endif()
+    add_test(NAME imtg_moderation_tests COMMAND imtg_moderation_tests)
+    set_tests_properties(imtg_moderation_tests PROPERTIES TIMEOUT 60)
 endif()
 
 add_executable(imtg_session_tests session_tests.cpp)

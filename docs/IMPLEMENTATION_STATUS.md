@@ -101,6 +101,9 @@ The optional M3a router and M3b-a transport including the Kurlyk adapter
 were integrated via #52. Integration is not a release or live acceptance.
 The guardian protocol adds bounded long polling and typed headless updates
 in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
+The dependent Draft adds [optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
+including transactional moderation and authenticated keyboards. This is
+not the general M5 service or a live anti-spam deployment.
 
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.
@@ -179,7 +182,7 @@ M1 acceptance gates are complete: deterministic rendering, typed/versioned actio
 The Telegram application profile work remains staged planning beyond M3a.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
-commerce runtime, moderation, durable jobs and the three reference applications
+commerce runtime, broader moderation, durable jobs and the three reference applications
 are not implemented; they are dependency-gated M3–M6 work described in the
 research profiles and roadmap. The optional `imtg_commerce` target now contains
 only the provider-neutral payment contract baseline; it does not process live
