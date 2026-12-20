@@ -5,6 +5,48 @@ on:
   pull_request:
 
 jobs:
+  combined:
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Audit all direct pins before configuration
+        run: cmake -DIMTG_SOURCE_DIR=${{ github.workspace }} -P cmake/CheckFlatDependencies.cmake
+      - name: Install system HTTP providers
+        run: sudo apt-get update && sudo apt-get install --yes ninja-build libcurl4-openssl-dev libssl-dev
+      - name: Configure all modules together offline
+        run: >-
+          cmake -S . -B build/combined -G Ninja
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_CXX_STANDARD=17 -DCMAKE_CXX_STANDARD_REQUIRED=ON
+          -DBUILD_TESTING=ON -DIMTG_BUILD_COMMERCE=ON -DIMTG_BUILD_MDBX=ON
+          -DIMTG_BUILD_TELEGRAM=ON -DIMTG_BUILD_TELEGRAM_TRANSPORT=ON
+          -DIMTG_BUILD_TELEGRAM_KURLYK=ON -DKURLYK_ALLOW_DOWNLOADS=OFF
+          -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+      - name: Build combined tree with mandatory internal logging
+        run: cmake --build build/combined --parallel 3
+      - name: Test behavior, installed consumers, public headers and parent reuse
+        run: ctest --test-dir build/combined --no-tests=error --output-on-failure
+      - name: Check installed combined-package license
+        run: cmake -DIMTG_SOURCE_DIR=${{ github.workspace }} -DIMTG_INSTALL_PREFIX=${{ github.workspace }}/build/combined/kurlyk-installed-stage -P cmake/CheckInstalledLicense.cmake
+      - name: Configure installed commerce consumer
+        run: cmake -S tests/install_commerce_consumer -B build/combined-commerce-consumer -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/combined/kurlyk-installed-stage
+      - name: Build installed commerce consumer
+        run: cmake --build build/combined-commerce-consumer --parallel 3
+      - name: Run installed commerce consumer
+        run: ctest --test-dir build/combined-commerce-consumer --no-tests=error --output-on-failure
+      - name: Configure installed generic transport consumer
+        run: cmake -S tests/install_telegram_transport_consumer -B build/combined-transport-consumer -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/combined/kurlyk-installed-stage
+      - name: Build installed generic transport consumer
+        run: cmake --build build/combined-transport-consumer --parallel 3
+      - name: Run installed generic transport consumer
+        run: ctest --test-dir build/combined-transport-consumer --no-tests=error --output-on-failure
+
   build:
     strategy:
       fail-fast: false
@@ -14,8 +56,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Initialize combined implementation dependencies
+        run: git submodule update --init -- external/json external/log-it-cpp external/time-shield-cpp
       - name: Configure
-        run: cmake -S . -B build/ci-${{ matrix.os }}-${{ matrix.build_type }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBUILD_TESTING=ON -DIMTG_BUILD_COMMERCE=ON
+        run: cmake -S . -B build/ci-${{ matrix.os }}-${{ matrix.build_type }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBUILD_TESTING=ON -DIMTG_BUILD_COMMERCE=ON -DIMTG_BUILD_TELEGRAM=ON -DIMTG_BUILD_TELEGRAM_TRANSPORT=ON
       - name: Build
         run: cmake --build build/ci-${{ matrix.os }}-${{ matrix.build_type }} --config ${{ matrix.build_type }} --parallel
       - name: Test
@@ -25,7 +69,7 @@ jobs:
       - name: Verify installed license
         run: cmake -DIMTG_SOURCE_DIR=${{ github.workspace }} -DIMTG_INSTALL_PREFIX=${{ github.workspace }}/build/install-${{ matrix.os }}-${{ matrix.build_type }} -P cmake/CheckInstalledLicense.cmake
       - name: Configure public-header checks
-        run: cmake -S tests/public_headers -B build/headers-${{ matrix.os }}-${{ matrix.build_type }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DIMTG_REQUIRE_COMMERCE=ON -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/install-${{ matrix.os }}-${{ matrix.build_type }}
+        run: cmake -S tests/public_headers -B build/headers-${{ matrix.os }}-${{ matrix.build_type }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DIMTG_REQUIRE_COMMERCE=ON -DIMTG_REQUIRE_TELEGRAM=ON -DIMTG_REQUIRE_TELEGRAM_TRANSPORT=ON -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/install-${{ matrix.os }}-${{ matrix.build_type }}
       - name: Build public-header checks
         run: cmake --build build/headers-${{ matrix.os }}-${{ matrix.build_type }} --config ${{ matrix.build_type }} --parallel
       - name: Configure installed consumer
@@ -34,6 +78,12 @@ jobs:
         run: cmake --build build/consumer-${{ matrix.os }}-${{ matrix.build_type }} --config ${{ matrix.build_type }} --parallel
       - name: Run installed consumer smoke test
         run: ctest --test-dir build/consumer-${{ matrix.os }}-${{ matrix.build_type }} --build-config ${{ matrix.build_type }} --output-on-failure
+      - name: Configure installed transport consumer
+        run: cmake -S tests/install_telegram_transport_consumer -B build/transport-consumer-${{ matrix.os }}-${{ matrix.build_type }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/install-${{ matrix.os }}-${{ matrix.build_type }}
+      - name: Build installed transport consumer
+        run: cmake --build build/transport-consumer-${{ matrix.os }}-${{ matrix.build_type }} --config ${{ matrix.build_type }} --parallel
+      - name: Run installed transport consumer
+        run: ctest --test-dir build/transport-consumer-${{ matrix.os }}-${{ matrix.build_type }} --build-config ${{ matrix.build_type }} --no-tests=error --output-on-failure
       - name: Configure installed commerce consumer
         run: cmake -S tests/install_commerce_consumer -B build/commerce-consumer-${{ matrix.os }}-${{ matrix.build_type }} -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_PREFIX_PATH=${{ github.workspace }}/build/install-${{ matrix.os }}-${{ matrix.build_type }}
       - name: Build installed commerce consumer
@@ -52,6 +102,8 @@ jobs:
           cmake -S . -B build/asan-ubsan -DBUILD_TESTING=ON
           -DCMAKE_BUILD_TYPE=Debug
           -DIMTG_BUILD_COMMERCE=ON
+          -DIMTG_BUILD_TELEGRAM=ON
+          -DIMTG_BUILD_TELEGRAM_TRANSPORT=ON
           -DIMTG_BUILD_MDBX=ON
           -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
@@ -65,6 +117,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Initialize required implementation dependencies
+        run: git submodule update --init -- external/log-it-cpp external/time-shield-cpp
       - name: Configure core-only build
         run: cmake -S . -B build/core-only -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DIMTG_BUILD_COMMERCE=OFF
       - name: Build core-only target
@@ -106,7 +160,40 @@ jobs:
       - name: Build optional MDBX adapter
         run: cmake --build build/mdbx-${{ matrix.os }}-${{ matrix.build_type }} --config ${{ matrix.build_type }} --parallel
       - name: Test optional MDBX adapter
+        # Diagnostic runs distinguish a caught exception from terminate before CTest's watchdog.
+        if: ${{ !(runner.os == 'Windows' && matrix.build_type == 'Debug') }}
         run: ctest --test-dir build/mdbx-${{ matrix.os }}-${{ matrix.build_type }} -C ${{ matrix.build_type }} --output-on-failure
+      - name: Diagnose MSVC Debug allocation failure and test
+        if: runner.os == 'Windows' && matrix.build_type == 'Debug'
+        shell: pwsh
+        run: |
+          $probe = Get-ChildItem 'build/mdbx-${{ matrix.os }}-${{ matrix.build_type }}' -Recurse -Filter imtg_msvc_noexcept_string_probe.exe | Select-Object -First 1
+          & $probe.FullName
+          Write-Output "standalone_exit=$LASTEXITCODE"
+          if ($LASTEXITCODE -ne 77) { throw 'Expected noexcept string allocation to terminate with diagnostic exit 77' }
+          $mutation = Get-ChildItem 'build/mdbx-${{ matrix.os }}-${{ matrix.build_type }}' -Recurse -Filter imtg_mdbx_storage_tests.exe | Select-Object -First 1
+          Push-Location 'build/mdbx-${{ matrix.os }}-${{ matrix.build_type }}'
+          try {
+            & $mutation.FullName --diagnose-create
+            Write-Output "mutation_diagnostic_exit=$LASTEXITCODE"
+            if ($LASTEXITCODE -ne 77) { throw 'Expected the original unfiltered index-4 diagnostic to terminate' }
+          } finally { Pop-Location }
+          Get-ChildItem 'build/mdbx-${{ matrix.os }}-${{ matrix.build_type }}/tests' -Recurse -Filter CL.command.1.tlog | ForEach-Object { Get-Content $_.FullName }
+          $install = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          Get-ChildItem "$install/VC/Tools/MSVC/*/include/xstring" | ForEach-Object { Select-String -Path $_.FullName -Pattern 'basic_string\(\) noexcept|void _Construct_empty' -Context 1,12 }
+          Get-ChildItem "$install/VC/Tools/MSVC/*/include/xmemory" | ForEach-Object { Select-String -Path $_.FullName -Pattern 'void _Alloc_proxy|struct _Container_proxy' -Context 1,12 }
+          ctest --test-dir build/mdbx-${{ matrix.os }}-${{ matrix.build_type }} -C Debug --output-on-failure
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows' && matrix.build_type == 'Debug'
+        with:
+          name: mdbx-msvc-debug-diagnostics
+          path: |
+            build/mdbx-*/tests/**/*.map
+            build/mdbx-*/tests/**/*.pdb
+            build/mdbx-*/bin/**
+            build/mdbx-*/tests/**/*.tlog/CL.command.1.tlog
+            build/mdbx-*/Testing/Temporary/*
       - name: Install source-only adapter package boundary
         run: cmake --install build/mdbx-${{ matrix.os }}-${{ matrix.build_type }} --config ${{ matrix.build_type }} --prefix build/mdbx-install-${{ matrix.os }}-${{ matrix.build_type }}
       - name: Verify MDBX profile installed license
@@ -122,6 +209,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Initialize required implementation dependencies
+        run: git submodule update --init -- external/log-it-cpp external/time-shield-cpp
       - name: Install Doxygen and Graphviz
         run: sudo apt-get update && sudo apt-get install --yes doxygen graphviz
       - name: Configure documentation

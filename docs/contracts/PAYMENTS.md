@@ -28,6 +28,12 @@ The umbrella depends on core value/result contracts and the storage transaction
 contract; it does not introduce a reverse dependency from core to commerce.
 No provider SDK or transport header is installed by this module.
 
+`IPaymentProvider::id()` returns `const ProviderId&` without allocation. The
+provider owns immutable identity storage valid for its entire lifetime; callers
+must retain the provider while borrowing the reference. Registry lookup does
+not copy that identity, including identifiers longer than a short-string buffer.
+Capability metadata is still returned by value and may allocate.
+
 ## Boundaries
 
 The payment module owns payment identity, provider selection, payment state,
@@ -43,6 +49,15 @@ Telegram Stars remains a separate Telegram payment flow for permitted digital
 goods and services. A Telegram `pre_checkout_query` approval is not a local
 `Paid` transition; only an authoritative, deduplicated `successful_payment`
 event can establish that state.
+
+External donation platforms are a separate application-event boundary, not
+automatically an `IPaymentProvider`. A donation notification, alert rerun,
+synthetic test event or virtual-coin purchase must not create a local order
+payment in `Succeeded` or authorize fulfillment. Such events may drive optional
+bot reactions, but an actual order payment still requires this contract's
+account, attempt, exact amount/asset and authoritative evidence checks. See the
+[donation-platform research](../research/PAYMENT_PROVIDER_CAPABILITY_AUDIT.md#external-donation-platforms).
+This distinction adds no public provider enum, connector or event API.
 
 ## Commercial integration models
 
