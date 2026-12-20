@@ -333,19 +333,23 @@ Window Database::window(UserId user)
     }
     return decode<Window>(*row, [&row](const Json& value) {
         Window result{value.at(0).get<std::int64_t>(), value.at(1).get<std::uint32_t>(), row->revision,
-                      value.at(2).get<std::int64_t>()};
+                      value.at(2).get<std::int64_t>(), value.at(3).get<std::int64_t>(),
+                      value.at(4).get<std::int64_t>()};
         verify(result.start > 0 && result.start <= 253402300799LL
                && result.expires > result.start && result.expires <= result.start + 86400
                && result.count > 0 && result.count <= 100
-               && Json::array({result.start, result.count, result.expires}).dump() == value.dump());
+               && result.joined_at >= 0 && result.joined_at <= 253402300799LL
+               && result.join_update >= 0 && ((result.joined_at == 0) == (result.join_update == 0))
+               && Json::array({result.start, result.count, result.expires,
+                               result.joined_at, result.join_update}).dump() == value.dump());
         return result;
     });
 }
 
 void Database::save(UserId user, const Window& record)
 {
-    put("window:" + std::to_string(user.value), Json::array({record.start, record.count, record.expires}).dump(),
-        record.revision);
+    put("window:" + std::to_string(user.value), Json::array({record.start, record.count,
+        record.expires, record.joined_at, record.join_update}).dump(), record.revision);
 }
 
 std::optional<NewcomerTrustRecord> Database::trust(UserId user)
@@ -530,7 +534,7 @@ std::vector<std::string> Database::auxiliary(char prefix, std::size_t limit)
 
 // A bounded ring of first subjects, plus at most one overflow row per slot
 // for service messages. A later update never certifies an unobserved gap.
-bool Database::consume(std::int64_t update, UserId user, std::int64_t now)
+bool Database::consume(std::int64_t update, UserId user, std::int64_t now, bool reserve)
 {
     check_time(now);
     require(update > 0 && user.value < (std::numeric_limits<std::uint64_t>::max)());
@@ -538,6 +542,7 @@ bool Database::consume(std::int64_t update, UserId user, std::int64_t now)
     static constexpr std::size_t stride = sizeof(std::uint64_t);
     constexpr std::size_t bytes = 3 + (width + 3) * stride;
     auto row = read("replay");
+    if (!row && !reserve) return true;
     std::string ledger = row ? std::move(row->value) : std::string("GR1").append(bytes - 3, '\0');
     verify(ledger.size() == bytes && ledger.compare(0, 3, "GR1") == 0);
     auto load = [&ledger](std::size_t pos) {
@@ -560,6 +565,7 @@ bool Database::consume(std::int64_t update, UserId user, std::int64_t now)
     verify(!row || (high > 0 && high <= 9223372036854775807ULL && last > 0 && last <= 253402300799ULL));
     // Telegram can choose a fresh starting ID after a week without updates.
     if (!high || time >= last + 7 * 86400) {
+        if (!reserve) return true;
         ledger.resize(3);
         ledger.resize(bytes);
         high = 0;
@@ -571,6 +577,7 @@ bool Database::consume(std::int64_t update, UserId user, std::int64_t now)
         throw Failure{Error{ErrorCode::ExpiredAction, "outside guardian replay horizon; inspect polling gap"}};
     }
     if (id > high) {
+        if (!reserve) return true;
         if (id - high >= width) {
             std::fill(ledger.begin() + 3 + 3 * stride, ledger.end(), '\0');
         } else {
@@ -581,11 +588,12 @@ bool Database::consume(std::int64_t update, UserId user, std::int64_t now)
     const auto slot = static_cast<std::size_t>(id % width);
     const auto first = load(3 + slot);
     if (first == user.value + 1) return false;
-    const auto overflow = "group:" + std::to_string(slot);
     if (!first) {
+        if (!reserve) return true;
         store(3 + slot, user.value + 1);
     } else {
         require(user.value && first > 1, ErrorCode::StorageConflict);
+        const auto overflow = "group:" + std::to_string(slot);
         const auto group = read(overflow);
         auto members = group ? decode<Json>(*group, [](const Json& value) {
             verify(value.size() >= 4 && value.size() <= 102);
@@ -600,6 +608,7 @@ bool Database::consume(std::int64_t update, UserId user, std::int64_t now)
             if (members[i].get<std::uint64_t>() == user.value) return false;
         }
         require(members.size() < 102, ErrorCode::StorageRecordTooLarge);
+        if (!reserve) return true;
         members.push_back(user.value);
         put(overflow, members.dump(), group ? group->revision : 0);
     }
@@ -733,7 +742,9 @@ void Database::prune(std::int64_t now, std::size_t limit)
                 verify(parsed.ec == std::errc{} && parsed.ptr == id.data() + id.size()
                     && user && id == std::to_string(user));
                 if (kind == "window:") {
-                    if (window(UserId{user}).expires > now) continue;
+                    const auto admission = window(UserId{user});
+                    if (admission.expires > now || active().users.count(user)
+                        || (admission.joined_at && admission.joined_at + 240 > now)) continue;
                 } else {
                     const auto grant = trust(UserId{user});
                     if (!grant || grant->expires_at > now) continue;

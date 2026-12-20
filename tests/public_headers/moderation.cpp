@@ -15,6 +15,7 @@ int main()
     policy.scope = repository.scope();
     policy.overload = imtg::moderation::OverloadPolicy::ManualReview;
     if (!service.configure(policy, {}, 1) || !repository.policy().value()) return 1;
-    return service.skip(42, {11}, 1) && repository.counters().value().at_capacity == 0
+    return !repository.processed(42, {11}, 1).value() && service.skip(42, {11}, 1)
+        && repository.processed(42, {11}, 1).value() && repository.counters().value().at_capacity == 0
         && repository.recovery().value().empty() ? 0 : 1;
 }

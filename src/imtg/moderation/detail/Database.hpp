@@ -42,6 +42,8 @@ struct Window {
     std::uint32_t count{};
     StorageRevision revision{};
     std::int64_t expires{};
+    std::int64_t joined_at{};
+    std::int64_t join_update{};
 };
 
 struct Queue {
@@ -88,7 +90,7 @@ public:
     void save(Work& work);
     void erase(const Work& work);
     std::vector<std::string> auxiliary(char prefix, std::size_t limit);
-    bool consume(std::int64_t update, UserId user, std::int64_t now);
+    bool consume(std::int64_t update, UserId user, std::int64_t now, bool reserve = true);
     bool enqueue(Work& work);
     ModerationCounters& counters();
     void increment(std::uint64_t ModerationCounters::*field);

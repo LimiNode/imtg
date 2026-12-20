@@ -21,6 +21,7 @@ struct Arrival {
     std::int64_t date{}; ///< Telegram event Unix seconds.
     telegram::data::ChatMember bot; ///< Trusted fresh getChatMember result for the bot.
     telegram::data::ChatMember subject; ///< Fresh subject lookup; required for post-join.
+    bool preflight_limited{}; ///< No lookup budget; apply overload policy, never issue a sanction.
 };
 
 /// \brief Authorization evidence from a trusted source for an administrator command.
@@ -102,7 +103,7 @@ public:
                                              const Administrator& admin, std::int64_t now);
 
     /// \brief Applies bounded join policy and plans at most one active challenge per user.
-    /// \param arrival Verified event and fresh membership evidence.
+    /// \param arrival Verified event and fresh membership evidence, or explicit lookup saturation.
     /// \param now Current time.
     /// \return Committed disposition, never an assertion of external success.
     [[nodiscard]] Result<Decision> arrive(const Arrival& arrival, std::int64_t now);
@@ -126,13 +127,15 @@ public:
         UserId actor, std::int64_t date, std::int64_t now);
 
     /// \brief Applies a trusted offline operator's verified conclusion with two exact row fences.
+    /// \param repository Scoped storage authority. No signing key or renderer is needed offline.
     /// \param expected Earlier recovery snapshot; never a source of policy or permission values.
     /// \param action External fact just verified. No generic retry is available.
     /// \param operator_id Application-authorized local operator.
     /// \param evidence Nonzero external audit reference; no free-form user data.
     /// \param now Verification time in Unix seconds.
     /// \return A committed release or a pending compensating operation requiring fresh preflight.
-    [[nodiscard]] Result<Decision> resolve(const RecoveryEntry& expected, RecoveryAction action,
+    [[nodiscard]] static Result<Decision> resolve(VerificationRepository& repository,
+        const RecoveryEntry& expected, RecoveryAction action,
         UserId operator_id, std::uint64_t evidence, std::int64_t now);
 
     /// \brief Plans a prompt answer for every callback and validates before mutation.

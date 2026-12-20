@@ -813,23 +813,23 @@ void full_retry_budget_and_override()
         const auto action = remove ? mod::RecoveryAction::VerifiedRemoval : mod::RecoveryAction::VerifiedRestriction;
         auto stale = review;
         ++stale.work_revision;
-        CHECK(!f.service.resolve(stale, action, {88}, 1, now));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, stale, action, {88}, 1, now));
         stale = review;
         ++stale.token.value;
-        CHECK(!f.service.resolve(stale, action, {88}, 1, now));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, stale, action, {88}, 1, now));
         stale = review;
         --stale.challenge.policy.scope.chat.value;
-        CHECK(!f.service.resolve(stale, action, {88}, 1, now));
-        CHECK(!f.service.resolve(review, action, {}, 1, now));
-        CHECK(!f.service.resolve(review, action, {88}, 0, now));
-        CHECK(f.service.resolve(review, action, {88}, 42, now));
-        CHECK(!f.service.resolve(review, action, {88}, 42, now));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, stale, action, {88}, 1, now));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, review, action, {}, 1, now));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, review, action, {88}, 0, now));
+        CHECK(mod::NewcomerVerificationService::resolve(f.repo, review, action, {88}, 42, now));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, review, action, {88}, 42, now));
         const auto cleanup = f.admit(id, now);
         CHECK(cleanup.ticket.operation == (remove ? mod::Operation::Unban : mod::Operation::Restore));
         CHECK(get(f.service.complete(cleanup.ticket, {}, now)) == OutboxEffectState::UnknownOutcome);
         CHECK(!get(f.service.claim(id, now + 31)));
         const auto unresolved = get(f.repo.recovery()).at(0);
-        CHECK(f.service.resolve(unresolved, mod::RecoveryAction::VerifiedObsolete, {88}, 43, now + 31));
+        CHECK(mod::NewcomerVerificationService::resolve(f.repo, unresolved, mod::RecoveryAction::VerifiedObsolete, {88}, 43, now + 31));
         CHECK(!get(f.repo.active(user)) && !get(f.repo.trust(user)));
         const auto log = get(f.repo.journal(0, 100));
         CHECK(log.back().evidence == 43 && log.back().actor == UserId{88});
@@ -858,9 +858,9 @@ void unknown_and_reentry()
         CHECK(!get(f.service.claim(id, now + 1)));
         auto current = get(f.repo.recovery()).at(0);
         CHECK(current.challenge.obsolete && current.challenge.id == id);
-        CHECK(!f.service.resolve(old, mod::RecoveryAction::VerifiedObsolete, {77}, 6, now + 1));
-        CHECK(!f.service.resolve(current, mod::RecoveryAction::VerifiedRemoval, {77}, 7, now + 1));
-        CHECK(f.service.resolve(current, mod::RecoveryAction::VerifiedObsolete, {77}, 8, now + 1));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, old, mod::RecoveryAction::VerifiedObsolete, {77}, 6, now + 1));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, current, mod::RecoveryAction::VerifiedRemoval, {77}, 7, now + 1));
+        CHECK(mod::NewcomerVerificationService::resolve(f.repo, current, mod::RecoveryAction::VerifiedObsolete, {77}, 8, now + 1));
         CHECK(!get(f.repo.active(user)));
         CHECK(get(f.service.arrive(next, now + 2)).disposition == Disposition::Duplicate);
     }
@@ -895,6 +895,11 @@ void membership_generations()
     CHECK(get(g.service.arrive(join(2, user, true), start)).disposition == Disposition::Overridden);
     CHECK(!get(g.repo.active(user)) && !get(g.service.claim(request, start)));
     CHECK(g.click(stale).disposition == Disposition::Stale);
+    CHECK(get(g.service.arrive(join(3, user, true), start)).disposition == Disposition::Duplicate);
+    CHECK(!get(g.repo.active(user)));
+    CHECK(g.service.depart(4, scope.chat, left, {}, start, start));
+    CHECK(get(g.service.arrive(join(5, user, true), start)).disposition == Disposition::Planned);
+    CHECK(get(g.repo.active(user))->source_update_id == 5);
 }
 
 void reset_and_expiry()
@@ -1031,7 +1036,7 @@ void commitment_evidence()
     external.until_date = f.active().removal_until;
     CHECK(get(f.service.depart(400, scope.chat, external, {77}, start + 32, start + 32)).manual_review);
     CHECK(!get(f.service.claim(id, start + 33)));
-    CHECK(!f.service.resolve(get(f.repo.recovery()).at(0), mod::RecoveryAction::VerifiedRemoval, {77}, 6, start + 33));
+    CHECK(!mod::NewcomerVerificationService::resolve(f.repo, get(f.repo.recovery()).at(0), mod::RecoveryAction::VerifiedRemoval, {77}, 6, start + 33));
     CHECK(!get(f.repo.trust(user)));
 }
 
@@ -1133,7 +1138,7 @@ void reopen_compensation()
         f.update = 140;
         const auto unverified = get(f.repo.recovery()).at(0);
         CHECK(unverified.challenge.last_confirmed == mod::Operation::Ban);
-        CHECK(!f.service.resolve(unverified, mod::RecoveryAction::VerifiedRestriction, {77}, 1, start + 31));
+        CHECK(!mod::NewcomerVerificationService::resolve(f.repo, unverified, mod::RecoveryAction::VerifiedRestriction, {77}, 1, start + 31));
         f.observe_removal(start + 31);
         auto unban = f.admit(id, start + 31);
         CHECK(f.service.complete(unban.ticket, {DeliveryOutcome::Rejected}, start + 32));
@@ -1146,7 +1151,7 @@ void reopen_compensation()
         auto review = get(f.repo.recovery()).at(0);
         CHECK(review.challenge.status == ChallengeStatus::ReviewRequired);
         CHECK(!get(f.service.claim(id, start + 33)));
-        CHECK(f.service.resolve(review, mod::RecoveryAction::VerifiedRemoval, {77}, 82, start + 33));
+        CHECK(mod::NewcomerVerificationService::resolve(f.repo, review, mod::RecoveryAction::VerifiedRemoval, {77}, 82, start + 33));
         f.confirm(f.admit(id, start + 34), start + 34);
         CHECK(!get(f.repo.active(user)) && get(f.repo.recovery()).empty());
         CHECK(backend->close());
@@ -1191,6 +1196,38 @@ void corrupt_record()
         CHECK(!decision && decision.error().code == imtg::ErrorCode::StorageSerializationFailure);
         CHECK(!get(f.service.claim(id, start + 32)));
     }
+}
+
+void intake_budget()
+{
+    auto settings = policy();
+    settings.overload = mod::OverloadPolicy::ManualReview;
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend, true, settings);
+    CHECK(!get(f.repo.processed(100, user, start)));
+    CHECK(!get(f.repo.processed(100, user, start)));
+    CHECK(f.service.skip(100, user, start));
+    for (unsigned id = 9; id < 108; ++id) {
+        auto arrival = join(100, {id}, true);
+        arrival.bot = {};
+        arrival.subject = {};
+        arrival.preflight_limited = true;
+        CHECK(!get(f.repo.processed(100, {id}, start)));
+        const auto decision = get(f.service.arrive(arrival, start));
+        CHECK(decision.manual_review && decision.disposition == Disposition::AtCapacity);
+        CHECK(get(f.repo.processed(100, {id}, start)));
+        CHECK(get(f.service.arrive(join(100, {id}, true), start)).disposition == Disposition::Duplicate);
+        CHECK(!get(f.repo.active({id})));
+    }
+    const auto counts = get(f.repo.counters());
+    CHECK(counts.unprotected == 99 && counts.at_capacity == 99 && counts.manual_reviews == 99);
+    CHECK(!f.repo.processed(100, {108}, start));
+    CHECK(!get(f.repo.processed(99, {9}, start)));
+    CHECK(get(f.repo.processed(100, user, start)));
+    CHECK(!get(f.repo.processed(100, {9}, start + 7 * 86400)));
+    CHECK(get(f.repo.processed(100, {9}, start)));
+    CHECK(f.service.skip(2150, {9}, start));
+    CHECK(!f.repo.processed(100, {9}, start));
 }
 
 void measure_repository()
@@ -1260,6 +1297,7 @@ int main(int argc, char** argv)
     commitment_evidence();
     preserve_compensation_backoff();
     corrupt_record();
+    intake_budget();
     callbacks_and_trust();
     permissions_and_word();
     external_override();
