@@ -101,6 +101,10 @@ The optional M3a router and M3b-a transport including the Kurlyk adapter
 were integrated via #52. Integration is not a release or live acceptance.
 The guardian protocol adds bounded long polling and typed headless updates
 in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
+Its F-08 corrective isolates unsupported or malformed records without implicit
+ACK, halves oversized batches down to one and requires explicit owner recovery.
+Topic selection, departure messages and finite ban timestamps are supported.
+There is no general payment decoder, durable polling cursor or live acceptance.
 
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.

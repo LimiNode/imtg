@@ -13,7 +13,7 @@ routing. Serialization uses the Telegram message chat (the user's private
 chat for a private callback); domain CAS still fences cross-chat work.
 
 The external owner runs one bounded request/turn at a time, outside workers.
-Only a contiguous prefix of handled or deliberately unsupported updates is
+Only a contiguous prefix of completed or explicitly resolved updates is
 acknowledged on the next request. Later successful work can be replayed after
 a gap, including after process loss; handlers need durable idempotency.
 A failed task blocks later work on its key in this batch but unrelated keys
@@ -27,3 +27,20 @@ a registered webhook are mutually exclusive. This MVP neither schedules
 payment deadlines nor claims the urgent mixed-workload lane in ADR 0006.
 A separate bot deployment and short bounded polling avoid mixing unrelated
 interactive workloads. Webhooks still require their own durable ACK contract.
+
+## Shared dispatch boundary
+
+| Phase | UpdateRouter | LongPoller |
+|---|---|---|
+| Input | normalized text/command/callback; validates filters and bindings | ordered protocol projection with trusted bot; the handler owns authorization |
+| Dispatch | canonical chat or user-in-chat key | chat key; a per-batch failure stops that key |
+| Admission | owned callback via ReferenceRuntime::submit_callback | same scheduler, same queue-full/closed contract |
+| Completion | RAII reservation: invocation (even failure) enters bounded RAM history | task receipt: only application success permits prefix ACK; discard, false or exception leaves a gap |
+| Recovery | no automatic durable retry | external coordinator repeats the suffix; application records replay-safe decisions |
+
+Keep the shared boundary at an owned, keyed callback with application-owned
+completion state. Its lifetime distinguishes rejection, admitted-but-discarded
+work and invocation. A future route adapter can supply that callback and
+receipt **before** admission, with durable deduplication replacing the RAM
+ring; wrapping receive() would lose both the completion and the retry right.
+Neither another worker pool nor a second event bus is needed.

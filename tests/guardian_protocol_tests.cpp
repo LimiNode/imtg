@@ -5,6 +5,8 @@
 #include <atomic>
 #include <chrono>
 #include <future>
+#include <new>
+#include <thread>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +23,7 @@ using imtg::ReferenceRuntime;
 using imtg::RuntimeConfig;
 using imtg::UserId;
 using imtg::telegram_transport::CancellationToken;
+using imtg::telegram_transport::BlockedReason;
 using imtg::telegram_transport::HttpExchange;
 using imtg::telegram_transport::HttpFailureKind;
 using imtg::telegram_transport::HttpRequest;
@@ -107,6 +110,8 @@ void methods()
     CHECK(!api.execute(data::SendMessage{chat, "test", buttons}).succeeded());
     CHECK(!api.execute(data::DeleteMessage{chat, 0}).succeeded());
     CHECK(!api.execute(data::BanChatMember{chat, {}}).succeeded());
+    CHECK(!api.execute(data::BanChatMember{chat, user, -1}).succeeded());
+    CHECK(!api.execute(data::GetUpdates{0, 1, 1, {false, false, false, false}}).succeeded());
     CHECK(!api.execute(data::RestrictChatMember{chat, user, {}, -1}).succeeded());
     CHECK(!api.execute(data::GetUpdates{0, 0, 1}).succeeded());
     CHECK(!api.execute(data::GetUpdates{-1, 16, 1}).succeeded());
@@ -124,6 +129,8 @@ void methods()
     CHECK(http.last.url.find("/declineChatJoinRequest") != std::string::npos);
     CHECK(http.last.body == "chat_id=-77&user_id=8");
     CHECK(api.execute(data::BanChatMember{chat, user}).succeeded());
+    CHECK(api.execute(data::BanChatMember{chat, user, 1234}).succeeded());
+    CHECK(http.last.body == "chat_id=-77&user_id=8&until_date=1234");
     CHECK(api.execute(data::UnbanChatMember{chat, user}).succeeded());
     CHECK(http.last.body.find("only_if_banned=true") != std::string::npos);
     CHECK(api.execute(data::DeleteMessage{chat, 51}).succeeded());
@@ -171,6 +178,8 @@ void updates()
     CHECK(std::get<data::Message>(reply.updates[3].payload).new_chat_members.front().id.value == 8);
     CHECK(std::get<data::CallbackQuery>(reply.updates[4].payload).inline_message_id == "im");
     CHECK(std::holds_alternative<data::UnsupportedUpdate>(reply.updates[5].payload));
+    CHECK(api.execute(data::GetUpdates{0, 10, 1, {false, false, false, true}}).succeeded());
+    CHECK(http.last.body == "offset=0&limit=10&timeout=1&allowed_updates=%5B%22message%22%5D");
     CHECK(!api.execute(data::GetUpdates{0, 5, 1}).succeeded());
     CHECK(!api.execute(data::GetUpdates{2, 10, 1}).succeeded());
     http.payload = "[" + event(3, join) + "," + event(3, click) + "]";
@@ -189,6 +198,124 @@ void updates()
     config.max_response_bytes = 16;
     TelegramBotApi tiny("91:fixture", http, config);
     CHECK(tiny.execute(data::GetUpdates{}).transport_failure == HttpFailureKind::ResponseTooLarge);
+    http.payload = "[" + event(9, R"("message":{"date":42,"message_id":51,"chat":)" + group
+        + R"(,"left_chat_member":)" + actor + "}") + "]";
+    reply = api.execute(data::GetUpdates{});
+    CHECK(reply.succeeded() && std::get<data::Message>(reply.updates.at(0).payload)
+        .left_chat_member->id == UserId{8});
+}
+
+void blocked_reads(ActionRegistry& actions)
+{
+    Http http;
+    TelegramBotApi api("91:fixture", http);
+    ReferenceRuntime runtime(actions, {}, {}, {});
+    unsigned seen = 0;
+    const auto handle = [&seen](const data::Update&) { ++seen; return true; };
+    LongPoller poller(BotId{91}, api, runtime, handle);
+    http.payload = "[" + event(1, join) + "," + event(2, R"("message":{})") + ","
+        + event(3, click) + "]";
+    auto turn = poller.poll_once();
+    CHECK(turn.outcome == PollOutcome::Blocked && turn.next_offset == 2 && seen == 1);
+    CHECK(turn.blocked && turn.blocked->reason == BlockedReason::Malformed);
+    CHECK(turn.blocked->update_id == 2 && !poller.skip_blocked(3));
+    CHECK(poller.poll_once().blocked->update_id == 2 && http.calls == 1);
+    poller.resume();
+    http.payload = "[" + event(2, join) + "," + event(3, click) + "]";
+    CHECK(poller.poll_once().next_offset == 4 && seen == 3);
+    CHECK(http.last.body.find("offset=2&") == 0);
+
+    http.payload = "[" + event(4, R"("new_kind":{})") + "," + event(5, click) + "]";
+    CHECK(poller.poll_once().blocked->reason == BlockedReason::Unsupported);
+    CHECK(seen == 3 && poller.skip_blocked(4));
+    http.payload = "[" + event(5, click) + "]";
+    CHECK(poller.poll_once().next_offset == 6 && seen == 4);
+    CHECK(http.last.body.find("offset=5&") == 0);
+    http.payload = "[]";
+    CHECK(poller.poll_once().next_offset == 0);
+    http.payload = "[" + event(1, join) + "]";
+    CHECK(poller.poll_once().next_offset == 2 && seen == 5); // random lower ID after idle
+
+    TelegramBotApiConfig config;
+    config.max_response_bytes = 16;
+    TelegramBotApi tiny("91:fixture", http, config);
+    LongPoller oversize(BotId{91}, tiny, runtime, handle, {1, 2, 1});
+    turn = oversize.poll_once();
+    CHECK(turn.outcome == PollOutcome::Retry && turn.limit == 1 && turn.next_offset == 1);
+    CHECK(turn.retry_in >= std::chrono::milliseconds(250));
+    std::this_thread::sleep_for(turn.retry_in);
+    turn = oversize.poll_once();
+    CHECK(http.last.body.find("offset=1&limit=1&") == 0);
+    CHECK(turn.blocked && turn.blocked->reason == BlockedReason::ResponseTooLarge);
+    const auto attempts = http.calls;
+    CHECK(!turn.blocked->update_id && !oversize.skip_blocked(1));
+    CHECK(oversize.poll_once().outcome == PollOutcome::Blocked && attempts == http.calls);
+    LongPoller unframed(BotId{91}, api, runtime, handle, {0, 1, 1});
+    http.payload = R"([{"update_id":4,"update_id":5,"message":{}}])";
+    turn = unframed.poll_once();
+    CHECK(turn.blocked && turn.blocked->reason == BlockedReason::Malformed);
+    CHECK(!turn.blocked->update_id && !unframed.skip_blocked(5) && seen == 5);
+    CHECK(runtime.shutdown());
+}
+
+struct ThrowOnCopy {
+    explicit ThrowOnCopy(bool& fail) : fail(fail) {}
+    ThrowOnCopy(const ThrowOnCopy& other) : fail(other.fail)
+    {
+        if (fail) throw std::bad_alloc();
+    }
+    bool operator()(const data::Update&) const { return true; }
+    bool& fail;
+};
+
+void earlier_gap(ActionRegistry& actions)
+{
+    Http http;
+    TelegramBotApi api("91:fixture", http);
+    RuntimeConfig config;
+    config.worker_count = 2;
+    ReferenceRuntime runtime(actions, {}, {}, {}, config);
+    std::promise<void> later;
+    auto ready = later.get_future();
+    std::atomic<int> calls{0};
+    LongPoller gap(BotId{91}, api, runtime, [&later, &ready, &calls](const data::Update& item) {
+        ++calls;
+        if (item.update_id == 1) {
+            if (ready.valid()) {
+                CHECK(ready.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
+                ready.get();
+                return false;
+            }
+        } else if (calls.load() <= 2) {
+            later.set_value();
+        }
+        return true;
+    });
+    http.payload = "[" + event(1, join) + "," + event(2, another_chat()) + ","
+        + event(3, R"("unknown":{})") + "]";
+    const auto turn = gap.poll_once();
+    CHECK(turn.outcome == PollOutcome::Retry && !turn.blocked && !gap.skip_blocked(3));
+    CHECK(turn.next_offset == 0 && calls == 2);
+    std::this_thread::sleep_for(turn.retry_in);
+    CHECK(gap.poll_once().next_offset == 3 && calls == 4);
+    CHECK(gap.skip_blocked(3));
+    LongPoller allocation(BotId{91}, api, runtime, [](const data::Update&) -> bool {
+        throw std::bad_alloc();
+    });
+    const auto failed = allocation.poll_once();
+    CHECK(failed.outcome == PollOutcome::Retry && failed.next_offset == 0);
+    CHECK(!allocation.skip_blocked(3));
+    bool fail = false;
+    LongPoller copy(BotId{91}, api, runtime, ThrowOnCopy(fail));
+    fail = true;
+    const auto rejected = copy.poll_once();
+    CHECK(rejected.outcome == PollOutcome::Retry && rejected.next_offset == 0);
+    CHECK(!rejected.blocked && rejected.handled == 0);
+    http.status = 502;
+    http.payload = "upstream unavailable";
+    LongPoller transient(BotId{91}, api, runtime, [](const auto&) { return true; }, {0, 1, 1});
+    CHECK(transient.poll_once().outcome == PollOutcome::Retry);
+    CHECK(runtime.shutdown());
 }
 
 void polling(ActionRegistry& actions)
@@ -201,8 +328,12 @@ void polling(ActionRegistry& actions)
     LongPoller poller(bot, api, runtime, handler);
     http.payload = "[" + event(5, join) + "," + event(7, R"("unknown":{})") + "]";
     auto result = poller.poll_once();
-    CHECK(result.outcome == PollOutcome::Completed && result.next_offset == 8);
+    CHECK(result.outcome == PollOutcome::Blocked && result.next_offset == 6);
     CHECK(result.handled == 1 && result.unsupported == 1);
+    CHECK(result.blocked && result.blocked->reason == BlockedReason::Unsupported);
+    CHECK(result.blocked->update_id == 7 && !poller.skip_blocked(6));
+    CHECK(poller.poll_once().outcome == PollOutcome::Blocked && http.calls == 1);
+    CHECK(poller.skip_blocked(7) && !poller.skip_blocked(7));
     http.payload = "[]";
     CHECK(poller.poll_once().next_offset == 0);
     CHECK(http.last.body.find("offset=8&") == 0);
@@ -289,5 +420,7 @@ int main()
     methods();
     updates();
     polling(actions);
+    blocked_reads(actions);
+    earlier_gap(actions);
     overload(actions);
 }

@@ -65,7 +65,8 @@ their domain umbrella; no runtime algorithm or public declaration is changed.
 seven optional commerce headers, five optional Telegram gateway headers, and
 three optional generic Telegram transport headers. The nested `telegram/data.hpp`
 entry includes only protocol values and requests, with no runtime, router,
-HTTP or JSON dependency. The private transport `detail/GuardianCodec.hpp`
+HTTP or JSON dependency. The standalone client imports only this data boundary;
+`LongPoller.hpp` explicitly includes runtime. The private transport `detail/guardian_codec.hpp`
 requires the transport umbrella first and is neither installed nor public. No
 recursive source-header installation remains. Core-only installation excludes
 optional modules; source-only MDBX is not in the public manifest. The
@@ -86,7 +87,16 @@ installed first-include check and independent consumer cover this boundary.
 The nested `core/core.hpp`, `actions/actions.hpp`, `actions/registry.hpp`,
 `ui/ui.hpp`, and `runtime/runtime.hpp` paths remain forwarding compatibility
 headers. Removal requires a declared compatibility-breaking release and migration
-note. All old component paths remain supported. No private leaves are introduced.
+note. All old component paths remain supported.
+
+The manifest names primary-type headers explicitly. Other leaves, collections
+and umbrellas use snake_case, except three already installed commerce groups
+(`PaymentTypes.hpp`, `PaymentRecords.hpp`, `PaymentServices.hpp`). Retain
+these paths until a versioned migration, not as precedent. PaymentPolicy,
+PaymentProvider and PaymentTransaction keep their main type and supporting
+contracts together. The checker verifies this declared responsibility, not
+C++ semantics. It checks transitive protocol and adapter exclusions, and
+requires explicit review of non-project includes in installed headers.
 
 `cmake/CheckHeaderTopology.cmake` checks the declared domain DAG, include spelling,
 owning-umbrella implementation entry, public manifest, and missing local headers.
@@ -266,7 +276,7 @@ core
         └── sessions
               └── reconciliation
 telegram ────────┘ (optional; depends on core and runtime)
-telegram_transport → telegram (optional)
+telegram_transport → telegram/data + runtime (poller only; optional)
 ```
 
 This is a partial order, not a requirement that all domains be merged into one
@@ -283,8 +293,8 @@ own declared public components. The proposed include sets are:
 | `ui.hpp` | `<imtg/core.hpp>`, `<imtg/actions.hpp>` | `ui/tree.hpp` |
 | `runtime.hpp` | `<imtg/core.hpp>`, `<imtg/actions.hpp>`, `<imtg/ui.hpp>` | `runtime/reference_runtime.hpp` |
 | `commerce.hpp` (optional) | `<imtg/core.hpp>`, `<imtg/storage.hpp>` after those umbrellas land | `commerce/PaymentTypes.hpp`, `PaymentPolicy.hpp`, `PaymentRecords.hpp`, `PaymentTransaction.hpp`, `PaymentProvider.hpp`, `PaymentServices.hpp` |
-| `telegram.hpp` (optional) | `<imtg/core.hpp>`, `<imtg/runtime.hpp>` | `telegram/data.hpp` (Types, Requests), `telegram/UpdateRouter.hpp` |
-| `telegram_transport.hpp` (optional) | `<imtg/telegram.hpp>` | `telegram_transport/TelegramBotApi.hpp`, `LongPoller.hpp` |
+| `telegram.hpp` (optional) | `<imtg/core.hpp>`, `<imtg/runtime.hpp>` | `telegram/data.hpp` (types, requests), `telegram/UpdateRouter.hpp` |
+| `telegram_transport.hpp` (optional) | `<imtg/telegram/data.hpp>`, `<imtg/runtime.hpp>` for polling | `telegram_transport/TelegramBotApi.hpp`, `LongPoller.hpp` |
 
 The exact component order is part of each implementation PR and must be stable,
 acyclic, and tested. A component that is intentionally standalone may include
