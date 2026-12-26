@@ -388,43 +388,24 @@
     }
   },
   "validation": {
-    "ok": false,
-    "total": 274,
-    "pending": [
-      [
-        51940898720,
-        "queued"
-      ],
-      [
-        51942114866,
-        "queued"
-      ],
-      [
-        51942114856,
-        "queued"
-      ],
-      [
-        51942249239,
-        "queued"
-      ],
-      [
-        51942244451,
-        "queued"
-      ],
-      [
-        51942244422,
-        "queued"
-      ],
-      [
-        51942545620,
-        "queued"
-      ],
-      [
-        51942538439,
-        "queued"
-      ]
-    ],
+    "ok": true,
+    "total": 288,
+    "pending": [],
     "count": 288,
+    "successful": 288,
+    "failed": 0,
+    "finalAttempts": {
+      "51940898720": 4,
+      "51942114866": 3,
+      "51942114856": 3,
+      "51942249239": 2,
+      "51942244451": 3,
+      "51942244422": 2,
+      "51942545620": 2,
+      "51942545689": 1,
+      "51942538440": 1,
+      "51942538439": 2
+    },
     "earlierNonSuccess": 8,
     "unconfirmed": []
   },
@@ -4454,8 +4435,8 @@
   ],
   "evidence": {
     "filename": "docs/research/guardian-integration-2026-12-26.zip",
-    "sha256": "1a5a4ad01aca644cc2e2505eab185da2987b099adbde7b897b0edf276bdfc68a",
-    "bytes": 138965,
+    "sha256": "e388ed2ddae0bee25778890d38376eed234b81e585a7465ee198d4ace20fb7f3",
+    "bytes": 130115,
     "count": 82,
     "manifest": "stage/SHA256SUMS"
   },
@@ -4523,8 +4504,8 @@
       "overlapAndShutdownRunsPerProfile": 10
     }
   },
-  "snapshotUTC": "2026-12-26 13:16:18 UTC",
-  "snapshotKind": "interim",
+  "snapshotUTC": "2026-12-26 14:31:00 UTC",
+  "snapshotKind": "final",
   "archiveRetrieval": {
     "download_url": "https://raw.githubusercontent.com/LimiNode/imtg/a37a8b60f9c23db0dd85c2928be0328cf6d7d279/docs/research/guardian-integration-2026-12-26.zip",
     "name": "guardian-integration-2026-12-26.zip",
