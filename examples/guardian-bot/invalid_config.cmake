@@ -1,6 +1,6 @@
 # Exercise the real entry point without inheriting any deployment configuration.
 foreach(variable IN ITEMS BOT_TOKEN SIGNING_KEY CHAT_ID DATABASE PRESET LOCALE MODE
-                          RESET OVERLOAD DELIVERY_TIMEOUT OPERATOR_ID)
+                          RESET OVERLOAD DELIVERY_TIMEOUT OPERATOR_ID MDBX_MAX_MIB)
     unset(ENV{GUARDIAN_${variable}})
 endforeach()
 execute_process(COMMAND "${GUARDIAN_EXECUTABLE}"

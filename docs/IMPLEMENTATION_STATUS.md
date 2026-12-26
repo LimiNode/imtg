@@ -142,6 +142,11 @@ polling barriers, and includes a scoped offline inspection and resolution CLI.
 Direct Ban rechecks the original subject snapshot. Maintenance distinguishes
 local yields from external failures, with extra time only for compensation.
 The first-poll recovery permit covers explicit replay-horizon barriers.
+The experimental D2 composition uses physical scan continuations for all
+three retention classes and checks a single environment across repository,
+concurrent reader/writer and Guardian workloads. The optional Guardian map
+ceiling is a creation profile, not a resize command. This branch is not
+evidence of a merge or of qualification against a released dependency.
 The [verification plan](GUARDIAN_VERIFICATION_PLAN.md) separates synthetic
 HTTP, local operator checks, integrated storage, and the still unauthorized
 live Telegram trial. There is no hard callback latency guarantee.

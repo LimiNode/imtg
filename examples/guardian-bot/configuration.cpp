@@ -59,6 +59,13 @@ std::optional<Configuration> configuration(const Lookup& lookup)
     Configuration result;
     result.token = read("GUARDIAN_BOT_TOKEN");
     result.database = read("GUARDIAN_DATABASE");
+    if (const auto* setting = lookup("GUARDIAN_MDBX_MAX_MIB")) {
+        constexpr std::uint64_t mib = 1024 * 1024;
+        std::uint64_t maximum{};
+        if (!decimal(setting, maximum) || maximum < 16
+            || maximum > static_cast<std::uint64_t>(INTPTR_MAX) / mib) return {};
+        result.mdbx_max_bytes = maximum * mib;
+    }
     const auto encoded = read("GUARDIAN_SIGNING_KEY");
     auto& chat = result.initial.scope.chat.value;
     if (result.token.empty() || result.token.size() > 277 || encoded.size() != 64

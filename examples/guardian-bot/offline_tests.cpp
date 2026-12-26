@@ -305,6 +305,13 @@ void configuration()
     env = {{"GUARDIAN_BOT_TOKEN", "91:fixture"}, {"GUARDIAN_DATABASE", "unused"},
            {"GUARDIAN_CHAT_ID", "-77"}, {"GUARDIAN_SIGNING_KEY", std::string(64, 'b')}};
     CHECK(parse()->initial.enabled_challenge_types == mod::Presets::Digits);
+    CHECK(!parse()->mdbx_max_bytes);
+    for (const auto* invalid : {"", "-1", "0", "15", "16MiB", "18446744073709551615"}) {
+        env["GUARDIAN_MDBX_MAX_MIB"] = invalid;
+        CHECK(!parse());
+    }
+    env["GUARDIAN_MDBX_MAX_MIB"] = "64";
+    CHECK(parse()->mdbx_max_bytes == 64 * 1024 * 1024);
     env["GUARDIAN_PRESET"] = "word";
     env["GUARDIAN_LOCALE"] = "ru";
     env["GUARDIAN_MODE"] = "post";
@@ -379,14 +386,14 @@ void fallback()
 void resume_pending_keyboard()
 {
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    imtg::MdbxStorageConfig config;
-    config.path = (std::filesystem::current_path() / ("app-" + std::to_string(stamp))).string();
-    config.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    const auto path = (std::filesystem::current_path() / ("app-" + std::to_string(stamp))).string();
+    auto config = guardian::database_config(path, 64 * 1024 * 1024);
     std::string first;
     mod::NewcomerChallengeRecord snapshot;
     {
         auto backend = imtg::MdbxStorageBackend::open(config);
         CHECK(backend && backend.value()->validate_schema(config.schema));
+        CHECK(backend.value()->opening_geometry().size_upper == 64 * 1024 * 1024);
         {
             Scenario s(mod::Presets::Word, backend.value().get());
             s.enable();
@@ -403,8 +410,11 @@ void resume_pending_keyboard()
         }
         CHECK(backend.value()->close());
     }
+    CHECK(!imtg::MdbxStorageBackend::open(guardian::database_config(path, 32 * 1024 * 1024)));
+    config = guardian::database_config(path);
     auto backend = imtg::MdbxStorageBackend::open(config);
     CHECK(backend && backend.value()->validate_schema(config.schema));
+    CHECK(backend.value()->opening_geometry().size_upper == 64 * 1024 * 1024);
     {
         // A changed initial preset must not reset a persisted policy.
         Scenario s(mod::Presets::Digits, backend.value().get());
