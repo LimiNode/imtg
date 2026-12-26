@@ -220,6 +220,8 @@ migration. Moderation and commerce local state changes are transactional domain
 writes, not new `EffectKind` values. A module may add a typed domain outbox or
 adapter for its own external operation, but every category must specify its
 own idempotency and `UnknownOutcome` proof without changing old logical slots.
+The [guardian outbox adapter](GUARDIAN_MODERATION.md) uses this headless path;
+its claim, admission and completion transactions never call the network.
 
 Provider-neutral payment identities, webhook authentication, refunds,
 `UnknownOutcome` recovery and merchant capability checks are defined in

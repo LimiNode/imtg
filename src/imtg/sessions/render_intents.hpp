@@ -5,6 +5,7 @@
 /// \brief Standalone public component; no preceding umbrella include is required.
 
 #include <imtg/core.hpp>
+#include <imtg/storage/delivery.hpp>
 #include "session.hpp"
 
 #include <chrono>
@@ -16,28 +17,6 @@
 #include <vector>
 
 namespace imtg {
-
-/// \brief Monotonic fencing token for one render-intent claim row.
-struct ClaimToken {
-    std::uint64_t value{}; ///< Persisted token value; zero means never claimed.
-
-    /// \brief Compares two fencing tokens.
-    /// \param left First token.
-    /// \param right Second token.
-    /// \return `true` when both token values match.
-    friend bool operator==(ClaimToken left, ClaimToken right) noexcept
-    {
-        return left.value == right.value;
-    }
-    /// \brief Checks whether two fencing tokens differ.
-    /// \param left First token.
-    /// \param right Second token.
-    /// \return `true` when token values differ.
-    friend bool operator!=(ClaimToken left, ClaimToken right) noexcept
-    {
-        return !(left == right);
-    }
-};
 
 /// \brief Durable lifecycle state for an intent's reconciliation ownership.
 enum class RenderIntentLifecycleState { Pending, Claimed, Planned, Completed, Superseded };

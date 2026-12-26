@@ -117,6 +117,24 @@ The poller can surface a permanent application barrier at the first unconfirmed
 identity without treating a transient handler error as authorization to skip.
 There is no general payment decoder, durable polling cursor or live acceptance.
 
+The dependent Draft shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
+without importing sessions into the headless service. It adds
+[optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
+including transactional moderation, authenticated keyboards and a fenced
+preflight retry before dispatch. A local yield or expired pre-dispatch lease
+does not spend an external retry. A compensating restore is distinct from a
+trust grant. This is not the general M5 service or a live anti-spam deployment.
+The moderation corrective records bounded replay evidence, distinguishes
+undelivered prompts from human timeouts, requires finite Remove and preserves
+uncertain work for audited offline resolution without bot credentials.
+Read-only replay probes precede lookups; intake-budget overflow is a durable
+per-subject overload decision. Confirmed approval pairs one join independently
+of trust TTL. Live dispatch ownership fences offline resolution after local
+retirement. Arrival generations are local
+observations only; a remote conditional ban or approval is not available.
+The GM1 application records remain an unreleased draft; old incomplete tuples
+are rejected, not migrated. See [retention and operator requirements](contracts/GUARDIAN_MODERATION.md).
+
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.
 Direct pinned siblings or parent-owned targets are used without recursive
@@ -207,7 +225,7 @@ M1 acceptance gates are complete: deterministic rendering, typed/versioned actio
 The Telegram application profile work remains staged planning beyond M3a.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
-commerce runtime, moderation, durable jobs and the three reference applications
+commerce runtime, broader moderation, durable jobs and the three reference applications
 are not implemented; they are dependency-gated M3–M6 work described in the
 research profiles and roadmap. The optional `imtg_commerce` target now contains
 only the provider-neutral payment contract baseline; it does not process live

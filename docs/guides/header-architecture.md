@@ -5,7 +5,7 @@ pending independent review.
 **Scope:** `core`, `actions`, `storage`, `sessions`, `reconciliation`, `ui`,
 `runtime`, the optional `commerce` addendum, the optional `telegram` gateway
 boundary, the optional `telegram_transport` boundary, and its standalone
-optional kurlyk adapter.
+optional kurlyk adapter. The optional moderation target is separate from all HTTP components.
 
 This guide records the current include topology and the selected hybrid
 profile: domain umbrellas plus standalone public components and optional modules
@@ -74,6 +74,14 @@ installed-header fixture compares the complete real header inventory to the
 manifest and compiles every entry first. Optional fixtures link their headers
 to the corresponding `imtg::commerce`, `imtg::telegram`, or
 `imtg::telegram_transport` target.
+
+The five optional moderation entries are `imtg/moderation.hpp` and the
+standalone `records.hpp`, `challenge.hpp`, `VerificationRepository.hpp` and
+`NewcomerVerificationService.hpp` under `imtg/moderation/`. Their target is
+`imtg::moderation` (installed component `moderation`), depending on the public
+core, storage (including standalone `storage/delivery.hpp`) and Telegram data contracts. Private
+`moderation/detail/` headers use the moderation umbrella context; `transitions.hpp`
+also requires Database. No vendor symbols are exposed.
 
 `<imtg/telegram_transport/KurlykHttpTransport.hpp>` is a separate standalone
 optional component. It is installed only with
@@ -150,7 +158,7 @@ paths. No path is removed by this documentation change.
 | --- | --- | --- | --- |
 | `core` | `imtg/core/core.hpp` | `clock.hpp`, `identifiers.hpp`, `result.hpp` | none |
 | `actions` | `imtg/actions/actions.hpp` | `registry.hpp`, `token.hpp` | `core` |
-| `storage` | none | `storage.hpp`, `time_encoding.hpp` | `core` |
+| `storage` | none | `delivery.hpp`, `storage.hpp`, `time_encoding.hpp` | `core` |
 | `sessions` | none | `fsm.hpp`, `session.hpp`, `render_intents.hpp` | `core`, `storage` |
 | `reconciliation` | none | `outbox.hpp` | `core`, `sessions` |
 | `ui` | `imtg/ui/ui.hpp` | `tree.hpp` | `core`, `actions` |
@@ -277,6 +285,7 @@ core
               └── reconciliation
 telegram ────────┘ (optional; depends on core and runtime)
 telegram_transport → telegram/data + runtime (poller only; optional)
+moderation → core, storage, telegram/data (optional)
 ```
 
 This is a partial order, not a requirement that all domains be merged into one
@@ -287,7 +296,7 @@ own declared public components. The proposed include sets are:
 | --- | --- | --- |
 | `core.hpp` | none | `core/clock.hpp`, `core/identifiers.hpp`, `core/result.hpp` |
 | `actions.hpp` | `<imtg/core.hpp>` | `actions/token.hpp`, `ActionCommand.hpp`, `ActionContext.hpp`, `PayloadCodec.hpp`, `ActionHandle.hpp`, `ActionRegistry.hpp` under `actions/` |
-| `storage.hpp` | `<imtg/core.hpp>` | `storage/time_encoding.hpp`, `storage/storage.hpp` |
+| `storage.hpp` | `<imtg/core.hpp>` | `storage/delivery.hpp`, `storage/time_encoding.hpp`, `storage/storage.hpp` |
 | `sessions.hpp` | `<imtg/core.hpp>`, `<imtg/storage.hpp>` | `sessions/fsm.hpp`, `sessions/session.hpp`, `sessions/render_intents.hpp` |
 | `reconciliation.hpp` | `<imtg/core.hpp>`, `<imtg/storage.hpp>`, `<imtg/sessions.hpp>` | `reconciliation/outbox.hpp` |
 | `ui.hpp` | `<imtg/core.hpp>`, `<imtg/actions.hpp>` | `ui/tree.hpp` |

@@ -8,6 +8,7 @@ option(IMTG_BUILD_MDBX "Build the optional persistent MDBX storage adapter" OFF)
 option(IMTG_BUILD_TELEGRAM "Build the optional typed Telegram gateway boundary" OFF)
 option(IMTG_BUILD_TELEGRAM_TRANSPORT "Build the optional bounded Telegram Bot API transport" OFF)
 option(IMTG_BUILD_TELEGRAM_KURLYK "Build the optional kurlyk HTTP transport implementation" OFF)
+option(IMTG_BUILD_MODERATION "Build optional transactional guardian moderation" OFF)
 include(GNUInstallDirs)
 include(CTest)
 include(CMakePackageConfigHelpers)
@@ -84,10 +85,10 @@ if(IMTG_BUILD_TELEGRAM)
     target_link_libraries(imtg_telegram PUBLIC imtg::core PRIVATE log-it-cpp::log-it-cpp)
 endif()
 
-if(IMTG_BUILD_TELEGRAM_TRANSPORT)
+if(IMTG_BUILD_TELEGRAM_TRANSPORT OR IMTG_BUILD_MODERATION)
     if(NOT IMTG_BUILD_TELEGRAM)
         message(FATAL_ERROR
-            "IMTG_BUILD_TELEGRAM_TRANSPORT requires IMTG_BUILD_TELEGRAM=ON")
+            "The Telegram transport and moderation modules require IMTG_BUILD_TELEGRAM=ON")
     endif()
     if(NOT TARGET nlohmann_json::nlohmann_json)
         set(IMTG_JSON_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/external/json"
@@ -99,6 +100,9 @@ if(IMTG_BUILD_TELEGRAM_TRANSPORT)
         install(FILES "${IMTG_JSON_SOURCE_DIR}/LICENSE.MIT"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/imtg/nlohmann-json")
     endif()
+endif()
+
+if(IMTG_BUILD_TELEGRAM_TRANSPORT)
     add_library(imtg_telegram_transport STATIC
         src/imtg/telegram_transport/LongPoller.cpp
         src/imtg/telegram_transport/detail/guardian_codec.cpp
@@ -142,6 +146,49 @@ if(IMTG_BUILD_TELEGRAM_KURLYK)
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/imtg)
 endif()
 
+if(IMTG_BUILD_MODERATION)
+    if(NOT TARGET OpenSSL::Crypto)
+        find_package(OpenSSL QUIET COMPONENTS Crypto)
+        if(NOT TARGET OpenSSL::Crypto AND WIN32)
+            set(imtg_crypto_root "${CMAKE_CURRENT_SOURCE_DIR}/external/openssl-win64")
+            if(EXISTS "${imtg_crypto_root}/lib/VC/x64/MD/libcrypto.lib")
+                set(OPENSSL_INCLUDE_DIR "${imtg_crypto_root}/include")
+                set(OPENSSL_CRYPTO_LIBRARY "${imtg_crypto_root}/lib/VC/x64/MD/libcrypto.lib")
+                set(LIB_EAY "${OPENSSL_CRYPTO_LIBRARY}")
+                set(IMTG_CRYPTO_DLL "${imtg_crypto_root}/bin/libcrypto-3-x64.dll")
+            endif()
+        endif()
+        if(NOT TARGET OpenSSL::Crypto)
+            find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+        endif()
+    endif()
+    add_library(imtg_moderation STATIC
+        src/imtg/moderation/challenge.cpp
+        src/imtg/moderation/detail/Database.cpp
+        src/imtg/moderation/detail/transitions.cpp
+        src/imtg/moderation/VerificationRepository.cpp
+        src/imtg/moderation/NewcomerVerificationService.cpp
+        src/imtg/moderation/delivery.cpp)
+    add_library(imtg::moderation ALIAS imtg_moderation)
+    set_target_properties(imtg_moderation PROPERTIES EXPORT_NAME moderation)
+    target_compile_features(imtg_moderation PUBLIC cxx_std_17)
+    target_include_directories(imtg_moderation PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+    target_link_libraries(imtg_moderation PUBLIC imtg::telegram PRIVATE OpenSSL::Crypto)
+    if(MSVC)
+        target_compile_options(imtg_moderation PRIVATE /utf-8)
+    endif()
+    if(TARGET nlohmann_json::nlohmann_json)
+        target_link_libraries(imtg_moderation PRIVATE $<BUILD_INTERFACE:nlohmann_json::nlohmann_json>)
+    else()
+        target_include_directories(imtg_moderation SYSTEM PRIVATE "${IMTG_JSON_SOURCE_DIR}/include")
+    endif()
+    install(TARGETS imtg_moderation EXPORT imtgModerationTargets)
+    install(EXPORT imtgModerationTargets FILE imtgModerationTargets.cmake NAMESPACE imtg::
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/imtg)
+endif()
+
 install(TARGETS imtg_core EXPORT imtgTargets)
 if(IMTG_BUILD_COMMERCE)
     install(TARGETS imtg_commerce EXPORT imtgTargets)
@@ -165,6 +212,9 @@ if(IMTG_BUILD_TELEGRAM_TRANSPORT)
 endif()
 if(IMTG_BUILD_TELEGRAM_KURLYK)
     list(APPEND imtg_install_headers ${IMTG_TELEGRAM_KURLYK_PUBLIC_HEADERS})
+endif()
+if(IMTG_BUILD_MODERATION)
+    list(APPEND imtg_install_headers ${IMTG_MODERATION_PUBLIC_HEADERS})
 endif()
 foreach(header IN LISTS imtg_install_headers)
     get_filename_component(header_directory "${header}" DIRECTORY)
