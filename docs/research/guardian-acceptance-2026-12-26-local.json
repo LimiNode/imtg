@@ -1,0 +1,2847 @@
+{
+  "revision": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+  "tree": "0264dcfa8ea3eb3ae9b9b99c24a62f5c9deea6d0",
+  "notes": "Additional exact-head local checks after the offline ZIP. The initial full Debug parent timeout remains in the ZIP. A fresh, distinct MSVC Debug configuration enabled MDBX alone, not the full Guardian application. Its cold parent check was run alone before the other CTest cases.",
+  "cold": [
+    {
+      "command": "cmake -S . -B build/mscold -G \"Visual Studio 18 2026\" -A x64 -DCMAKE_CXX_STANDARD=17 -DBUILD_TESTING=ON -DIMTG_BUILD_MDBX=ON -DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+      "exit": 0,
+      "log": []
+    },
+    {
+      "command": "cmake --build build/mscold --config Debug --parallel 8 -- /v:minimal",
+      "exit": 0,
+      "log": []
+    },
+    {
+      "command": "ctest --test-dir build/mscold -C Debug --output-on-failure --no-tests=error -j 1 -R '^imtg_mdbx_Embedding$'",
+      "exit": 0,
+      "log": [
+        "1/1 Test #38: imtg_mdbx_Embedding ..............   Passed  562.14 sec",
+        "100% tests passed, 0 tests failed out of 1",
+        "Total Test time (real) = 562.20 sec"
+      ]
+    },
+    {
+      "command": "ctest --test-dir build/mscold -C Debug --output-on-failure --no-tests=error -j 1 -E '^imtg_mdbx_Embedding$'",
+      "exit": 0,
+      "log": [
+        "1/38 Test  #1: imtg_logit_InstalledConsumer ..............   Passed   16.23 sec",
+        "2/38 Test  #2: imtg_logit_Embedding ......................   Passed  144.69 sec",
+        "3/38 Test  #3: imtg_documentation_consistency ............   Passed    0.07 sec",
+        "4/38 Test  #4: imtg_documentation_consistency_fixtures ...   Passed    0.25 sec",
+        "5/38 Test  #5: imtg_header_topology ......................   Passed    0.28 sec",
+        "6/38 Test  #6: imtg_header_topology_fixtures .............   Passed    2.36 sec",
+        "7/38 Test  #7: imtg_identity_tests .......................   Passed    0.05 sec",
+        "8/38 Test  #8: imtg_checked_time_tests ...................   Passed    0.04 sec",
+        "9/38 Test  #9: imtg_ui_tree_tests ........................   Passed    0.04 sec",
+        "10/38 Test #10: imtg_ui_allocation_root ...................   Passed    0.07 sec",
+        "11/38 Test #11: imtg_ui_allocation_text ...................   Passed    0.02 sec",
+        "12/38 Test #12: imtg_ui_allocation_scope ..................   Passed    0.02 sec",
+        "13/38 Test #13: imtg_action_registry_tests ................   Passed    0.05 sec",
+        "14/38 Test #14: imtg_reference_runtime_tests ..............   Passed    0.16 sec",
+        "15/38 Test #15: imtg_capture_reset ........................   Passed    0.04 sec",
+        "16/38 Test #16: imtg_capture_close ........................   Passed    0.02 sec",
+        "17/38 Test #17: imtg_capture_reset_quiescence .............   Passed    0.13 sec",
+        "18/38 Test #18: imtg_capture_close_quiescence .............   Passed    0.12 sec",
+        "19/38 Test #19: imtg_capture_reset_self_wait ..............   Passed    0.02 sec",
+        "20/38 Test #20: imtg_capture_close_self_wait ..............   Passed    0.02 sec",
+        "21/38 Test #21: imtg_capture_unregister ...................   Passed    0.02 sec",
+        "22/38 Test #22: imtg_capture_action_in_flight .............   Passed    0.02 sec",
+        "23/38 Test #23: imtg_capture_subscribe_entry_failure ......   Passed    0.02 sec",
+        "24/38 Test #24: imtg_capture_subscribe_vector_failure .....   Passed    0.02 sec",
+        "25/38 Test #25: imtg_capture_register_allocation_sweep ....   Passed    0.02 sec",
+        "26/38 Test #26: imtg_capture_runtime_rollback .............   Passed    0.02 sec",
+        "27/38 Test #27: imtg_capture_runtime_discard ..............   Passed    0.02 sec",
+        "28/38 Test #28: imtg_capture_runtime_self_join ............   Passed    0.07 sec",
+        "29/38 Test #29: imtg_logging_tests ........................   Passed    0.06 sec",
+        "30/38 Test #30: imtg_storage_tests ........................   Passed    0.35 sec",
+        "31/38 Test #31: imtg_session_tests ........................   Passed    0.05 sec",
+        "32/38 Test #32: imtg_render_intent_claim_tests ............   Passed    0.06 sec",
+        "33/38 Test #33: imtg_reconciliation_tests .................   Passed    0.11 sec",
+        "34/38 Test #34: imtg_outbox_delivery_tests ................   Passed    0.16 sec",
+        "35/38 Test #35: imtg_mdbx_storage_tests ...................   Passed    0.71 sec",
+        "36/38 Test #36: imtg_mdbx_lifecycle_tests .................   Passed    1.08 sec",
+        "37/38 Test #37: imtg_mdbx_process_tests ...................   Passed    0.28 sec",
+        "38/38 Test #38: imtg_flat_dependencies ....................   Passed   17.12 sec",
+        "100% tests passed, 0 tests failed out of 38",
+        "Total Test time (real) = 185.40 sec"
+      ]
+    }
+  ],
+  "repeatNotes": "Release, MinGW. Repeats sample interleavings on the same host and do not provide TSan or power-failure evidence.",
+  "repetition": [
+    {
+      "command": "ctest --test-dir build/rel --output-on-failure --no-tests=error -j 1 --repeat until-fail:48 -R '^imtg_mdbx_process_tests$'",
+      "exit": 0,
+      "secondsByTest": {
+        "imtg_mdbx_process_tests": [
+          0.27,
+          0.27,
+          0.26,
+          0.25,
+          0.29,
+          0.29,
+          0.26,
+          0.24,
+          0.24,
+          0.26,
+          0.23,
+          0.26,
+          0.26,
+          0.31,
+          0.24,
+          0.25,
+          0.25,
+          0.26,
+          0.26,
+          0.29,
+          0.25,
+          0.24,
+          0.25,
+          0.23,
+          0.26,
+          0.25,
+          0.25,
+          0.26,
+          0.24,
+          0.24,
+          0.24,
+          0.27,
+          0.27,
+          0.26,
+          0.24,
+          0.25,
+          0.27,
+          0.23,
+          0.24,
+          0.23,
+          0.24,
+          0.25,
+          0.26,
+          0.26,
+          0.24,
+          0.33,
+          0.28,
+          0.23
+        ]
+      }
+    },
+    {
+      "command": "ctest --test-dir build/rel --output-on-failure --no-tests=error -j 1 --repeat until-fail:10 -R '^imtg_(moderation_tests|capture_(runtime_.*|route_growth|middleware_.*))$'",
+      "exit": 0,
+      "secondsByTest": {
+        "imtg_capture_runtime_rollback": [
+          0.02,
+          0.02,
+          0.01,
+          0.01,
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.01
+        ],
+        "imtg_capture_runtime_discard": [
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.02
+        ],
+        "imtg_capture_runtime_self_join": [
+          0.08,
+          0.08,
+          0.08,
+          0.08,
+          0.08,
+          0.08,
+          0.08,
+          0.08,
+          0.08,
+          0.08
+        ],
+        "imtg_capture_route_growth": [
+          0.02,
+          0.02,
+          0.01,
+          0.02,
+          0.02,
+          0.01,
+          0.02,
+          0.01,
+          0.01,
+          0.01
+        ],
+        "imtg_capture_middleware_copy": [
+          0.02,
+          0.02,
+          0.01,
+          0.01,
+          0.01,
+          0.01,
+          0.01,
+          0.01,
+          0.02,
+          0.01
+        ],
+        "imtg_capture_middleware_destroy": [
+          0.02,
+          0.01,
+          0.02,
+          0.01,
+          0.01,
+          0.01,
+          0.01,
+          0.01,
+          0.01,
+          0.02
+        ],
+        "imtg_moderation_tests": [
+          0.42,
+          0.43,
+          0.47,
+          0.46,
+          0.44,
+          0.55,
+          0.47,
+          0.42,
+          0.43,
+          0.47
+        ]
+      }
+    }
+  ],
+  "headers": {
+    "description": "Literal include graph at exact revision. Relative includes resolved beside the source except test_support.hpp in the example test target, which uses tests/. own = direct project includes in source order; closure = all transitively reachable project includes excluding self; external = non-project includes in source order. Conditional includes count conservatively. Source and installed compiler tests are independent checks.",
+    "manifest": {
+      "IMTG_PRIVATE_HEADERS": [
+        "src/imtg/telegram_transport/detail/guardian_codec.hpp",
+        "src/imtg/moderation/detail/Database.hpp",
+        "src/imtg/moderation/detail/puzzle.hpp",
+        "src/imtg/moderation/detail/transitions.hpp"
+      ],
+      "IMTG_MODERATION_PUBLIC_HEADERS": [
+        "src/imtg/moderation.hpp",
+        "src/imtg/moderation/records.hpp",
+        "src/imtg/moderation/challenge.hpp",
+        "src/imtg/moderation/VerificationRepository.hpp",
+        "src/imtg/moderation/NewcomerVerificationService.hpp"
+      ],
+      "IMTG_SOURCE_ONLY_HEADERS": [
+        "src/imtg/storage/mdbx_storage.hpp"
+      ],
+      "IMTG_CORE_PUBLIC_HEADERS": [
+        "src/imtg/actions.hpp",
+        "src/imtg/actions/ActionCommand.hpp",
+        "src/imtg/actions/ActionContext.hpp",
+        "src/imtg/actions/ActionHandle.hpp",
+        "src/imtg/actions/ActionRegistry.hpp",
+        "src/imtg/actions/PayloadCodec.hpp",
+        "src/imtg/actions/actions.hpp",
+        "src/imtg/actions/registry.hpp",
+        "src/imtg/actions/token.hpp",
+        "src/imtg/core.hpp",
+        "src/imtg/core/clock.hpp",
+        "src/imtg/core/core.hpp",
+        "src/imtg/core/identifiers.hpp",
+        "src/imtg/core/result.hpp",
+        "src/imtg/reconciliation.hpp",
+        "src/imtg/reconciliation/outbox.hpp",
+        "src/imtg/runtime.hpp",
+        "src/imtg/runtime/reference_runtime.hpp",
+        "src/imtg/runtime/runtime.hpp",
+        "src/imtg/sessions.hpp",
+        "src/imtg/sessions/fsm.hpp",
+        "src/imtg/sessions/render_intents.hpp",
+        "src/imtg/sessions/session.hpp",
+        "src/imtg/storage.hpp",
+        "src/imtg/storage/delivery.hpp",
+        "src/imtg/storage/storage.hpp",
+        "src/imtg/storage/time_encoding.hpp",
+        "src/imtg/ui.hpp",
+        "src/imtg/ui/tree.hpp",
+        "src/imtg/ui/ui.hpp"
+      ],
+      "IMTG_COMMERCE_PUBLIC_HEADERS": [
+        "src/imtg/commerce.hpp",
+        "src/imtg/commerce/PaymentPolicy.hpp",
+        "src/imtg/commerce/PaymentProvider.hpp",
+        "src/imtg/commerce/PaymentRecords.hpp",
+        "src/imtg/commerce/PaymentServices.hpp",
+        "src/imtg/commerce/PaymentTransaction.hpp",
+        "src/imtg/commerce/PaymentTypes.hpp"
+      ],
+      "IMTG_TELEGRAM_PUBLIC_HEADERS": [
+        "src/imtg/telegram.hpp",
+        "src/imtg/telegram/data.hpp",
+        "src/imtg/telegram/data/types.hpp",
+        "src/imtg/telegram/data/requests.hpp",
+        "src/imtg/telegram/UpdateRouter.hpp"
+      ],
+      "IMTG_TELEGRAM_TRANSPORT_PUBLIC_HEADERS": [
+        "src/imtg/telegram_transport.hpp",
+        "src/imtg/telegram_transport/LongPoller.hpp",
+        "src/imtg/telegram_transport/TelegramBotApi.hpp"
+      ],
+      "IMTG_TELEGRAM_KURLYK_PUBLIC_HEADERS": [
+        "src/imtg/telegram_transport/KurlykHttpTransport.hpp"
+      ],
+      "IMTG_PRIMARY_TYPE_HEADERS": [
+        "src/imtg/moderation/detail/Database.hpp",
+        "src/imtg/moderation/VerificationRepository.hpp",
+        "src/imtg/moderation/NewcomerVerificationService.hpp",
+        "src/imtg/actions/ActionCommand.hpp",
+        "src/imtg/actions/ActionContext.hpp",
+        "src/imtg/actions/ActionHandle.hpp",
+        "src/imtg/actions/ActionRegistry.hpp",
+        "src/imtg/actions/PayloadCodec.hpp",
+        "src/imtg/commerce/PaymentPolicy.hpp",
+        "src/imtg/commerce/PaymentProvider.hpp",
+        "src/imtg/commerce/PaymentTransaction.hpp",
+        "src/imtg/telegram/UpdateRouter.hpp",
+        "src/imtg/telegram_transport/LongPoller.hpp",
+        "src/imtg/telegram_transport/TelegramBotApi.hpp",
+        "src/imtg/telegram_transport/KurlykHttpTransport.hpp"
+      ],
+      "IMTG_LEGACY_COLLECTIVE_HEADERS": [
+        "src/imtg/commerce/PaymentTypes.hpp",
+        "src/imtg/commerce/PaymentRecords.hpp",
+        "src/imtg/commerce/PaymentServices.hpp"
+      ]
+    },
+    "summary": {
+      "public": 51,
+      "private": 4,
+      "sourceOnly": 1,
+      "classified": 56,
+      "uninstalledDependencies": []
+    },
+    "headersCompared": [
+      "src/imtg/telegram_transport/TelegramBotApi.hpp",
+      "src/imtg/telegram_transport/LongPoller.hpp",
+      "src/imtg/moderation/NewcomerVerificationService.hpp"
+    ],
+    "samples": [
+      {
+        "treeLabel": "53",
+        "sha": "e2124c122d2fe944c5b00c53ed5175aa1847b9a2",
+        "units": 66,
+        "headers": 48,
+        "internalEdges": 117,
+        "breadth": [
+          6,
+          20,
+          null
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "54",
+        "sha": "398f2fe5b9cdac640e7a207d6027bd38586ae6b5",
+        "units": 81,
+        "headers": 57,
+        "internalEdges": 151,
+        "breadth": [
+          6,
+          20,
+          15
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "55",
+        "sha": "83c25327ba22be04239820e07205716ecb2b84fe",
+        "units": 89,
+        "headers": 60,
+        "internalEdges": 167,
+        "breadth": [
+          6,
+          20,
+          15
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "56",
+        "sha": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+        "units": 59,
+        "headers": 43,
+        "internalEdges": 104,
+        "breadth": [
+          18,
+          null,
+          null
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "57",
+        "sha": "f5404a53688afc4c84505e5a05d0378e0d230b42",
+        "units": 59,
+        "headers": 43,
+        "internalEdges": 104,
+        "breadth": [
+          18,
+          null,
+          null
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "58",
+        "sha": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+        "units": 89,
+        "headers": 60,
+        "internalEdges": 167,
+        "breadth": [
+          6,
+          20,
+          15
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "main",
+        "sha": "14db35ab78f936de97519841d1586bd26afd1722",
+        "units": 59,
+        "headers": 43,
+        "internalEdges": 104,
+        "breadth": [
+          18,
+          null,
+          null
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "before",
+        "sha": "6b9ceadaf5701b8dc694262c22ef81563a7b9b8b",
+        "units": 84,
+        "headers": 58,
+        "internalEdges": 153,
+        "breadth": [
+          21,
+          22,
+          19
+        ],
+        "errors": []
+      },
+      {
+        "treeLabel": "prior",
+        "sha": "5b82c8ddd5eaadcce38f809d7d3840226cceee7f",
+        "units": 89,
+        "headers": 60,
+        "internalEdges": 167,
+        "breadth": [
+          6,
+          20,
+          15
+        ],
+        "errors": []
+      }
+    ],
+    "graph": {
+      "sha": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+      "stats": {
+        "units": 89,
+        "headers": 60,
+        "internalEdges": 167,
+        "breadth": [
+          6,
+          20,
+          15
+        ]
+      },
+      "files": {
+        "examples/guardian-bot/Application.cpp": {
+          "own": [
+            "examples/guardian-bot/Application.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "chrono",
+            "iostream",
+            "limits",
+            "stdexcept",
+            "string_view",
+            "utility",
+            "variant"
+          ],
+          "closure": [
+            "examples/guardian-bot/Application.hpp",
+            "examples/guardian-bot/configuration.hpp",
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "examples/guardian-bot/Application.hpp": {
+          "own": [
+            "examples/guardian-bot/configuration.hpp",
+            "src/imtg/telegram_transport.hpp"
+          ],
+          "external": [
+            "array",
+            "atomic",
+            "chrono",
+            "cstddef",
+            "cstdint",
+            "optional",
+            "string"
+          ],
+          "closure": [
+            "examples/guardian-bot/configuration.hpp",
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "examples/guardian-bot/configuration.cpp": {
+          "own": [
+            "examples/guardian-bot/configuration.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "charconv",
+            "cstdint"
+          ],
+          "closure": [
+            "examples/guardian-bot/configuration.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "examples/guardian-bot/configuration.hpp": {
+          "own": [
+            "src/imtg/moderation.hpp"
+          ],
+          "external": [
+            "functional",
+            "optional",
+            "string",
+            "string_view",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "examples/guardian-bot/main.cpp": {
+          "own": [
+            "examples/guardian-bot/Application.hpp",
+            "examples/guardian-bot/operations.hpp",
+            "src/imtg/storage/mdbx_storage.hpp",
+            "src/imtg/telegram_transport/KurlykHttpTransport.hpp"
+          ],
+          "external": [
+            "kurlyk.hpp",
+            "logit.hpp",
+            "atomic",
+            "chrono",
+            "csignal",
+            "cstdlib",
+            "future",
+            "iostream",
+            "optional",
+            "string_view",
+            "thread",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "examples/guardian-bot/Application.hpp",
+            "examples/guardian-bot/configuration.hpp",
+            "examples/guardian-bot/operations.hpp",
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/mdbx_storage.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/KurlykHttpTransport.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "examples/guardian-bot/offline_tests.cpp": {
+          "own": [
+            "examples/guardian-bot/Application.hpp",
+            "examples/guardian-bot/operations.hpp",
+            "src/imtg/storage/mdbx_storage.hpp",
+            "tests/test_support.hpp"
+          ],
+          "external": [
+            "filesystem",
+            "algorithm",
+            "charconv",
+            "chrono",
+            "iostream",
+            "map",
+            "mutex",
+            "sstream",
+            "string",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "examples/guardian-bot/Application.hpp",
+            "examples/guardian-bot/configuration.hpp",
+            "examples/guardian-bot/operations.hpp",
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/mdbx_storage.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp",
+            "tests/test_support.hpp"
+          ]
+        },
+        "examples/guardian-bot/operations.cpp": {
+          "own": [
+            "examples/guardian-bot/operations.hpp"
+          ],
+          "external": [
+            "charconv",
+            "filesystem",
+            "ostream"
+          ],
+          "closure": [
+            "examples/guardian-bot/configuration.hpp",
+            "examples/guardian-bot/operations.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/mdbx_storage.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "examples/guardian-bot/operations.hpp": {
+          "own": [
+            "examples/guardian-bot/configuration.hpp",
+            "src/imtg/storage/mdbx_storage.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "iosfwd",
+            "string_view",
+            "vector"
+          ],
+          "closure": [
+            "examples/guardian-bot/configuration.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/mdbx_storage.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/actions.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/ActionCommand.hpp": {
+          "own": [],
+          "external": [
+            "string"
+          ],
+          "closure": []
+        },
+        "src/imtg/actions/ActionContext.hpp": {
+          "own": [
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "functional",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/ActionHandle.hpp": {
+          "own": [
+            "src/imtg/actions/token.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "functional",
+            "memory",
+            "string"
+          ],
+          "closure": [
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/ActionRegistry.cpp": {
+          "own": [
+            "src/imtg/actions.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/ActionRegistry.hpp": {
+          "own": [
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "charconv",
+            "functional",
+            "limits",
+            "memory",
+            "mutex",
+            "optional",
+            "shared_mutex",
+            "string",
+            "string_view",
+            "unordered_map",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/PayloadCodec.hpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "functional",
+            "string",
+            "string_view"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/actions.hpp": {
+          "own": [
+            "src/imtg/actions.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/registry.hpp": {
+          "own": [
+            "src/imtg/actions.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/token.cpp": {
+          "own": [
+            "src/imtg/actions.hpp"
+          ],
+          "external": [
+            "charconv",
+            "chrono"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/actions/token.hpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "optional",
+            "string",
+            "string_view"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/commerce.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/commerce/PaymentPolicy.hpp",
+            "src/imtg/commerce/PaymentRecords.hpp",
+            "src/imtg/commerce/PaymentTransaction.hpp",
+            "src/imtg/commerce/PaymentProvider.hpp",
+            "src/imtg/commerce/PaymentServices.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/commerce/PaymentPolicy.hpp",
+            "src/imtg/commerce/PaymentProvider.hpp",
+            "src/imtg/commerce/PaymentRecords.hpp",
+            "src/imtg/commerce/PaymentServices.hpp",
+            "src/imtg/commerce/PaymentTransaction.hpp",
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/commerce/PaymentPolicy.hpp": {
+          "own": [
+            "src/imtg/commerce/PaymentTypes.hpp"
+          ],
+          "external": [
+            "optional",
+            "string",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/commerce/PaymentProvider.hpp": {
+          "own": [
+            "src/imtg/commerce/PaymentPolicy.hpp",
+            "src/imtg/commerce/PaymentRecords.hpp"
+          ],
+          "external": [
+            "memory",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/commerce/PaymentPolicy.hpp",
+            "src/imtg/commerce/PaymentRecords.hpp",
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/commerce/PaymentRecords.hpp": {
+          "own": [
+            "src/imtg/commerce/PaymentTypes.hpp"
+          ],
+          "external": [
+            "optional",
+            "string",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/commerce/PaymentServices.hpp": {
+          "own": [
+            "src/imtg/commerce/PaymentProvider.hpp",
+            "src/imtg/commerce/PaymentTransaction.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/commerce/PaymentPolicy.hpp",
+            "src/imtg/commerce/PaymentProvider.hpp",
+            "src/imtg/commerce/PaymentRecords.hpp",
+            "src/imtg/commerce/PaymentTransaction.hpp",
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/commerce/PaymentTransaction.hpp": {
+          "own": [
+            "src/imtg/commerce/PaymentRecords.hpp",
+            "src/imtg/storage.hpp"
+          ],
+          "external": [
+            "memory",
+            "optional"
+          ],
+          "closure": [
+            "src/imtg/commerce/PaymentRecords.hpp",
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/commerce/PaymentTypes.hpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "string",
+            "string_view",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/commerce/payments.cpp": {
+          "own": [
+            "src/imtg/commerce.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "cctype"
+          ],
+          "closure": [
+            "src/imtg/commerce.hpp",
+            "src/imtg/commerce/PaymentPolicy.hpp",
+            "src/imtg/commerce/PaymentProvider.hpp",
+            "src/imtg/commerce/PaymentRecords.hpp",
+            "src/imtg/commerce/PaymentServices.hpp",
+            "src/imtg/commerce/PaymentTransaction.hpp",
+            "src/imtg/commerce/PaymentTypes.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/core.hpp": {
+          "own": [
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/core/identifiers.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/core/clock.hpp": {
+          "own": [],
+          "external": [
+            "chrono",
+            "mutex",
+            "cstdint",
+            "limits",
+            "optional",
+            "stdexcept",
+            "type_traits"
+          ],
+          "closure": []
+        },
+        "src/imtg/core/core.hpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/core/identifiers.cpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "charconv",
+            "iterator",
+            "limits",
+            "string"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/core/identifiers.hpp": {
+          "own": [
+            "src/imtg/core/result.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "functional",
+            "string",
+            "string_view",
+            "variant"
+          ],
+          "closure": [
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/core/result.hpp": {
+          "own": [],
+          "external": [
+            "optional",
+            "string",
+            "type_traits",
+            "utility",
+            "variant"
+          ],
+          "closure": []
+        },
+        "src/imtg/moderation.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/NewcomerVerificationService.cpp": {
+          "own": [
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/puzzle.hpp",
+            "src/imtg/moderation/detail/transitions.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "limits",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/puzzle.hpp",
+            "src/imtg/moderation/detail/transitions.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/NewcomerVerificationService.hpp": {
+          "own": [
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/VerificationRepository.cpp": {
+          "own": [
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/detail/Database.hpp"
+          ],
+          "external": [
+            "stdexcept"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/VerificationRepository.hpp": {
+          "own": [
+            "src/imtg/moderation/records.hpp"
+          ],
+          "external": [
+            "map",
+            "mutex",
+            "optional",
+            "string_view",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/challenge.cpp": {
+          "own": [
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/detail/puzzle.hpp"
+          ],
+          "external": [
+            "openssl/crypto.h",
+            "openssl/hmac.h",
+            "openssl/rand.h",
+            "algorithm",
+            "array",
+            "climits",
+            "random",
+            "stdexcept",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/detail/puzzle.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/challenge.hpp": {
+          "own": [
+            "src/imtg/moderation/records.hpp"
+          ],
+          "external": [
+            "array",
+            "cstddef",
+            "cstdint",
+            "optional",
+            "string",
+            "string_view"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/delivery.cpp": {
+          "own": [
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/transitions.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "limits",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/transitions.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/detail/Database.cpp": {
+          "own": [
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/puzzle.hpp"
+          ],
+          "external": [
+            "nlohmann/json.hpp",
+            "charconv",
+            "algorithm",
+            "array",
+            "limits",
+            "stdexcept"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/puzzle.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/detail/Database.hpp": {
+          "own": [],
+          "external": [
+            "map",
+            "utility"
+          ],
+          "closure": []
+        },
+        "src/imtg/moderation/detail/puzzle.hpp": {
+          "own": [],
+          "external": [
+            "array"
+          ],
+          "closure": []
+        },
+        "src/imtg/moderation/detail/transitions.cpp": {
+          "own": [
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/transitions.hpp"
+          ],
+          "external": [
+            "algorithm"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/moderation.hpp",
+            "src/imtg/moderation/NewcomerVerificationService.hpp",
+            "src/imtg/moderation/VerificationRepository.hpp",
+            "src/imtg/moderation/challenge.hpp",
+            "src/imtg/moderation/detail/Database.hpp",
+            "src/imtg/moderation/detail/transitions.hpp",
+            "src/imtg/moderation/records.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/moderation/detail/transitions.hpp": {
+          "own": [],
+          "external": [],
+          "closure": []
+        },
+        "src/imtg/moderation/records.hpp": {
+          "own": [
+            "src/imtg/storage.hpp",
+            "src/imtg/telegram/data.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "optional",
+            "string",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/reconciliation.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/reconciliation/outbox.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/reconciliation/outbox.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/render_intents.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/reconciliation/outbox.cpp": {
+          "own": [
+            "src/imtg/reconciliation.hpp",
+            "src/imtg/storage.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "cmath",
+            "cstring",
+            "iomanip",
+            "limits",
+            "sstream",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/reconciliation.hpp",
+            "src/imtg/reconciliation/outbox.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/render_intents.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/reconciliation/outbox.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/storage/delivery.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "chrono",
+            "optional",
+            "string",
+            "string_view",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/render_intents.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/runtime.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/actions.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/runtime/reference_runtime.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/runtime/reference_runtime.cpp": {
+          "own": [
+            "src/imtg/runtime.hpp"
+          ],
+          "external": [
+            "logit.hpp",
+            "exception",
+            "algorithm",
+            "stdexcept",
+            "type_traits"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/runtime/reference_runtime.hpp": {
+          "own": [
+            "src/imtg/actions.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/ui.hpp"
+          ],
+          "external": [
+            "condition_variable",
+            "cstddef",
+            "functional",
+            "exception",
+            "memory",
+            "mutex",
+            "string",
+            "thread",
+            "deque",
+            "unordered_set",
+            "unordered_map",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/runtime/runtime.hpp": {
+          "own": [
+            "src/imtg/runtime.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/sessions.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/sessions/render_intents.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/render_intents.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/sessions/fsm.cpp": {
+          "own": [
+            "src/imtg/sessions.hpp"
+          ],
+          "external": [
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/render_intents.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/sessions/fsm.hpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "functional",
+            "string",
+            "unordered_map",
+            "unordered_set"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/sessions/render_intents.cpp": {
+          "own": [
+            "src/imtg/sessions.hpp",
+            "src/imtg/storage.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "chrono",
+            "cstdint",
+            "limits",
+            "cmath",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/render_intents.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/sessions/render_intents.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/sessions/session.hpp"
+          ],
+          "external": [
+            "chrono",
+            "cstddef",
+            "cstdint",
+            "optional",
+            "string",
+            "string_view",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/sessions/session.cpp": {
+          "own": [
+            "src/imtg/sessions.hpp"
+          ],
+          "external": [
+            "limits",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/sessions.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/sessions/render_intents.hpp",
+            "src/imtg/sessions/session.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/sessions/session.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/storage.hpp"
+          ],
+          "external": [
+            "cstddef",
+            "cstdint",
+            "optional",
+            "string",
+            "string_view",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/sessions/fsm.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/storage.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/time_encoding.hpp",
+            "src/imtg/storage/storage.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/storage/delivery.hpp": {
+          "own": [],
+          "external": [
+            "cstdint"
+          ],
+          "closure": []
+        },
+        "src/imtg/storage/mdbx_storage.cpp": {
+          "own": [
+            "src/imtg/storage/mdbx_storage.hpp"
+          ],
+          "external": [
+            "mdbx_containers/KeyValueTable.hpp",
+            "algorithm",
+            "array",
+            "atomic",
+            "chrono",
+            "exception",
+            "filesystem",
+            "limits",
+            "map",
+            "mutex",
+            "shared_mutex",
+            "stdexcept",
+            "thread",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage/mdbx_storage.hpp",
+            "src/imtg/storage/storage.hpp"
+          ]
+        },
+        "src/imtg/storage/mdbx_storage.hpp": {
+          "own": [
+            "src/imtg/storage/storage.hpp"
+          ],
+          "external": [
+            "cstddef",
+            "cstdint",
+            "memory",
+            "optional",
+            "string"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage/storage.hpp"
+          ]
+        },
+        "src/imtg/storage/storage.cpp": {
+          "own": [
+            "src/imtg/storage.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "functional",
+            "limits",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/storage/storage.hpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "cstddef",
+            "cstdint",
+            "memory",
+            "map",
+            "mutex",
+            "optional",
+            "string",
+            "string_view",
+            "thread",
+            "unordered_map",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/storage/time_encoding.cpp": {
+          "own": [
+            "src/imtg/storage.hpp"
+          ],
+          "external": [
+            "limits",
+            "ratio",
+            "type_traits"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/storage.hpp",
+            "src/imtg/storage/delivery.hpp",
+            "src/imtg/storage/storage.hpp",
+            "src/imtg/storage/time_encoding.hpp"
+          ]
+        },
+        "src/imtg/storage/time_encoding.hpp": {
+          "own": [
+            "src/imtg/core.hpp"
+          ],
+          "external": [
+            "cstdint"
+          ],
+          "closure": [
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/telegram.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/UpdateRouter.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram/UpdateRouter.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram/UpdateRouter.cpp": {
+          "own": [
+            "src/imtg/telegram.hpp"
+          ],
+          "external": [
+            "logit.hpp",
+            "exception",
+            "limits",
+            "utility"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram.hpp",
+            "src/imtg/telegram/UpdateRouter.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram/UpdateRouter.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ],
+          "external": [
+            "cstddef",
+            "cstdint",
+            "functional",
+            "memory",
+            "mutex",
+            "optional",
+            "string",
+            "string_view",
+            "type_traits",
+            "unordered_set",
+            "variant",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram/data.hpp": {
+          "own": [
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram/data/requests.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/telegram/data/requests.hpp": {
+          "own": [
+            "src/imtg/telegram/data/types.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "optional",
+            "string",
+            "variant"
+          ],
+          "closure": [
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/telegram/data/types.hpp": {
+          "own": [
+            "src/imtg/core/identifiers.hpp"
+          ],
+          "external": [
+            "cstdint",
+            "optional",
+            "string",
+            "variant",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport.hpp": {
+          "own": [
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/KurlykHttpTransport.cpp": {
+          "own": [
+            "src/imtg/telegram_transport/KurlykHttpTransport.hpp"
+          ],
+          "external": [
+            "kurlyk.hpp",
+            "future",
+            "limits",
+            "stdexcept"
+          ],
+          "closure": [
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport/KurlykHttpTransport.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/KurlykHttpTransport.hpp": {
+          "own": [
+            "src/imtg/telegram_transport/TelegramBotApi.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/LongPoller.cpp": {
+          "own": [
+            "src/imtg/telegram_transport.hpp"
+          ],
+          "external": [
+            "algorithm",
+            "future",
+            "memory",
+            "unordered_map",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/LongPoller.hpp": {
+          "own": [
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/runtime.hpp"
+          ],
+          "external": [
+            "chrono",
+            "cstddef",
+            "cstdint",
+            "functional",
+            "optional"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/TelegramBotApi.cpp": {
+          "own": [
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/detail/guardian_codec.hpp"
+          ],
+          "external": [
+            "atomic",
+            "charconv",
+            "limits",
+            "new",
+            "unordered_set",
+            "utility",
+            "nlohmann/json.hpp"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/telegram_transport/detail/guardian_codec.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/TelegramBotApi.hpp": {
+          "own": [
+            "src/imtg/telegram/data.hpp"
+          ],
+          "external": [
+            "chrono",
+            "cstddef",
+            "cstdint",
+            "memory",
+            "optional",
+            "string",
+            "string_view",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/detail/guardian_codec.cpp": {
+          "own": [
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/detail/guardian_codec.hpp"
+          ],
+          "external": [
+            "nlohmann/json.hpp",
+            "limits",
+            "type_traits"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/runtime.hpp",
+            "src/imtg/runtime/reference_runtime.hpp",
+            "src/imtg/telegram/data.hpp",
+            "src/imtg/telegram/data/requests.hpp",
+            "src/imtg/telegram/data/types.hpp",
+            "src/imtg/telegram_transport.hpp",
+            "src/imtg/telegram_transport/LongPoller.hpp",
+            "src/imtg/telegram_transport/TelegramBotApi.hpp",
+            "src/imtg/telegram_transport/detail/guardian_codec.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/telegram_transport/detail/guardian_codec.hpp": {
+          "own": [],
+          "external": [
+            "nlohmann/json_fwd.hpp"
+          ],
+          "closure": []
+        },
+        "src/imtg/ui.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/actions.hpp",
+            "src/imtg/ui/tree.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/ui/tree.cpp": {
+          "own": [
+            "src/imtg/ui.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "src/imtg/ui/tree.hpp": {
+          "own": [
+            "src/imtg/core.hpp",
+            "src/imtg/actions.hpp"
+          ],
+          "external": [
+            "cstddef",
+            "cstdint",
+            "optional",
+            "string",
+            "string_view",
+            "unordered_set",
+            "utility",
+            "vector"
+          ],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp"
+          ]
+        },
+        "src/imtg/ui/ui.hpp": {
+          "own": [
+            "src/imtg/ui.hpp"
+          ],
+          "external": [],
+          "closure": [
+            "src/imtg/actions.hpp",
+            "src/imtg/actions/ActionCommand.hpp",
+            "src/imtg/actions/ActionContext.hpp",
+            "src/imtg/actions/ActionHandle.hpp",
+            "src/imtg/actions/ActionRegistry.hpp",
+            "src/imtg/actions/PayloadCodec.hpp",
+            "src/imtg/actions/token.hpp",
+            "src/imtg/core.hpp",
+            "src/imtg/core/clock.hpp",
+            "src/imtg/core/identifiers.hpp",
+            "src/imtg/core/result.hpp",
+            "src/imtg/ui.hpp",
+            "src/imtg/ui/tree.hpp"
+          ]
+        },
+        "tests/test_support.hpp": {
+          "own": [],
+          "external": [
+            "chrono",
+            "stdexcept"
+          ],
+          "closure": []
+        }
+      },
+      "errors": []
+    },
+    "compilerTrace": [
+      {
+        "Version": "build/header-proof-old",
+        "File": "src/imtg/telegram_transport/TelegramBotApi.hpp",
+        "Project": [
+          "src/imtg/actions.hpp",
+          "src/imtg/actions/ActionCommand.hpp",
+          "src/imtg/actions/ActionContext.hpp",
+          "src/imtg/actions/ActionHandle.hpp",
+          "src/imtg/actions/ActionRegistry.hpp",
+          "src/imtg/actions/PayloadCodec.hpp",
+          "src/imtg/actions/token.hpp",
+          "src/imtg/core.hpp",
+          "src/imtg/core/clock.hpp",
+          "src/imtg/core/identifiers.hpp",
+          "src/imtg/core/result.hpp",
+          "src/imtg/runtime.hpp",
+          "src/imtg/runtime/reference_runtime.hpp",
+          "src/imtg/telegram.hpp",
+          "src/imtg/telegram/data.hpp",
+          "src/imtg/telegram/data/Requests.hpp",
+          "src/imtg/telegram/data/Types.hpp",
+          "src/imtg/telegram/UpdateRouter.hpp",
+          "src/imtg/telegram_transport/TelegramBotApi.hpp",
+          "src/imtg/ui.hpp",
+          "src/imtg/ui/tree.hpp"
+        ],
+        "Revision": "6b9ceadaf5701b8dc694262c22ef81563a7b9b8b"
+      },
+      {
+        "Version": ".",
+        "File": "src/imtg/telegram_transport/TelegramBotApi.hpp",
+        "Project": [
+          "src/imtg/core/identifiers.hpp",
+          "src/imtg/core/result.hpp",
+          "src/imtg/telegram/data.hpp",
+          "src/imtg/telegram/data/requests.hpp",
+          "src/imtg/telegram/data/types.hpp",
+          "src/imtg/telegram_transport/TelegramBotApi.hpp"
+        ],
+        "Revision": "27f1f8632bc9764a2076a1bf8098f559acd19596"
+      },
+      {
+        "Version": "build/header-proof-old",
+        "File": "src/imtg/telegram_transport/LongPoller.hpp",
+        "Project": [
+          "src/imtg/actions.hpp",
+          "src/imtg/actions/ActionCommand.hpp",
+          "src/imtg/actions/ActionContext.hpp",
+          "src/imtg/actions/ActionHandle.hpp",
+          "src/imtg/actions/ActionRegistry.hpp",
+          "src/imtg/actions/PayloadCodec.hpp",
+          "src/imtg/actions/token.hpp",
+          "src/imtg/core.hpp",
+          "src/imtg/core/clock.hpp",
+          "src/imtg/core/identifiers.hpp",
+          "src/imtg/core/result.hpp",
+          "src/imtg/runtime.hpp",
+          "src/imtg/runtime/reference_runtime.hpp",
+          "src/imtg/telegram.hpp",
+          "src/imtg/telegram/data.hpp",
+          "src/imtg/telegram/data/Requests.hpp",
+          "src/imtg/telegram/data/Types.hpp",
+          "src/imtg/telegram/UpdateRouter.hpp",
+          "src/imtg/telegram_transport/LongPoller.hpp",
+          "src/imtg/telegram_transport/TelegramBotApi.hpp",
+          "src/imtg/ui.hpp",
+          "src/imtg/ui/tree.hpp"
+        ],
+        "Revision": "6b9ceadaf5701b8dc694262c22ef81563a7b9b8b"
+      },
+      {
+        "Version": ".",
+        "File": "src/imtg/telegram_transport/LongPoller.hpp",
+        "Project": [
+          "src/imtg/actions.hpp",
+          "src/imtg/actions/ActionCommand.hpp",
+          "src/imtg/actions/ActionContext.hpp",
+          "src/imtg/actions/ActionHandle.hpp",
+          "src/imtg/actions/ActionRegistry.hpp",
+          "src/imtg/actions/PayloadCodec.hpp",
+          "src/imtg/actions/token.hpp",
+          "src/imtg/core.hpp",
+          "src/imtg/core/clock.hpp",
+          "src/imtg/core/identifiers.hpp",
+          "src/imtg/core/result.hpp",
+          "src/imtg/runtime.hpp",
+          "src/imtg/runtime/reference_runtime.hpp",
+          "src/imtg/telegram/data.hpp",
+          "src/imtg/telegram/data/requests.hpp",
+          "src/imtg/telegram/data/types.hpp",
+          "src/imtg/telegram_transport/LongPoller.hpp",
+          "src/imtg/telegram_transport/TelegramBotApi.hpp",
+          "src/imtg/ui.hpp",
+          "src/imtg/ui/tree.hpp"
+        ],
+        "Revision": "27f1f8632bc9764a2076a1bf8098f559acd19596"
+      },
+      {
+        "Version": "build/header-proof-old",
+        "File": "src/imtg/moderation/NewcomerVerificationService.hpp",
+        "Project": [
+          "src/imtg/core.hpp",
+          "src/imtg/core/clock.hpp",
+          "src/imtg/core/identifiers.hpp",
+          "src/imtg/core/result.hpp",
+          "src/imtg/moderation/Challenge.hpp",
+          "src/imtg/moderation/NewcomerVerificationService.hpp",
+          "src/imtg/moderation/Records.hpp",
+          "src/imtg/moderation/VerificationRepository.hpp",
+          "src/imtg/reconciliation/outbox.hpp",
+          "src/imtg/sessions.hpp",
+          "src/imtg/sessions/fsm.hpp",
+          "src/imtg/sessions/render_intents.hpp",
+          "src/imtg/sessions/session.hpp",
+          "src/imtg/storage.hpp",
+          "src/imtg/storage/storage.hpp",
+          "src/imtg/storage/time_encoding.hpp",
+          "src/imtg/telegram/data.hpp",
+          "src/imtg/telegram/data/Requests.hpp",
+          "src/imtg/telegram/data/Types.hpp"
+        ],
+        "Revision": "6b9ceadaf5701b8dc694262c22ef81563a7b9b8b"
+      },
+      {
+        "Version": ".",
+        "File": "src/imtg/moderation/NewcomerVerificationService.hpp",
+        "Project": [
+          "src/imtg/core.hpp",
+          "src/imtg/core/clock.hpp",
+          "src/imtg/core/identifiers.hpp",
+          "src/imtg/core/result.hpp",
+          "src/imtg/moderation/challenge.hpp",
+          "src/imtg/moderation/NewcomerVerificationService.hpp",
+          "src/imtg/moderation/records.hpp",
+          "src/imtg/moderation/VerificationRepository.hpp",
+          "src/imtg/storage.hpp",
+          "src/imtg/storage/delivery.hpp",
+          "src/imtg/storage/storage.hpp",
+          "src/imtg/storage/time_encoding.hpp",
+          "src/imtg/telegram/data.hpp",
+          "src/imtg/telegram/data/requests.hpp",
+          "src/imtg/telegram/data/types.hpp"
+        ],
+        "Revision": "27f1f8632bc9764a2076a1bf8098f559acd19596"
+      }
+    ],
+    "timing": {
+      "description": "Windows, MinGW GCC 16.1.0, std=c++17, -x c++ -fsyntax-only, one standalone header as input. Each sample starts a new compiler. Six rounds with rotating header order and alternating before/after order. Before = build/header-proof-old, after = current project root (.). GCC -H traces were collected separately. Wall time includes process startup; not a full build, no cache flush or latency threshold.",
+      "values": [
+        {
+          "file": "src/imtg/telegram_transport/TelegramBotApi.hpp",
+          "sha": "6b9ceadaf5701b8dc694262c22ef81563a7b9b8b",
+          "samplesMs": [
+            1346.797,
+            1316.272,
+            1170.995,
+            1163.976,
+            1132.07,
+            1174.149
+          ],
+          "medianMs": 1172.572
+        },
+        {
+          "file": "src/imtg/telegram_transport/TelegramBotApi.hpp",
+          "sha": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+          "samplesMs": [
+            1000.624,
+            960.899,
+            921.406,
+            966.813,
+            820.851,
+            889.252
+          ],
+          "medianMs": 941.1524999999999
+        },
+        {
+          "file": "src/imtg/telegram_transport/LongPoller.hpp",
+          "sha": "6b9ceadaf5701b8dc694262c22ef81563a7b9b8b",
+          "samplesMs": [
+            1340.253,
+            1377.315,
+            1322.753,
+            1150.442,
+            1343.045,
+            1214.213
+          ],
+          "medianMs": 1331.503
+        },
+        {
+          "file": "src/imtg/telegram_transport/LongPoller.hpp",
+          "sha": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+          "samplesMs": [
+            1121.435,
+            1306.612,
+            1307.466,
+            1292.448,
+            1123.915,
+            1241.931
+          ],
+          "medianMs": 1267.1895
+        },
+        {
+          "file": "src/imtg/moderation/NewcomerVerificationService.hpp",
+          "sha": "6b9ceadaf5701b8dc694262c22ef81563a7b9b8b",
+          "samplesMs": [
+            1243.6,
+            1284.363,
+            1213.77,
+            1068.375,
+            1066.192,
+            1298.915
+          ],
+          "medianMs": 1228.685
+        },
+        {
+          "file": "src/imtg/moderation/NewcomerVerificationService.hpp",
+          "sha": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+          "samplesMs": [
+            1161.736,
+            1035.388,
+            1136.621,
+            1005.92,
+            1016.863,
+            994.893
+          ],
+          "medianMs": 1026.1255
+        }
+      ]
+    }
+  }
+}
