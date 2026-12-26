@@ -17,6 +17,10 @@ endfunction()
 if(IMTG_BUILD_GUARDIAN_BOT)
     add_executable(guardian-bot main.cpp operations.cpp)
     guardian_executable(guardian-bot)
+    # This executable includes LogIt++ 1.0.2 directly. Its path API expects
+    # the C++17 std::string result of filesystem::path::u8string().
+    set_target_properties(guardian-bot PROPERTIES
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
     target_compile_definitions(guardian-bot PRIVATE KURLYK_AUTO_INIT=0)
     target_link_libraries(guardian-bot PRIVATE imtg::telegram_kurlyk imtg::mdbx
         imtg_kurlyk_private_dependency log-it-cpp::log-it-cpp)
