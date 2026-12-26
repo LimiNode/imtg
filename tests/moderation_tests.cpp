@@ -440,6 +440,40 @@ void unknown_and_retries()
     CHECK(g.active().status == ChallengeStatus::UnknownOutcome);
 }
 
+void scheduler_yield()
+{
+    imtg::InMemoryStorageBackend backend;
+    auto settings = policy();
+    settings.delivery_timeout = 240;
+    Fixture f(backend, true, settings);
+    auto now = start;
+    const auto id = get(f.service.arrive(join(), now)).challenge_id;
+    auto claim = *get(f.service.claim(id, now));
+    for (unsigned i = 0; i < 6; ++i) {
+        const auto old = claim;
+        now += 30;
+        CHECK(!f.service.yield_claim(old, now));
+        CHECK(f.service.maintain(now, 2));
+        claim = *get(f.service.claim(id, now));
+        CHECK(claim.token.value > old.token.value && !f.service.admit(old, now));
+    }
+    for (unsigned i = 0; i < 7; ++i) {
+        CHECK(get(f.service.yield_claim(claim, now)) == OutboxEffectState::Pending);
+        CHECK(!f.service.admit(claim, now) && !get(f.service.claim(id, now)));
+        claim = *get(f.service.claim(id, ++now));
+    }
+    const auto admission = get(f.service.admit(claim, now));
+    CHECK(!f.service.yield_claim(admission.ticket, now));
+    CHECK(get(f.service.complete(admission.ticket, {DeliveryOutcome::NotStarted}, now))
+          == OutboxEffectState::Pending);
+    for (unsigned i = 0; i < 5; ++i) {
+        claim = *get(f.service.claim(id, ++now));
+        CHECK(get(f.service.defer(claim, now)) == (i == 4
+            ? OutboxEffectState::Failed : OutboxEffectState::RetryableFailure));
+        now += 1 << i;
+    }
+}
+
 void preflight_retry()
 {
     imtg::InMemoryStorageBackend backend;
@@ -863,6 +897,82 @@ void unknown_and_reentry()
         CHECK(mod::NewcomerVerificationService::resolve(f.repo, current, mod::RecoveryAction::VerifiedObsolete, {77}, 8, now + 1));
         CHECK(!get(f.repo.active(user)));
         CHECK(get(f.service.arrive(next, now + 2)).disposition == Disposition::Duplicate);
+    }
+}
+
+void delayed_completion()
+{
+    imtg::InMemoryStorageBackend backend;
+    Fixture f(backend);
+    const auto id = get(f.service.arrive(join(), start)).challenge_id;
+    const auto send = f.admit(id);
+    auto next = join(5, user, true);
+    next.date = start + 1;
+    CHECK(get(f.service.arrive(next, start + 1)).manual_review);
+    const auto entry = get(f.repo.recovery()).at(0);
+    CHECK(entry.challenge.obsolete && entry.challenge.status == ChallengeStatus::UnknownOutcome);
+    auto resolve = [&] {
+        return mod::NewcomerVerificationService::resolve(f.repo, entry,
+            mod::RecoveryAction::VerifiedObsolete, {77}, 6, start + 45);
+    };
+    // Retired locally, lease expired, but the client has not returned yet.
+    CHECK(!resolve());
+    auto other = send.ticket;
+    ++other.revision;
+    CHECK(!f.service.complete(other, {}, start + 45));
+    CHECK(!resolve());
+    CHECK(get(f.repo.active(user)));
+    const auto late = f.service.complete(send.ticket, {DeliveryOutcome::Confirmed, contact, 51}, start + 45);
+    CHECK(!late && late.error().code == imtg::ErrorCode::StorageStaleClaim);
+    CHECK(resolve());
+    CHECK(!get(f.repo.active(user)));
+}
+
+void own_approval()
+{
+    imtg::InMemoryStorageBackend backend;
+    auto settings = policy();
+    settings.verification_mode = mod::VerificationMode::Both;
+    settings.trust_ttl = 0;
+    settings.window_seconds = 1;
+    Fixture f(backend, true, settings);
+    const auto id = f.begin();
+    f.solve();
+    auto approval = f.admit(id);
+    CHECK(approval.ticket.operation == mod::Operation::Approve);
+    f.confirm(approval, start + 1);
+    CHECK(!get(f.repo.trust(user)) && !get(f.repo.active(user)));
+
+    // Delivery and notification clocks need not fall in the same second.
+    Fixture restarted(backend, false);
+    restarted.random.draws = 200;
+    CHECK(restarted.service.maintain(start + 3, 8));
+    auto member = join(200, user, true);
+    member.date += 2;
+    auto message = member;
+    ++message.update_id;
+    for (auto event : {member, message, member, message}) {
+        const auto result = get(restarted.service.arrive(event, start + 3));
+        CHECK(result.disposition == Disposition::Duplicate);
+        CHECK(!get(restarted.repo.active(user)) && !get(restarted.repo.trust(user)));
+    }
+    CHECK(restarted.service.depart(202, scope.chat, join().subject, {}, start + 4, start + 4));
+    auto fresh = join(203, user, true);
+    fresh.date += 4;
+    CHECK(get(restarted.service.arrive(fresh, start + 4)).disposition == Disposition::Planned);
+    CHECK(restarted.active().id != id);
+
+    // Neither an immediate departure nor a distinct request can inherit
+    // a still-pending approval. A missing notification must not grant trust.
+    for (bool depart : {false, true}) {
+        imtg::InMemoryStorageBackend fresh_backend;
+        Fixture g(fresh_backend, true, settings);
+        const auto initial = g.begin();
+        g.solve();
+        g.confirm(g.admit(initial));
+        if (depart) CHECK(g.service.depart(300, scope.chat, join().subject, {}, start, start));
+        CHECK(get(g.service.arrive(join(301, user, depart), start)).disposition == Disposition::Planned);
+        CHECK(g.active().id != initial && !get(g.repo.trust(user)));
     }
 }
 
@@ -1312,6 +1422,8 @@ int main(int argc, char** argv)
     if (failures) return failures;
     full_retry_budget_and_override();
     unknown_and_reentry();
+    delayed_completion();
+    own_approval();
     membership_generations();
     reset_and_expiry();
     slow_delivery();
@@ -1329,6 +1441,7 @@ int main(int argc, char** argv)
     changed_policy_and_close_deadline();
     unknown_and_retries();
     preflight_retry();
+    scheduler_yield();
     sanction_and_fences();
     last_click_versus_expiry();
     storage_faults();

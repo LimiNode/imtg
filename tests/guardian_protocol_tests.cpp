@@ -35,6 +35,7 @@ using imtg::telegram_transport::PollReport;
 using imtg::telegram_transport::TelegramBotApi;
 using imtg::telegram_transport::TelegramBotApiConfig;
 using imtg::telegram_transport::TelegramOutcome;
+using imtg::telegram_transport::UpdateDecision;
 namespace data = imtg::telegram::data;
 
 class Http final : public IHttpTransport {
@@ -333,6 +334,37 @@ void earlier_gap(ActionRegistry& actions)
     CHECK(runtime.shutdown());
 }
 
+void domain_barrier(ActionRegistry& actions)
+{
+    Http http;
+    TelegramBotApi api("91:fixture", http);
+    ReferenceRuntime runtime(actions, {}, {}, {});
+    unsigned seen = 0;
+    LongPoller poller(BotId{91}, api, runtime, [&seen](const data::Update& item) {
+        ++seen;
+        return item.update_id == 2 ? UpdateDecision::Blocked : UpdateDecision::Committed;
+    });
+    http.payload = "[" + event(1, join) + "," + event(2, join) + "," + event(3, join) + "]";
+    auto turn = poller.poll_once();
+    CHECK(turn.outcome == PollOutcome::Blocked);
+    CHECK(turn.next_offset == 2 && seen == 2 && turn.handled == 1);
+    CHECK(turn.blocked && turn.blocked->update_id == 2);
+    CHECK(turn.blocked->reason == BlockedReason::Application);
+    CHECK(poller.poll_once().blocked && http.calls == 1);
+    CHECK(!poller.skip_blocked(3) && poller.skip_blocked(2));
+    http.payload = "[" + event(3, join) + "]";
+    CHECK(poller.poll_once().next_offset == 4 && seen == 3);
+    CHECK(http.last.body.find("offset=3&") == 0);
+    LongPoller gap(BotId{91}, api, runtime, [](const data::Update& item) {
+        return item.update_id == 1 ? UpdateDecision::Retry : UpdateDecision::Blocked;
+    });
+    http.payload = "[" + event(1, join) + "," + event(2, another_chat()) + "]";
+    turn = gap.poll_once();
+    CHECK(turn.outcome == PollOutcome::Retry && turn.next_offset == 0);
+    CHECK(!turn.blocked && !gap.skip_blocked(2));
+    CHECK(runtime.shutdown());
+}
+
 void polling(ActionRegistry& actions)
 {
     Http http;
@@ -435,6 +467,7 @@ int main()
     methods();
     updates();
     polling(actions);
+    domain_barrier(actions);
     blocked_reads(actions);
     earlier_gap(actions);
     overload(actions);

@@ -6,6 +6,8 @@
 
 #include "records.hpp"
 
+#include <map>
+#include <mutex>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -14,6 +16,8 @@ namespace imtg::moderation {
 
 /// \brief Repository bound to one trusted bot/group. Writes belong to the verification service.
 /// \details Each query uses a fresh snapshot; separate calls need not see the same revision.
+/// Share one repository across all live dispatchers in a scope. An offline
+/// owner may replace it only after stopping intake and draining every request.
 class VerificationRepository {
 public:
     /// \brief Borrows a schema-validated backend supporting the outbox and journal namespaces.
@@ -70,8 +74,15 @@ public:
 
 private:
     friend class NewcomerVerificationService;
+    struct Admission {
+        ClaimToken token;
+        StorageRevision revision;
+        Operation operation;
+    };
     IStorageBackend& m_backend;
     Scope m_scope;
+    std::mutex m_dispatch_mutex;
+    std::map<std::string, Admission> m_dispatches;
 };
 
 } // namespace imtg::moderation

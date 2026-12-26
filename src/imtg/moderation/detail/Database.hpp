@@ -44,6 +44,7 @@ struct Window {
     std::int64_t expires{};
     std::int64_t joined_at{};
     std::int64_t join_update{};
+    std::int64_t approved_at{}; // Until the first join notice, the pair above identifies the request.
 };
 
 struct Queue {

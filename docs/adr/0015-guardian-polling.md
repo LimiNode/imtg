@@ -20,6 +20,10 @@ A failed task blocks later work on its key in this batch but unrelated keys
 can run. Draining accepted callbacks also covers discard and exceptions.
 Cancellation stops intake; it does not forcibly interrupt a handler.
 
+A permanent application barrier is an explicit completion decision, not
+an exception or a network retry. Reuse the same verified-ID barrier and
+ordered receipts as protocol failures; do not add a second polling loop.
+
 Back off on read failures and overload, honor retry_after, stop on permanent
 configuration/authentication errors. Reset the offset after a confirmed empty
 batch to allow Telegram's random ID after a week of inactivity. Polling and

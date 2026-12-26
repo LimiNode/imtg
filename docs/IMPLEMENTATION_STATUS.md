@@ -104,19 +104,24 @@ in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
 Its F-08 corrective isolates unsupported or malformed records without implicit
 ACK, halves oversized batches down to one and requires explicit owner recovery.
 Topic selection, departure messages and finite ban timestamps are supported.
+The poller can surface a permanent application barrier at the first unconfirmed
+identity without treating a transient handler error as authorization to skip.
 There is no general payment decoder, durable polling cursor or live acceptance.
 
 The dependent Draft shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
 without importing sessions into the headless service. It adds
 [optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
 including transactional moderation, authenticated keyboards and a fenced
-preflight retry before dispatch. A compensating restore is distinct from a
+preflight retry before dispatch. A local yield or expired pre-dispatch lease
+does not spend an external retry. A compensating restore is distinct from a
 trust grant. This is not the general M5 service or a live anti-spam deployment.
 The moderation corrective records bounded replay evidence, distinguishes
 undelivered prompts from human timeouts, requires finite Remove and preserves
 uncertain work for audited offline resolution without bot credentials.
 Read-only replay probes precede lookups; intake-budget overflow is a durable
-per-subject overload decision. Arrival generations are local
+per-subject overload decision. Confirmed approval pairs one join independently
+of trust TTL. Live dispatch ownership fences offline resolution after local
+retirement. Arrival generations are local
 observations only; a remote conditional ban or approval is not available.
 The GM1 application records remain an unreleased draft; old incomplete tuples
 are rejected, not migrated. See [retention and operator requirements](contracts/GUARDIAN_MODERATION.md).

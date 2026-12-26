@@ -35,6 +35,12 @@ a pending decision, not retract an already admitted network call. The same
 distinction applies to earlier remote administrator actions. See the
 [storage and recovery contract](../contracts/GUARDIAN_MODERATION.md).
 
+Local retirement is not proof of network completion. Reserve the exact
+challenge admission in the shared scoped repository before commit and drop
+it on admission failure or physical completion. A short local mutex protects
+only the registry. Operator quiescence is still mandatory across restarts
+and process boundaries. No lease extends remote authority.
+
 Use an exact per-subject replay ring, not an update watermark: keyed handlers
 can finish across a gap. Use reusable auxiliary slots with persisted rotating
 cursors, not first-page retries or an additional scheduler. A generation

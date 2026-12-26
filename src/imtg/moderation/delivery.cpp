@@ -140,6 +140,14 @@ void confirmed(Database& db, NewcomerChallengeRecord& record, Operation operatio
         if (passed && record.policy.trust_ttl) {
             detail::grant(db, record.policy, record.user, now, true, false, record.puzzle.type);
         }
+        if (operation == Operation::Approve) {
+            auto window = db.window(record.user);
+            require(window.start && record.arrival_at <= now, ErrorCode::StorageSerializationFailure);
+            window.joined_at = record.arrival_at;
+            window.join_update = record.source_update_id;
+            window.approved_at = now;
+            db.save(record.user, window);
+        }
         detail::finish(db, record, operation == Operation::Approve
             ? ChallengeStatus::Approved : (passed ? ChallengeStatus::Trusted : ChallengeStatus::Restored), now);
         break;
@@ -198,6 +206,23 @@ void reject(Database& db, Work& work, std::int64_t now)
     }
 }
 
+bool exhausted(const Work& work, std::int64_t now)
+{
+    // An expired pre-dispatch claim can renew the same reserved attempt.
+    return (work.attempts >= max_attempts && work.state != OutboxEffectState::ClaimedBeforeDispatch)
+        || (work.deadline && work.deadline <= now);
+}
+
+void release_attempt(Database& db, Work& work, std::int64_t now)
+{
+    require(work.attempts != 0, ErrorCode::StorageSerializationFailure);
+    --work.attempts;
+    work.state = OutboxEffectState::Pending;
+    work.lease = 0;
+    work.due = now + 1;
+    db.save(work);
+}
+
 void retry(Database& db, Work& work, std::int64_t now, std::uint32_t minimum_delay)
 {
     if (work.attempts >= max_attempts) {
@@ -223,7 +248,7 @@ Result<std::optional<DeliveryTicket>> NewcomerVerificationService::claim(
             if (!work || !ready(*work, now)) {
                 return {};
             }
-            if (work->attempts >= max_attempts || (work->deadline && work->deadline <= now)) {
+            if (exhausted(*work, now)) {
                 reject(db, *work, now);
                 return {};
             }
@@ -243,7 +268,7 @@ Result<std::optional<DeliveryTicket>> NewcomerVerificationService::claim(
                 }
             }
             work->token.value = detail::take(next_storage_revision(work->token.value));
-            ++work->attempts;
+            if (work->state != OutboxEffectState::ClaimedBeforeDispatch) ++work->attempts;
             work->state = OutboxEffectState::ClaimedBeforeDispatch;
             work->lease = now + lease_seconds;
             db.save(*work);
@@ -263,9 +288,20 @@ Result<OutboxEffectState> NewcomerVerificationService::defer(
     });
 }
 
+Result<OutboxEffectState> NewcomerVerificationService::yield_claim(
+    const DeliveryTicket& ticket, std::int64_t now)
+{
+    return detail::transaction<OutboxEffectState>(m_backend, m_scope, [this, &ticket, now](Database& db) {
+        auto work = fenced(db, m_scope, ticket, OutboxEffectState::ClaimedBeforeDispatch, now);
+        release_attempt(db, work, now);
+        return work.state;
+    });
+}
+
 Result<AdmittedEffect> NewcomerVerificationService::admit(const DeliveryTicket& ticket, std::int64_t now)
 {
-    return detail::transaction<AdmittedEffect>(m_backend, m_scope, [this, &ticket, now](Database& db) {
+    bool reserved = false;
+    auto prepare = [this, &ticket, now, &reserved](Database& db) {
         auto work = fenced(db, m_scope, ticket, OutboxEffectState::ClaimedBeforeDispatch, now);
         require(!work.deadline || work.deadline > now, ErrorCode::ExpiredAction);
         data::Request request;
@@ -285,8 +321,29 @@ Result<AdmittedEffect> NewcomerVerificationService::admit(const DeliveryTicket& 
         work.state = OutboxEffectState::DispatchAdmitted;
         work.lease = now + lease_seconds;
         db.save(work);
+        if (!auxiliary(work)) {
+            // Register before publishing the admission. No local mutex spans
+            // writer acquisition, storage commit, HTTP or user code.
+            std::lock_guard<std::mutex> lock(m_repository.m_dispatch_mutex);
+            reserved = m_repository.m_dispatches.emplace(work.id, VerificationRepository::Admission{
+                work.token, work.revision, work.operation}).second;
+            require(reserved, ErrorCode::StorageStaleClaim);
+        }
         return AdmittedEffect{{work.id, work.token, work.revision, m_scope, work.operation}, std::move(request)};
-    });
+    };
+    auto cancel = [&] {
+        if (!reserved) return;
+        std::lock_guard<std::mutex> lock(m_repository.m_dispatch_mutex);
+        m_repository.m_dispatches.erase(ticket.id);
+    };
+    try {
+        auto result = detail::transaction<AdmittedEffect>(m_backend, m_scope, prepare);
+        if (!result) cancel(); // no authorized external call, including an unknown commit
+        return result;
+    } catch (...) {
+        cancel();
+        throw;
+    }
 }
 
 Result<Decision> NewcomerVerificationService::supersede(const DeliveryTicket& ticket, std::int64_t now)
@@ -306,9 +363,22 @@ Result<Decision> NewcomerVerificationService::supersede(const DeliveryTicket& ti
 Result<OutboxEffectState> NewcomerVerificationService::complete(
     const DeliveryTicket& ticket, DeliveryEvidence evidence, std::int64_t now)
 {
+    // Transport has returned, even if an intervening retirement invalidated
+    // the durable ticket. Never release a different generation's dispatch.
+    if (detail::same(ticket.scope, m_scope)) {
+        std::lock_guard<std::mutex> lock(m_repository.m_dispatch_mutex);
+        auto& pending = m_repository.m_dispatches;
+        const auto it = pending.find(ticket.id);
+        if (it != pending.end() && it->second.token == ticket.token
+            && it->second.revision == ticket.revision && it->second.operation == ticket.operation) {
+            pending.erase(it);
+        }
+    }
     return detail::transaction<OutboxEffectState>(m_backend, m_scope, [this, &ticket, evidence, now](Database& db) {
         auto work = fenced(db, m_scope, ticket, OutboxEffectState::DispatchAdmitted, now);
-        if (evidence.outcome == DeliveryOutcome::Retryable) {
+        if (evidence.outcome == DeliveryOutcome::NotStarted) {
+            release_attempt(db, work, now);
+        } else if (evidence.outcome == DeliveryOutcome::Retryable) {
             retry(db, work, now, evidence.retry_after);
         } else if (evidence.outcome == DeliveryOutcome::Rejected) {
             reject(db, work, now);
@@ -350,7 +420,7 @@ Result<Maintenance> NewcomerVerificationService::maintain(
                 quarantine(db, *work, now);
                 ++result.uncertain;
             } else if (ready(*work, now)) {
-                if (work->attempts >= max_attempts || (work->deadline && work->deadline <= now)) {
+                if (exhausted(*work, now)) {
                     reject(db, *work, now);
                 } else {
                     result.ready.push_back(id);

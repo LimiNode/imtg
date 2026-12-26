@@ -85,7 +85,11 @@ Never authorize HTTP from an unconfirmed admission.
 
 Use `processed(update, user, now)` before mutable or expensive rights checks.
 This read-only probe never reserves a slot. The service rechecks the same
-identity in the transaction that commits the decision. For a group message
+identity in the transaction that commits the decision. The ledger proves
+processing of an identity, not its original Disposition. Missing evidence
+outside the replay horizon is an `ExpiredAction` barrier: stop the ordered
+polling prefix for inspection rather than retrying forever or acknowledging.
+For a group message
 track up to 100 subjects independently. If the owner cannot start more
 lookups within its intake budget, `Arrival::preflight_limited` records
 AtCapacity for otherwise eligible arrivals before any permissions are used.
@@ -97,7 +101,11 @@ pending application nor claims a participant was restricted atomically.
 A second post-join notice with the same Telegram timestamp coalesces while
 the reservation is live. When a join retires a pending application (e.g.
 manual approval), retain that observation in the existing admission window
-for at least the maximum delivery time (240 s). An observed subsequent
+for at least the maximum delivery time (240 s). A confirmed Guardian approval
+also stores the request date and ID plus a pending confirmation timestamp
+(an optional sixth window field). The next join in that interval consumes
+it, recording the observed date for the paired notice. This works even with
+zero trust TTL and across service restarts. A new request or observed subsequent
 departure clears it, even in the same second. This is not a permanent
 membership registry. A distinct request ID means a distinct **update** ID
 only. The source update and random challenge identify the observed attempt;
@@ -124,7 +132,15 @@ Inconsistent evidence is a storage error, not permission to repair.
 Journal entries are ordered, not proof of
 remote success. An application must separately authorize the local operator,
 verify current membership and provenance, and supply a nonzero audit reference.
-An admitted call cannot be resolved while live. After an ambiguous commit,
+The owner must stop intake and drain every external operation before offline
+resolution. All live services in a scope must share one repository. Its local
+admission registry rejects resolution for that challenge even if a concurrent
+retirement or lease timeout already marked it Unknown. Call complete only
+after the physical request ends, including cancellation or a lost reply.
+An exact, late completion clears local ownership but cannot undo retirement.
+An abandoned ticket requires a fully drained restart. Neither another
+repository nor a second process observes this local fence. Never open either
+as an alternative to draining the owner. After an ambiguous commit,
 inspect again; do not assume the previous fence is valid.
 
 VerifiedObsolete retires work without declaring success or granting trust.
@@ -195,7 +211,13 @@ pending -> claimed -> admitted -> confirmed, definitely rejected, or unknown
   ambiguous delivery require review, never a repeated sanction. No exactly-once
   or process-crash guarantee follows from an in-memory test or clean MDBX reopen.
 
-Claim and admission leases are 30 seconds; five claims exhaust an operation.
+Claim and admission leases are 30 seconds. A claim reserves one of five
+attempts. An expired pre-dispatch lease renews that reservation with a higher
+token; expiration after dispatch still quarantines the effect. A turn ending
+without an external attempt releases the reservation via `yield_claim`, fences
+the old ticket and delays eligibility by one second. After admission only
+the owner that never invoked the transport may report `NotStarted`. Neither
+local cancellation nor scheduler yield proves non-acceptance after I/O.
 A temporary membership lookup failure can defer a still-live claim before
 admission. It consumes an attempt, fences the old ticket and schedules the
 same bounded backoff as proven non-acceptance. An admitted request cannot
