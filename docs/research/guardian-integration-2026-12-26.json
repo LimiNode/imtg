@@ -1,0 +1,4627 @@
+{
+  "date": "2026-12-26",
+  "repository": "LimiNode/imtg",
+  "scope": "Qualification only; no release or live trial",
+  "initialMain": "14db35ab78f936de97519841d1586bd26afd1722",
+  "initialHeads": {
+    "53": "e2124c122d2fe944c5b00c53ed5175aa1847b9a2",
+    "54": "398f2fe5b9cdac640e7a207d6027bd38586ae6b5",
+    "55": "83c25327ba22be04239820e07205716ecb2b84fe",
+    "56": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+    "57": "f5404a53688afc4c84505e5a05d0378e0d230b42",
+    "58": "27f1f8632bc9764a2076a1bf8098f559acd19596"
+  },
+  "baselineReview": "https://github.com/LimiNode/imtg/blob/5ecb4c41d98c500bd5c9c2b1791138e3621dcf61/docs/research/guardian-acceptance-2026-12-26.md",
+  "merged": {
+    "53": {
+      "parents": [
+        "d9d854367ea41f66b6883d3bde33868698b99e82",
+        "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4"
+      ],
+      "sha": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "tree": "18ab6d5b03162f5be11149593ab2d20fed69f141"
+    },
+    "56": {
+      "parents": [
+        "14db35ab78f936de97519841d1586bd26afd1722",
+        "98d2b3d93c1b93e4377c00f9cde4464b0d52e429"
+      ],
+      "sha": "d9d854367ea41f66b6883d3bde33868698b99e82",
+      "tree": "2214f28637231c32831b3fc6160aaffc37f586e3",
+      "review": {
+        "commit_id": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+        "id": 6513798571,
+        "state": "COMMENTED",
+        "submitted_at": "2026-12-26T10:11:30Z"
+      }
+    }
+  },
+  "updatedHeads": {
+    "53": {
+      "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+      "tree": "18ab6d5b03162f5be11149593ab2d20fed69f141",
+      "parents": [
+        "e2124c122d2fe944c5b00c53ed5175aa1847b9a2",
+        "d9d854367ea41f66b6883d3bde33868698b99e82"
+      ],
+      "base": "d9d854367ea41f66b6883d3bde33868698b99e82",
+      "ref": "feat/guardian-protocol"
+    },
+    "54": {
+      "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "tree": "eabef765bb80a64f9b237696b9eee7727fcbf1a5",
+      "parents": [
+        "6d01a16568b19e638de4e4ab9654e488626f5d1c"
+      ],
+      "base": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "ref": "feat/guardian-moderation"
+    },
+    "55": {
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "tree": "2a50c1a1e6b23034773283a52965d4f63f51d0ae",
+      "parents": [
+        "a3a31083818622e2539da8f5366516fc9aabb12c"
+      ],
+      "base": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "ref": "feat/guardian-bot"
+    },
+    "57": {
+      "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "tree": "d8228384d697e634b27029ac4cfdcf45925f6de4",
+      "parents": [
+        "3265def55fbd601e1d628eb009dbcd09f099fcd4",
+        "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47"
+      ],
+      "base": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "ref": "refactor/mdbx-table-reuse"
+    }
+  },
+  "githubTestMerges": {
+    "54": {
+      "parents": [
+        "b2c186f5c05d328b920489a854bb14809e0c12e8",
+        "12a48bf696fe89e7713c3e79a37333f278a934c9"
+      ],
+      "sha": "223800740eb34364bf6d1a1493759b86aa108140",
+      "tree": "eabef765bb80a64f9b237696b9eee7727fcbf1a5",
+      "associations": [
+        {
+          "event": "pull_request",
+          "head_sha": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+          "id": 51942249223,
+          "pull_requests": [
+            {
+              "base": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "number": 54
+            }
+          ]
+        },
+        {
+          "event": "pull_request",
+          "head_sha": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+          "id": 51942249239,
+          "pull_requests": [
+            {
+              "base": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "number": 54
+            }
+          ]
+        }
+      ]
+    },
+    "55": {
+      "parents": [
+        "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "1457c9e82404e6b05c0c195fac8e0b46b0386f6b"
+      ],
+      "sha": "a441e20d1524ad6da776605b3c158960df383551",
+      "tree": "2a50c1a1e6b23034773283a52965d4f63f51d0ae",
+      "associations": [
+        {
+          "event": "pull_request",
+          "head_sha": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+          "id": 51942545620,
+          "pull_requests": [
+            {
+              "base": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+              "number": 55
+            }
+          ]
+        },
+        {
+          "event": "pull_request",
+          "head_sha": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+          "id": 51942545689,
+          "pull_requests": [
+            {
+              "base": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+              "number": 55
+            }
+          ]
+        }
+      ]
+    },
+    "57": {
+      "parents": [
+        "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+        "b2c186f5c05d328b920489a854bb14809e0c12e8"
+      ],
+      "sha": "681ce32f130c98df89a575c5297bd789f72106b9",
+      "tree": "d8228384d697e634b27029ac4cfdcf45925f6de4",
+      "associations": [
+        {
+          "event": "pull_request",
+          "head_sha": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+          "id": 51942119208,
+          "pull_requests": [
+            {
+              "base": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "number": 57
+            }
+          ]
+        },
+        {
+          "event": "pull_request",
+          "head_sha": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+          "id": 51942119196,
+          "pull_requests": [
+            {
+              "base": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "number": 57
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "comparison": {
+    "old": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+    "oldTree": "0264dcfa8ea3eb3ae9b9b99c24a62f5c9deea6d0",
+    "current": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+    "link": "https://github.com/LimiNode/imtg/compare/27f1f8632bc9764a2076a1bf8098f559acd19596..1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+    "oldNotAncestor": true,
+    "verifiedAncestors": [
+      "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "e2124c122d2fe944c5b00c53ed5175aa1847b9a2",
+      "398f2fe5b9cdac640e7a207d6027bd38586ae6b5",
+      "83c25327ba22be04239820e07205716ecb2b84fe",
+      "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+      "f5404a53688afc4c84505e5a05d0378e0d230b42"
+    ],
+    "numstat": [
+      {
+        "path": "AGENTS.md",
+        "additions": 7,
+        "deletions": 5
+      },
+      {
+        "path": "docs/GUARDIAN_VERIFICATION_PLAN.md",
+        "additions": 20,
+        "deletions": 7
+      },
+      {
+        "path": "docs/IMPLEMENTATION_STATUS.md",
+        "additions": 19,
+        "deletions": 13
+      },
+      {
+        "path": "docs/adr/0006-m2d-mdbx-storage-adapter.md",
+        "additions": 21,
+        "deletions": 6
+      },
+      {
+        "path": "docs/contracts/STORAGE.md",
+        "additions": 18,
+        "deletions": 6
+      },
+      {
+        "path": "docs/guides/dependencies.md",
+        "additions": 19,
+        "deletions": 0
+      },
+      {
+        "path": "docs/research/mdbx-table-reuse.md",
+        "additions": 36,
+        "deletions": 2
+      },
+      {
+        "path": "examples/guardian-bot/CMakeLists.txt",
+        "additions": 4,
+        "deletions": 0
+      },
+      {
+        "path": "external/README.md",
+        "additions": 7,
+        "deletions": 1
+      },
+      {
+        "path": "src/imtg/storage/mdbx_storage.cpp",
+        "additions": 44,
+        "deletions": 9
+      },
+      {
+        "path": "src/imtg/storage/mdbx_storage.hpp",
+        "additions": 2,
+        "deletions": 0
+      },
+      {
+        "path": "tests/mdbx_lifecycle_tests.cpp",
+        "additions": 81,
+        "deletions": 21
+      },
+      {
+        "path": "tests/mdbx_process_tests.cmake",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "tests/mdbx_storage_tests.cpp",
+        "additions": 87,
+        "deletions": 0
+      }
+    ],
+    "replayed": [
+      {
+        "source": "cb4cff76a4a5dbae495a1975d2f5dc644252fbd0",
+        "destination": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "stablePatchId": "8330780d0156f2e4eb1d7ecda0f5ed84850d942c"
+      },
+      {
+        "source": "3f6076fdb1ecefe63c04096393d19e22815c8050",
+        "destination": "a3a31083818622e2539da8f5366516fc9aabb12c",
+        "stablePatchId": "f013182c2254e91c78b03a382d642b584ccbd652"
+      }
+    ]
+  },
+  "providers": {
+    "main": {
+      "external/kurlyk": "509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d",
+      "external/libmdbx": "5315e9905b525a0a183b76fc787317c51076f944",
+      "external/mdbx-containers": "4ab32b5eab3cdfce95d1a6c0f05f566019793ec4"
+    },
+    "candidate": {
+      "external/Simple-Web-Server": "546895a93a29062bb178367b46c7afb72da9881e",
+      "external/Simple-WebSocket-Server": "de7cb7c39edd6b4178adcc3f5f17d219720b3cdb",
+      "external/asio": "03cf5f86a780dd102f1cdd3a59d1244d12143e46",
+      "external/curl-win64-mingw": "5a639c3fbe1c322a9048f4d54f66ba48f48a2d7d",
+      "external/json": "b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee",
+      "external/kurlyk": "509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d",
+      "external/libmdbx": "5315e9905b525a0a183b76fc787317c51076f944",
+      "external/log-it-cpp": "659c38eef86cb3cbab448fb76852641830a89430",
+      "external/mdbx-containers": "b0c5aa0baab5291cef8fbe67cc7e47f93b316033",
+      "external/openssl-win64": "d7528b3ade4da0ab445c8bdb34b65907595d27f5",
+      "external/time-shield-cpp": "d5f1203f24341e4146af35d5bb36e762056d181f"
+    },
+    "probeSources": [
+      {
+        "name": "kurlyk",
+        "sha": "8f7b92343b6301a025c3a44b76668972ccdac4cd",
+        "count": 86,
+        "observed": 86,
+        "mismatch": []
+      },
+      {
+        "name": "mdbx-containers",
+        "sha": "579c4c763ef9734a6ed554e7b90ee3b7c9052ca3",
+        "count": 144,
+        "observed": 144,
+        "mismatch": []
+      }
+    ],
+    "upstream": {
+      "kurlyk/releases?per_page=5": [
+        {
+          "draft": false,
+          "prerelease": false,
+          "published_at": "2026-12-18T05:16:22Z",
+          "tag_name": "v1.2.0"
+        },
+        {
+          "draft": false,
+          "prerelease": false,
+          "published_at": "2026-10-10T00:03:17Z",
+          "tag_name": "v1.1.1"
+        },
+        {
+          "draft": false,
+          "prerelease": false,
+          "published_at": "2026-09-22T18:41:23Z",
+          "tag_name": "v1.1.0"
+        }
+      ],
+      "kurlyk/tags?per_page=6": [
+        {
+          "name": "v1.2.0",
+          "sha": "509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d"
+        },
+        {
+          "name": "v1.1.1",
+          "sha": "b62cd53f672c47b74bb14d762ea9dc59a9df19ce"
+        },
+        {
+          "name": "v1.1.0",
+          "sha": "db73f20592d510db3b2c69da817b24171bf6e19c"
+        },
+        {
+          "name": "v1.0.1",
+          "sha": "2c802b98b247e44d9287fd711a263ba733dc3264"
+        },
+        {
+          "name": "v1.0.0",
+          "sha": "87f701ccee5343d3aae97ee07133fe644b665564"
+        }
+      ],
+      "kurlyk/commits/main": {
+        "message": "Enhance README with Kurlyk introduction\n\nAdded a brief introduction to Kurlyk in the README.",
+        "sha": "affd9052f1ce388e6b411df10ac43814f0395682"
+      },
+      "mdbx-containers/releases?per_page=5": [],
+      "mdbx-containers/tags?per_page=6": [
+        {
+          "name": "v1.0.1",
+          "sha": "1cc8ab7d9f568e77f710404163305bfa951ad8aa"
+        },
+        {
+          "name": "v1.0.0",
+          "sha": "9ec2797ad86e26d5e4e7ef51adc5cb6e36f5da88"
+        }
+      ],
+      "mdbx-containers/commits/main": {
+        "message": "fix(storage): reject noncanonical numeric key ranks on decode (#368)\n\nCheck integer domains and floating-point ranks before narrowing without changing valid key encoding, order or DBI flags. Qualified all 19 CI jobs and Archcheck at d0bddb46 on top of #367.",
+        "sha": "579c4c763ef9734a6ed554e7b90ee3b7c9052ca3"
+      },
+      "kurlyk/pulls/64": {
+        "draft": false,
+        "head": "8f7b92343b6301a025c3a44b76668972ccdac4cd",
+        "merge_commit_sha": "75833a391371395150c3ad1fdf6337e6f22bb85c",
+        "merged_at": null,
+        "state": "open"
+      }
+    }
+  },
+  "validation": {
+    "ok": false,
+    "total": 274,
+    "pending": [
+      [
+        51940898720,
+        "queued"
+      ],
+      [
+        51942114866,
+        "queued"
+      ],
+      [
+        51942114856,
+        "queued"
+      ],
+      [
+        51942249239,
+        "queued"
+      ],
+      [
+        51942244451,
+        "queued"
+      ],
+      [
+        51942244422,
+        "queued"
+      ],
+      [
+        51942545620,
+        "queued"
+      ],
+      [
+        51942538439,
+        "queued"
+      ]
+    ],
+    "count": 288,
+    "earlierNonSuccess": 8,
+    "unconfirmed": []
+  },
+  "actions": {
+    "p56": [
+      {
+        "id": 50657397238,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/50657397238",
+        "event": "pull_request",
+        "workflow": "ci",
+        "head": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+        "branch": "fix/runtime-capture-retirement",
+        "created": "2026-12-20T17:33:44Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "156312298278",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:33:53Z",
+            "completedAt": "2026-12-20T17:34:21Z"
+          },
+          {
+            "id": "156312298529",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:35:25Z",
+            "completedAt": "2026-12-20T17:46:05Z"
+          },
+          {
+            "id": "156312298578",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:35:31Z",
+            "completedAt": "2026-12-20T17:37:03Z"
+          },
+          {
+            "id": "156312298601",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:41:04Z",
+            "completedAt": "2026-12-20T17:45:58Z"
+          },
+          {
+            "id": "156312298615",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:34:22Z",
+            "completedAt": "2026-12-20T17:39:57Z"
+          },
+          {
+            "id": "156312298659",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:38:09Z",
+            "completedAt": "2026-12-20T17:43:23Z"
+          },
+          {
+            "id": "156312298664",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:43:46Z",
+            "completedAt": "2026-12-20T17:47:45Z"
+          },
+          {
+            "id": "156312298685",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:43:25Z",
+            "completedAt": "2026-12-20T17:48:20Z"
+          },
+          {
+            "id": "156312298735",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:35:47Z",
+            "completedAt": "2026-12-20T17:39:53Z"
+          },
+          {
+            "id": "156312298738",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:40:03Z",
+            "completedAt": "2026-12-20T17:44:24Z"
+          },
+          {
+            "id": "156312298750",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:44:17Z",
+            "completedAt": "2026-12-20T17:46:26Z"
+          },
+          {
+            "id": "156312298762",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:43:42Z",
+            "completedAt": "2026-12-20T17:45:16Z"
+          },
+          {
+            "id": "156312298764",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:43:33Z",
+            "completedAt": "2026-12-20T17:45:48Z"
+          },
+          {
+            "id": "156312298775",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:41:02Z",
+            "completedAt": "2026-12-20T17:46:01Z"
+          },
+          {
+            "id": "156312298786",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:43:24Z",
+            "completedAt": "2026-12-20T17:48:37Z"
+          },
+          {
+            "id": "156312298815",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:43:30Z",
+            "completedAt": "2026-12-20T17:46:57Z"
+          },
+          {
+            "id": "156312298844",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:45:47Z",
+            "completedAt": "2026-12-20T17:48:06Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 50657397050,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/50657397050",
+        "event": "pull_request",
+        "workflow": "kurlyk-adapter",
+        "head": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+        "branch": "fix/runtime-capture-retirement",
+        "created": "2026-12-20T17:33:44Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "156312297883",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:38:07Z",
+            "completedAt": "2026-12-20T17:44:20Z"
+          },
+          {
+            "id": "156312297997",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:35:24Z",
+            "completedAt": "2026-12-20T17:38:06Z"
+          },
+          {
+            "id": "156312298026",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:37:10Z",
+            "completedAt": "2026-12-20T17:40:01Z"
+          },
+          {
+            "id": "156312298088",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:37:02Z",
+            "completedAt": "2026-12-20T17:39:35Z"
+          },
+          {
+            "id": "156312298097",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:38:01Z",
+            "completedAt": "2026-12-20T17:41:01Z"
+          },
+          {
+            "id": "156312298106",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:39:52Z",
+            "completedAt": "2026-12-20T17:42:02Z"
+          },
+          {
+            "id": "156312298168",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:38:28Z",
+            "completedAt": "2026-12-20T17:42:08Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 50657388094,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/50657388094",
+        "event": "push",
+        "workflow": "ci",
+        "head": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+        "branch": "fix/runtime-capture-retirement",
+        "created": "2026-12-20T17:33:39Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "156312269520",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:34:44Z",
+            "completedAt": "2026-12-20T17:35:05Z"
+          },
+          {
+            "id": "156312269788",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:37:05Z",
+            "completedAt": "2026-12-20T17:41:38Z"
+          },
+          {
+            "id": "156312269810",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:42:45Z",
+            "completedAt": "2026-12-20T17:46:03Z"
+          },
+          {
+            "id": "156312269822",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:39:41Z",
+            "completedAt": "2026-12-20T17:42:39Z"
+          },
+          {
+            "id": "156312269830",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:39:44Z",
+            "completedAt": "2026-12-20T17:41:58Z"
+          },
+          {
+            "id": "156312269835",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:39:59Z",
+            "completedAt": "2026-12-20T17:45:52Z"
+          },
+          {
+            "id": "156312269844",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:41:57Z",
+            "completedAt": "2026-12-20T17:43:44Z"
+          },
+          {
+            "id": "156312269854",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:41:59Z",
+            "completedAt": "2026-12-20T17:43:17Z"
+          },
+          {
+            "id": "156312269860",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:42:15Z",
+            "completedAt": "2026-12-20T17:44:22Z"
+          },
+          {
+            "id": "156312269871",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:34:29Z",
+            "completedAt": "2026-12-20T17:42:48Z"
+          },
+          {
+            "id": "156312269874",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:42:04Z",
+            "completedAt": "2026-12-20T17:46:28Z"
+          },
+          {
+            "id": "156312269917",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:40:04Z",
+            "completedAt": "2026-12-20T17:43:31Z"
+          },
+          {
+            "id": "156312269921",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:42:00Z",
+            "completedAt": "2026-12-20T17:46:58Z"
+          },
+          {
+            "id": "156312269927",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:42:54Z",
+            "completedAt": "2026-12-20T17:48:10Z"
+          },
+          {
+            "id": "156312269931",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:39:48Z",
+            "completedAt": "2026-12-20T17:44:47Z"
+          },
+          {
+            "id": "156312269960",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:36:02Z",
+            "completedAt": "2026-12-20T17:43:36Z"
+          },
+          {
+            "id": "156312269963",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:43:07Z",
+            "completedAt": "2026-12-20T17:45:45Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 50657388097,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/50657388097",
+        "event": "push",
+        "workflow": "kurlyk-adapter",
+        "head": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+        "branch": "fix/runtime-capture-retirement",
+        "created": "2026-12-20T17:33:39Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "156312269613",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:35:29Z",
+            "completedAt": "2026-12-20T17:37:46Z"
+          },
+          {
+            "id": "156312269778",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:35:39Z",
+            "completedAt": "2026-12-20T17:38:27Z"
+          },
+          {
+            "id": "156312269821",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:36:56Z",
+            "completedAt": "2026-12-20T17:39:35Z"
+          },
+          {
+            "id": "156312269834",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:36:55Z",
+            "completedAt": "2026-12-20T17:41:51Z"
+          },
+          {
+            "id": "156312269884",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:37:52Z",
+            "completedAt": "2026-12-20T17:40:59Z"
+          },
+          {
+            "id": "156312269895",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:38:02Z",
+            "completedAt": "2026-12-20T17:43:24Z"
+          },
+          {
+            "id": "156312269919",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-20T17:38:02Z",
+            "completedAt": "2026-12-20T17:39:43Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      }
+    ],
+    "m56": [
+      {
+        "id": 51935019017,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51935019017",
+        "event": "push",
+        "workflow": "kurlyk-adapter",
+        "head": "d9d854367ea41f66b6883d3bde33868698b99e82",
+        "branch": "main",
+        "created": "2026-12-26T10:31:05Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160572478962",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:08Z",
+            "completedAt": "2026-12-26T10:34:47Z"
+          },
+          {
+            "id": "160572479208",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:36:08Z",
+            "completedAt": "2026-12-26T10:39:17Z"
+          },
+          {
+            "id": "160572479297",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:27Z",
+            "completedAt": "2026-12-26T10:34:18Z"
+          },
+          {
+            "id": "160572479302",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:32:57Z"
+          },
+          {
+            "id": "160572479303",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:41:09Z",
+            "completedAt": "2026-12-26T10:43:51Z"
+          },
+          {
+            "id": "160572479333",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:08Z",
+            "completedAt": "2026-12-26T10:37:10Z"
+          },
+          {
+            "id": "160572479362",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:33:57Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51935019090,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51935019090",
+        "event": "push",
+        "workflow": "ci",
+        "head": "d9d854367ea41f66b6883d3bde33868698b99e82",
+        "branch": "main",
+        "created": "2026-12-26T10:31:05Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160572479417",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:31:53Z"
+          },
+          {
+            "id": "160572479719",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:12Z",
+            "completedAt": "2026-12-26T10:36:13Z"
+          },
+          {
+            "id": "160572479764",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:34:28Z"
+          },
+          {
+            "id": "160572479805",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:34:48Z"
+          },
+          {
+            "id": "160572479816",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:36:05Z"
+          },
+          {
+            "id": "160572479862",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:32:16Z"
+          },
+          {
+            "id": "160572479882",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:08Z",
+            "completedAt": "2026-12-26T10:35:38Z"
+          },
+          {
+            "id": "160572479894",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:09Z",
+            "completedAt": "2026-12-26T10:34:23Z"
+          },
+          {
+            "id": "160572479898",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:32:15Z",
+            "completedAt": "2026-12-26T10:37:24Z"
+          },
+          {
+            "id": "160572479900",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:44:25Z",
+            "completedAt": "2026-12-26T10:48:07Z"
+          },
+          {
+            "id": "160572479932",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:13Z",
+            "completedAt": "2026-12-26T10:33:58Z"
+          },
+          {
+            "id": "160572479934",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:32:18Z",
+            "completedAt": "2026-12-26T10:37:25Z"
+          },
+          {
+            "id": "160572479944",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:23Z",
+            "completedAt": "2026-12-26T10:33:08Z"
+          },
+          {
+            "id": "160572479981",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:55Z",
+            "completedAt": "2026-12-26T10:42:05Z"
+          },
+          {
+            "id": "160572480070",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:36:09Z",
+            "completedAt": "2026-12-26T10:38:02Z"
+          },
+          {
+            "id": "160572480090",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:31:11Z",
+            "completedAt": "2026-12-26T10:34:13Z"
+          },
+          {
+            "id": "160572480122",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:32:59Z",
+            "completedAt": "2026-12-26T10:36:29Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      }
+    ],
+    "p53": [
+      {
+        "id": 51937107938,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51937107938",
+        "event": "pull_request",
+        "workflow": "kurlyk-adapter",
+        "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+        "branch": "feat/guardian-protocol",
+        "created": "2026-12-26T10:50:38Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160579062266",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:52:41Z",
+            "completedAt": "2026-12-26T10:56:15Z"
+          },
+          {
+            "id": "160579062510",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:52:52Z",
+            "completedAt": "2026-12-26T10:54:55Z"
+          },
+          {
+            "id": "160579062537",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:59:22Z",
+            "completedAt": "2026-12-26T11:02:50Z"
+          },
+          {
+            "id": "160579062543",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:54:53Z",
+            "completedAt": "2026-12-26T10:57:01Z"
+          },
+          {
+            "id": "160579062568",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:53:44Z",
+            "completedAt": "2026-12-26T10:59:55Z"
+          },
+          {
+            "id": "160579062606",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:55:16Z",
+            "completedAt": "2026-12-26T11:00:37Z"
+          },
+          {
+            "id": "160579062671",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:53:29Z",
+            "completedAt": "2026-12-26T10:56:28Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51937108053,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51937108053",
+        "event": "pull_request",
+        "workflow": "ci",
+        "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+        "branch": "feat/guardian-protocol",
+        "created": "2026-12-26T10:50:38Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160579062576",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:52:58Z",
+            "completedAt": "2026-12-26T10:54:19Z"
+          },
+          {
+            "id": "160579062669",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:53:12Z",
+            "completedAt": "2026-12-26T10:56:57Z"
+          },
+          {
+            "id": "160579062692",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:54:02Z",
+            "completedAt": "2026-12-26T10:57:44Z"
+          },
+          {
+            "id": "160579062706",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:56:16Z",
+            "completedAt": "2026-12-26T10:59:06Z"
+          },
+          {
+            "id": "160579062720",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:55:53Z",
+            "completedAt": "2026-12-26T10:58:34Z"
+          },
+          {
+            "id": "160579062732",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:55:14Z",
+            "completedAt": "2026-12-26T10:59:53Z"
+          },
+          {
+            "id": "160579062742",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:56:43Z",
+            "completedAt": "2026-12-26T10:58:28Z"
+          },
+          {
+            "id": "160579062748",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:53:57Z",
+            "completedAt": "2026-12-26T10:58:37Z"
+          },
+          {
+            "id": "160579062749",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:55:42Z",
+            "completedAt": "2026-12-26T11:00:01Z"
+          },
+          {
+            "id": "160579062753",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:57:03Z",
+            "completedAt": "2026-12-26T10:59:42Z"
+          },
+          {
+            "id": "160579062761",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:55:37Z",
+            "completedAt": "2026-12-26T10:56:01Z"
+          },
+          {
+            "id": "160579062776",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:55:03Z",
+            "completedAt": "2026-12-26T10:59:09Z"
+          },
+          {
+            "id": "160579062780",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:55:47Z",
+            "completedAt": "2026-12-26T10:58:42Z"
+          },
+          {
+            "id": "160579062789",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:56:02Z",
+            "completedAt": "2026-12-26T11:02:48Z"
+          },
+          {
+            "id": "160579062807",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:57:02Z",
+            "completedAt": "2026-12-26T11:00:42Z"
+          },
+          {
+            "id": "160579062855",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:56:02Z",
+            "completedAt": "2026-12-26T11:03:46Z"
+          },
+          {
+            "id": "160579062890",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:57:47Z",
+            "completedAt": "2026-12-26T11:02:01Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51937102576,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51937102576",
+        "event": "push",
+        "workflow": "kurlyk-adapter",
+        "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+        "branch": "feat/guardian-protocol",
+        "created": "2026-12-26T10:50:35Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160579045295",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:41Z",
+            "completedAt": "2026-12-26T10:53:43Z"
+          },
+          {
+            "id": "160579045598",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:39Z",
+            "completedAt": "2026-12-26T10:52:48Z"
+          },
+          {
+            "id": "160579045603",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:38Z",
+            "completedAt": "2026-12-26T10:52:46Z"
+          },
+          {
+            "id": "160579045655",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:42Z",
+            "completedAt": "2026-12-26T10:53:24Z"
+          },
+          {
+            "id": "160579045707",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:51:29Z",
+            "completedAt": "2026-12-26T10:57:17Z"
+          },
+          {
+            "id": "160579045719",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:38Z",
+            "completedAt": "2026-12-26T10:55:46Z"
+          },
+          {
+            "id": "160579045745",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:52:08Z",
+            "completedAt": "2026-12-26T10:56:00Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51937102540,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51937102540",
+        "event": "push",
+        "workflow": "ci",
+        "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+        "branch": "feat/guardian-protocol",
+        "created": "2026-12-26T10:50:35Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 2,
+        "jobs": [
+          {
+            "id": "160585305867",
+            "name": "sanitizers",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:40Z",
+            "completedAt": "2026-12-26T10:54:51Z"
+          },
+          {
+            "id": "160585306829",
+            "name": "combined (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:41Z",
+            "completedAt": "2026-12-26T10:55:40Z"
+          },
+          {
+            "id": "160585306468",
+            "name": "core-only",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:48Z",
+            "completedAt": "2026-12-26T10:52:01Z"
+          },
+          {
+            "id": "160585360823",
+            "name": "combined (Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:42Z",
+            "completedAt": "2026-12-26T10:55:14Z"
+          },
+          {
+            "id": "160585344511",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:41Z",
+            "completedAt": "2026-12-26T10:54:00Z"
+          },
+          {
+            "id": "160585307104",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:53Z",
+            "completedAt": "2026-12-26T10:54:58Z"
+          },
+          {
+            "id": "160585353485",
+            "name": "documentation",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:42Z",
+            "completedAt": "2026-12-26T10:51:27Z"
+          },
+          {
+            "id": "160585307065",
+            "name": "build (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:37Z",
+            "completedAt": "2026-12-26T10:55:45Z"
+          },
+          {
+            "id": "160585306770",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:38Z",
+            "completedAt": "2026-12-26T10:52:52Z"
+          },
+          {
+            "id": "160585307033",
+            "name": "build (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:38Z",
+            "completedAt": "2026-12-26T10:52:35Z"
+          },
+          {
+            "id": "160585307187",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:39Z",
+            "completedAt": "2026-12-26T10:55:31Z"
+          },
+          {
+            "id": "160585347636",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:37Z",
+            "completedAt": "2026-12-26T10:53:52Z"
+          },
+          {
+            "id": "160585357890",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:41Z",
+            "completedAt": "2026-12-26T10:52:36Z"
+          },
+          {
+            "id": "160585306820",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:52:38Z",
+            "completedAt": "2026-12-26T10:58:42Z"
+          },
+          {
+            "id": "160585306583",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:37Z",
+            "completedAt": "2026-12-26T10:57:40Z"
+          },
+          {
+            "id": "160585307137",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T10:50:41Z",
+            "completedAt": "2026-12-26T10:53:05Z"
+          },
+          {
+            "id": "160585305868",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:19:07Z",
+            "completedAt": "2026-12-26T11:24:35Z"
+          }
+        ],
+        "earlierNonSuccess": [
+          {
+            "id": "160579045755",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T10:50:35Z",
+            "completedAt": "2026-12-26T11:07:48Z",
+            "diagnostic": {
+              "id": "160579045755",
+              "run": 51937102540,
+              "event": "push",
+              "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+              "name": "mdbx (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T11:07:48Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "m53": [
+      {
+        "id": 51940898720,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51940898720",
+        "event": "push",
+        "workflow": "kurlyk-adapter",
+        "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+        "branch": "main",
+        "created": "2026-12-26T11:25:35Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 2,
+        "jobs": [
+          {
+            "id": "160596352101",
+            "name": "windows-mingw (Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:38Z",
+            "completedAt": "2026-12-26T11:30:38Z"
+          },
+          {
+            "id": "160596303038",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:42Z",
+            "completedAt": "2026-12-26T11:28:34Z"
+          },
+          {
+            "id": "160596301023",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T11:41:23Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160596333015",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:43Z",
+            "completedAt": "2026-12-26T11:28:23Z"
+          },
+          {
+            "id": "160596335096",
+            "name": "windows-mingw (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:38Z",
+            "completedAt": "2026-12-26T11:31:02Z"
+          },
+          {
+            "id": "160596301309",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:57:06Z",
+            "completedAt": "2026-12-26T12:59:58Z"
+          },
+          {
+            "id": "160596333078",
+            "name": "sanitizers",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:43Z",
+            "completedAt": "2026-12-26T11:29:29Z"
+          }
+        ],
+        "earlierNonSuccess": [
+          {
+            "id": "160590975546",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:25:36Z",
+            "completedAt": "2026-12-26T11:40:37Z",
+            "diagnostic": {
+              "id": "160590975546",
+              "run": 51940898720,
+              "event": "push",
+              "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T11:40:37Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          },
+          {
+            "id": "160590975579",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:25:36Z",
+            "completedAt": "2026-12-26T11:41:03Z",
+            "diagnostic": {
+              "id": "160590975579",
+              "run": 51940898720,
+              "event": "push",
+              "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+              "name": "unix (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T11:41:03Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": 51940898693,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51940898693",
+        "event": "push",
+        "workflow": "ci",
+        "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+        "branch": "main",
+        "created": "2026-12-26T11:25:35Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160590975450",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:41Z",
+            "completedAt": "2026-12-26T11:30:29Z"
+          },
+          {
+            "id": "160590975739",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:38Z",
+            "completedAt": "2026-12-26T11:30:44Z"
+          },
+          {
+            "id": "160590975744",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:42Z",
+            "completedAt": "2026-12-26T11:27:34Z"
+          },
+          {
+            "id": "160590975760",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:50Z",
+            "completedAt": "2026-12-26T11:30:29Z"
+          },
+          {
+            "id": "160590975761",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:30:41Z",
+            "completedAt": "2026-12-26T11:36:03Z"
+          },
+          {
+            "id": "160590975791",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:38Z",
+            "completedAt": "2026-12-26T11:36:18Z"
+          },
+          {
+            "id": "160590975798",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:40:46Z",
+            "completedAt": "2026-12-26T11:44:25Z"
+          },
+          {
+            "id": "160590975799",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:42Z",
+            "completedAt": "2026-12-26T11:29:00Z"
+          },
+          {
+            "id": "160590975800",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:42Z",
+            "completedAt": "2026-12-26T11:29:23Z"
+          },
+          {
+            "id": "160590975830",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:39Z",
+            "completedAt": "2026-12-26T11:28:05Z"
+          },
+          {
+            "id": "160590975831",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:28:40Z",
+            "completedAt": "2026-12-26T11:29:12Z"
+          },
+          {
+            "id": "160590975863",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:25:38Z",
+            "completedAt": "2026-12-26T11:29:30Z"
+          },
+          {
+            "id": "160590975864",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:27:38Z",
+            "completedAt": "2026-12-26T11:28:35Z"
+          },
+          {
+            "id": "160590975890",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:28:40Z",
+            "completedAt": "2026-12-26T11:30:20Z"
+          },
+          {
+            "id": "160590975891",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:28:25Z",
+            "completedAt": "2026-12-26T11:36:30Z"
+          },
+          {
+            "id": "160590975957",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:34:03Z",
+            "completedAt": "2026-12-26T11:36:56Z"
+          },
+          {
+            "id": "160590976370",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:29:17Z",
+            "completedAt": "2026-12-26T11:33:19Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      }
+    ],
+    "p57": [
+      {
+        "id": 51942119208,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942119208",
+        "event": "pull_request",
+        "workflow": "ci",
+        "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+        "branch": "refactor/mdbx-table-reuse",
+        "created": "2026-12-26T11:36:57Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160594788695",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:44:43Z",
+            "completedAt": "2026-12-26T11:49:33Z"
+          },
+          {
+            "id": "160594788924",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:56:51Z",
+            "completedAt": "2026-12-26T12:00:07Z"
+          },
+          {
+            "id": "160594788936",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:46:20Z",
+            "completedAt": "2026-12-26T11:49:57Z"
+          },
+          {
+            "id": "160594788964",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:57:04Z",
+            "completedAt": "2026-12-26T12:01:45Z"
+          },
+          {
+            "id": "160594788978",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:05:45Z",
+            "completedAt": "2026-12-26T12:06:06Z"
+          },
+          {
+            "id": "160594788983",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:47:26Z",
+            "completedAt": "2026-12-26T12:52:17Z"
+          },
+          {
+            "id": "160594788985",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:48:08Z",
+            "completedAt": "2026-12-26T11:50:55Z"
+          },
+          {
+            "id": "160594788986",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:48:22Z",
+            "completedAt": "2026-12-26T11:50:07Z"
+          },
+          {
+            "id": "160594788991",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:00:22Z",
+            "completedAt": "2026-12-26T12:05:36Z"
+          },
+          {
+            "id": "160594789000",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:00:17Z",
+            "completedAt": "2026-12-26T12:04:39Z"
+          },
+          {
+            "id": "160594789003",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:59:04Z",
+            "completedAt": "2026-12-26T12:00:25Z"
+          },
+          {
+            "id": "160594789017",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:01:42Z",
+            "completedAt": "2026-12-26T12:09:05Z"
+          },
+          {
+            "id": "160594789040",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:46:32Z",
+            "completedAt": "2026-12-26T12:49:09Z"
+          },
+          {
+            "id": "160594789119",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:08:48Z",
+            "completedAt": "2026-12-26T12:17:00Z"
+          },
+          {
+            "id": "160594789132",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:06:08Z",
+            "completedAt": "2026-12-26T12:08:06Z"
+          },
+          {
+            "id": "160594789225",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:33:43Z",
+            "completedAt": "2026-12-26T12:39:09Z"
+          },
+          {
+            "id": "160594789234",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:23:00Z",
+            "completedAt": "2026-12-26T12:25:35Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942119196,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942119196",
+        "event": "pull_request",
+        "workflow": "kurlyk-adapter",
+        "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+        "branch": "refactor/mdbx-table-reuse",
+        "created": "2026-12-26T11:36:57Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160594788456",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:38:17Z",
+            "completedAt": "2026-12-26T11:41:57Z"
+          },
+          {
+            "id": "160594788645",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:41:46Z",
+            "completedAt": "2026-12-26T12:44:33Z"
+          },
+          {
+            "id": "160594788711",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:50:52Z",
+            "completedAt": "2026-12-26T11:56:59Z"
+          },
+          {
+            "id": "160594788733",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:47:10Z",
+            "completedAt": "2026-12-26T11:50:50Z"
+          },
+          {
+            "id": "160594788754",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:44:26Z",
+            "completedAt": "2026-12-26T11:46:26Z"
+          },
+          {
+            "id": "160594788778",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:49:59Z",
+            "completedAt": "2026-12-26T11:54:31Z"
+          },
+          {
+            "id": "160594788888",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:40:34Z",
+            "completedAt": "2026-12-26T12:43:42Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942114866,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942114866",
+        "event": "push",
+        "workflow": "ci",
+        "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+        "branch": "refactor/mdbx-table-reuse",
+        "created": "2026-12-26T11:36:54Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160594774422",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:37:02Z",
+            "completedAt": "2026-12-26T11:38:10Z"
+          },
+          {
+            "id": "160594774645",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:40:11Z",
+            "completedAt": "2026-12-26T11:45:56Z"
+          },
+          {
+            "id": "160594774700",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:41:26Z",
+            "completedAt": "2026-12-26T11:44:21Z"
+          },
+          {
+            "id": "160594774703",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:36:55Z",
+            "completedAt": "2026-12-26T13:09:58Z",
+            "diagnostic": {
+              "id": "160594774703",
+              "run": 51942114866,
+              "event": "push",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "name": "build (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T13:09:58Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          },
+          {
+            "id": "160594774730",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:54:10Z",
+            "completedAt": "2026-12-26T11:54:30Z"
+          },
+          {
+            "id": "160594774733",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:45:54Z",
+            "completedAt": "2026-12-26T11:57:01Z"
+          },
+          {
+            "id": "160594774739",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:44:27Z",
+            "completedAt": "2026-12-26T11:52:36Z"
+          },
+          {
+            "id": "160594774742",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:43:22Z",
+            "completedAt": "2026-12-26T11:48:30Z"
+          },
+          {
+            "id": "160594774745",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:06:12Z",
+            "completedAt": "2026-12-26T12:08:32Z"
+          },
+          {
+            "id": "160594774778",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:55:55Z",
+            "completedAt": "2026-12-26T12:00:46Z"
+          },
+          {
+            "id": "160594774780",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T11:36:55Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160594774802",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:56:06Z",
+            "completedAt": "2026-12-26T12:01:06Z"
+          },
+          {
+            "id": "160594774823",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:04:45Z",
+            "completedAt": "2026-12-26T12:08:03Z"
+          },
+          {
+            "id": "160594774838",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:09:41Z",
+            "completedAt": "2026-12-26T12:11:52Z"
+          },
+          {
+            "id": "160594774858",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T11:36:55Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160594774868",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:57:46Z",
+            "completedAt": "2026-12-26T12:01:38Z"
+          },
+          {
+            "id": "160594774939",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:59:43Z",
+            "completedAt": "2026-12-26T12:04:51Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942114856,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942114856",
+        "event": "push",
+        "workflow": "kurlyk-adapter",
+        "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+        "branch": "refactor/mdbx-table-reuse",
+        "created": "2026-12-26T11:36:54Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 2,
+        "jobs": [
+          {
+            "id": "160620932518",
+            "name": "sanitizers",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:41:09Z",
+            "completedAt": "2026-12-26T11:44:52Z"
+          },
+          {
+            "id": "160620973749",
+            "name": "windows-mingw (Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:41:07Z",
+            "completedAt": "2026-12-26T11:47:01Z"
+          },
+          {
+            "id": "160620933064",
+            "name": "windows-mingw (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:49:34Z",
+            "completedAt": "2026-12-26T11:55:53Z"
+          },
+          {
+            "id": "160620984346",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:44:29Z",
+            "completedAt": "2026-12-26T12:47:19Z"
+          },
+          {
+            "id": "160620933029",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:54:13Z",
+            "completedAt": "2026-12-26T11:56:00Z"
+          },
+          {
+            "id": "160620976881",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:48:44Z",
+            "completedAt": "2026-12-26T11:51:33Z"
+          },
+          {
+            "id": "160620931570",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T12:52:51Z",
+            "completedAt": ""
+          }
+        ],
+        "earlierNonSuccess": [
+          {
+            "id": "160594774752",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:36:55Z",
+            "completedAt": "2026-12-26T12:52:03Z",
+            "diagnostic": {
+              "id": "160594774752",
+              "run": 51942114856,
+              "event": "push",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T12:52:03Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "p54": [
+      {
+        "id": 51942249239,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942249239",
+        "event": "pull_request",
+        "workflow": "ci",
+        "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "branch": "feat/guardian-moderation",
+        "created": "2026-12-26T11:38:11Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160595200608",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:43:44Z",
+            "completedAt": "2026-12-26T11:49:27Z"
+          },
+          {
+            "id": "160595200724",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:48:36Z",
+            "completedAt": "2026-12-26T11:49:04Z"
+          },
+          {
+            "id": "160595200749",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:49:29Z",
+            "completedAt": "2026-12-26T11:53:33Z"
+          },
+          {
+            "id": "160595200811",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:51:59Z",
+            "completedAt": "2026-12-26T12:03:08Z"
+          },
+          {
+            "id": "160595200847",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:53:08Z",
+            "completedAt": "2026-12-26T11:57:43Z"
+          },
+          {
+            "id": "160595200849",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "in_progress",
+            "conclusion": "",
+            "startedAt": "2026-12-26T13:14:36Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160595200853",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:01:02Z",
+            "completedAt": "2026-12-26T12:03:00Z"
+          },
+          {
+            "id": "160595200857",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:38:11Z",
+            "completedAt": "2026-12-26T13:04:58Z",
+            "diagnostic": {
+              "id": "160595200857",
+              "run": 51942249239,
+              "event": "pull_request",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "mdbx (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T13:04:58Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          },
+          {
+            "id": "160595200860",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:07:34Z",
+            "completedAt": "2026-12-26T12:11:20Z"
+          },
+          {
+            "id": "160595200864",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:56:00Z",
+            "completedAt": "2026-12-26T12:01:03Z"
+          },
+          {
+            "id": "160595200865",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:02:54Z",
+            "completedAt": "2026-12-26T12:04:08Z"
+          },
+          {
+            "id": "160595200869",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:52:48Z",
+            "completedAt": "2026-12-26T11:59:42Z"
+          },
+          {
+            "id": "160595200874",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:09:13Z",
+            "completedAt": "2026-12-26T12:12:36Z"
+          },
+          {
+            "id": "160595200887",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:11:14Z",
+            "completedAt": "2026-12-26T12:12:56Z"
+          },
+          {
+            "id": "160595200943",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:15:34Z",
+            "completedAt": "2026-12-26T12:19:26Z"
+          },
+          {
+            "id": "160595200951",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:32Z",
+            "completedAt": "2026-12-26T12:22:00Z"
+          },
+          {
+            "id": "160595200980",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T11:38:11Z",
+            "completedAt": ""
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942249223,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942249223",
+        "event": "pull_request",
+        "workflow": "kurlyk-adapter",
+        "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "branch": "feat/guardian-moderation",
+        "created": "2026-12-26T11:38:11Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160595200677",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:55:56Z",
+            "completedAt": "2026-12-26T11:58:47Z"
+          },
+          {
+            "id": "160595200862",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:57:07Z",
+            "completedAt": "2026-12-26T12:03:18Z"
+          },
+          {
+            "id": "160595200885",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:01:35Z",
+            "completedAt": "2026-12-26T12:04:01Z"
+          },
+          {
+            "id": "160595200917",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:19:19Z",
+            "completedAt": "2026-12-26T12:22:41Z"
+          },
+          {
+            "id": "160595200924",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:09:48Z",
+            "completedAt": "2026-12-26T12:13:56Z"
+          },
+          {
+            "id": "160595200957",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:50:12Z",
+            "completedAt": "2026-12-26T11:51:58Z"
+          },
+          {
+            "id": "160595200961",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:13:07Z",
+            "completedAt": "2026-12-26T12:16:27Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942244451,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942244451",
+        "event": "push",
+        "workflow": "kurlyk-adapter",
+        "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "branch": "feat/guardian-moderation",
+        "created": "2026-12-26T11:38:08Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 2,
+        "jobs": [
+          {
+            "id": "160612091925",
+            "name": "windows-mingw (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:41:55Z",
+            "completedAt": "2026-12-26T11:47:02Z"
+          },
+          {
+            "id": "160612084779",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:45:07Z",
+            "completedAt": "2026-12-26T11:47:58Z"
+          },
+          {
+            "id": "160612046613",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 2,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T12:27:22Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160612047644",
+            "name": "sanitizers",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:47:07Z",
+            "completedAt": "2026-12-26T11:49:47Z"
+          },
+          {
+            "id": "160612046467",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T12:27:22Z",
+            "completedAt": "2026-12-26T13:14:33Z",
+            "diagnostic": {
+              "id": "160612046467",
+              "run": 51942244451,
+              "event": "push",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 2,
+              "completedAt": "2026-12-26T13:14:33Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          },
+          {
+            "id": "160612097068",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:51:00Z",
+            "completedAt": "2026-12-26T11:52:46Z"
+          },
+          {
+            "id": "160612093535",
+            "name": "windows-mingw (Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:10:16Z",
+            "completedAt": "2026-12-26T12:16:26Z"
+          }
+        ],
+        "earlierNonSuccess": [
+          {
+            "id": "160595185337",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:38:08Z",
+            "completedAt": "2026-12-26T12:26:37Z",
+            "diagnostic": {
+              "id": "160595185337",
+              "run": 51942244451,
+              "event": "push",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "unix (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T12:26:37Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          },
+          {
+            "id": "160595185378",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:38:08Z",
+            "completedAt": "2026-12-26T12:21:37Z",
+            "diagnostic": {
+              "id": "160595185378",
+              "run": 51942244451,
+              "event": "push",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T12:21:37Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": 51942244422,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942244422",
+        "event": "push",
+        "workflow": "ci",
+        "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "branch": "feat/guardian-moderation",
+        "created": "2026-12-26T11:38:08Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 2,
+        "jobs": [
+          {
+            "id": "160623593101",
+            "name": "combined (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:49:10Z",
+            "completedAt": "2026-12-26T11:55:46Z"
+          },
+          {
+            "id": "160623613378",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:49:10Z",
+            "completedAt": "2026-12-26T11:52:49Z"
+          },
+          {
+            "id": "160623552685",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T13:00:42Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160623553827",
+            "name": "sanitizers",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:01:50Z",
+            "completedAt": "2026-12-26T12:08:40Z"
+          },
+          {
+            "id": "160623592986",
+            "name": "core-only",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:52:42Z",
+            "completedAt": "2026-12-26T11:54:05Z"
+          },
+          {
+            "id": "160623592520",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:54:43Z",
+            "completedAt": "2026-12-26T11:57:05Z"
+          },
+          {
+            "id": "160623616145",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:52:51Z",
+            "completedAt": "2026-12-26T11:55:47Z"
+          },
+          {
+            "id": "160623554094",
+            "name": "documentation",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:05:50Z",
+            "completedAt": "2026-12-26T12:06:36Z"
+          },
+          {
+            "id": "160623596050",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:00:27Z",
+            "completedAt": "2026-12-26T12:11:09Z"
+          },
+          {
+            "id": "160623600328",
+            "name": "combined (Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:58:45Z",
+            "completedAt": "2026-12-26T12:02:49Z"
+          },
+          {
+            "id": "160623610245",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:02:25Z",
+            "completedAt": "2026-12-26T12:08:32Z"
+          },
+          {
+            "id": "160623600254",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:08:08Z",
+            "completedAt": "2026-12-26T12:09:47Z"
+          },
+          {
+            "id": "160623555044",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:25:37Z",
+            "completedAt": "2026-12-26T12:30:42Z"
+          },
+          {
+            "id": "160623612166",
+            "name": "build (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:11:22Z",
+            "completedAt": "2026-12-26T12:16:57Z"
+          },
+          {
+            "id": "160623592226",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:08:35Z",
+            "completedAt": "2026-12-26T12:14:10Z"
+          },
+          {
+            "id": "160623554886",
+            "name": "build (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:40:56Z",
+            "completedAt": "2026-12-26T12:44:10Z"
+          },
+          {
+            "id": "160623554451",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:11:47Z",
+            "completedAt": "2026-12-26T12:14:49Z"
+          }
+        ],
+        "earlierNonSuccess": [
+          {
+            "id": "160595185051",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:38:08Z",
+            "completedAt": "2026-12-26T12:59:09Z",
+            "diagnostic": {
+              "id": "160595185051",
+              "run": 51942244422,
+              "event": "push",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "mdbx (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T12:59:09Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "p55": [
+      {
+        "id": 51942545620,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942545620",
+        "event": "pull_request",
+        "workflow": "ci",
+        "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+        "branch": "feat/guardian-bot",
+        "created": "2026-12-26T11:40:57Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160596149945",
+            "name": "documentation",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:47:55Z",
+            "completedAt": "2026-12-26T11:48:17Z"
+          },
+          {
+            "id": "160596150126",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:48:52Z",
+            "completedAt": "2026-12-26T11:51:20Z"
+          },
+          {
+            "id": "160596150135",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:58:12Z",
+            "completedAt": "2026-12-26T12:04:39Z"
+          },
+          {
+            "id": "160596150173",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:14:16Z",
+            "completedAt": "2026-12-26T12:20:49Z"
+          },
+          {
+            "id": "160596150216",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:10:06Z",
+            "completedAt": "2026-12-26T12:18:32Z"
+          },
+          {
+            "id": "160596150223",
+            "name": "core-only",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:57:06Z",
+            "completedAt": "2026-12-26T11:58:10Z"
+          },
+          {
+            "id": "160596150244",
+            "name": "combined (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:31Z",
+            "completedAt": "2026-12-26T12:20:33Z"
+          },
+          {
+            "id": "160596150245",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:10:15Z",
+            "completedAt": "2026-12-26T12:14:53Z"
+          },
+          {
+            "id": "160596150251",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:48Z",
+            "completedAt": "2026-12-26T12:19:49Z"
+          },
+          {
+            "id": "160596150268",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:31Z",
+            "completedAt": "2026-12-26T12:18:04Z"
+          },
+          {
+            "id": "160596150282",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:40:57Z",
+            "completedAt": "2026-12-26T13:12:41Z",
+            "diagnostic": {
+              "id": "160596150282",
+              "run": 51942545620,
+              "event": "pull_request",
+              "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+              "name": "mdbx (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T13:12:41Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          },
+          {
+            "id": "160596150309",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:14:18Z",
+            "completedAt": "2026-12-26T12:18:59Z"
+          },
+          {
+            "id": "160596150341",
+            "name": "build (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:01:48Z",
+            "completedAt": "2026-12-26T12:05:10Z"
+          },
+          {
+            "id": "160596150366",
+            "name": "combined (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:14:54Z",
+            "completedAt": "2026-12-26T12:20:23Z"
+          },
+          {
+            "id": "160596150381",
+            "name": "build (windows-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:34Z",
+            "completedAt": "2026-12-26T12:21:42Z"
+          },
+          {
+            "id": "160596150408",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T11:40:57Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160596150432",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:13:00Z",
+            "completedAt": "2026-12-26T12:16:42Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942545689,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942545689",
+        "event": "pull_request",
+        "workflow": "kurlyk-adapter",
+        "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+        "branch": "feat/guardian-bot",
+        "created": "2026-12-26T11:40:57Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160596150191",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:54:52Z",
+            "completedAt": "2026-12-26T12:00:58Z"
+          },
+          {
+            "id": "160596150406",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:51:01Z",
+            "completedAt": "2026-12-26T11:53:01Z"
+          },
+          {
+            "id": "160596150414",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:02:22Z",
+            "completedAt": "2026-12-26T13:04:34Z"
+          },
+          {
+            "id": "160596150475",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:43:55Z",
+            "completedAt": "2026-12-26T12:46:30Z"
+          },
+          {
+            "id": "160596150491",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:11:57Z",
+            "completedAt": "2026-12-26T12:16:31Z"
+          },
+          {
+            "id": "160596150527",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:08:13Z",
+            "completedAt": "2026-12-26T12:12:00Z"
+          },
+          {
+            "id": "160596150590",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:08:46Z",
+            "completedAt": "2026-12-26T12:11:45Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942538440,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942538440",
+        "event": "push",
+        "workflow": "kurlyk-adapter",
+        "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+        "branch": "feat/guardian-bot",
+        "created": "2026-12-26T11:40:53Z",
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 1,
+        "jobs": [
+          {
+            "id": "160596127605",
+            "name": "sanitizers",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:41:44Z",
+            "completedAt": "2026-12-26T11:44:38Z"
+          },
+          {
+            "id": "160596127785",
+            "name": "unix (ubuntu-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:44:05Z",
+            "completedAt": "2026-12-26T11:45:52Z"
+          },
+          {
+            "id": "160596127860",
+            "name": "windows-mingw (Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:51:27Z",
+            "completedAt": "2026-12-26T11:55:12Z"
+          },
+          {
+            "id": "160596127878",
+            "name": "unix (ubuntu-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:02:28Z",
+            "completedAt": "2026-12-26T12:05:22Z"
+          },
+          {
+            "id": "160596127895",
+            "name": "windows-mingw (Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:10:42Z",
+            "completedAt": "2026-12-26T12:17:16Z"
+          },
+          {
+            "id": "160596127919",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:10:14Z",
+            "completedAt": "2026-12-26T12:13:00Z"
+          },
+          {
+            "id": "160596127985",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:19:00Z",
+            "completedAt": "2026-12-26T12:21:37Z"
+          }
+        ],
+        "earlierNonSuccess": []
+      },
+      {
+        "id": 51942538439,
+        "url": "https://github.com/LimiNode/imtg/actions/runs/51942538439",
+        "event": "push",
+        "workflow": "ci",
+        "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+        "branch": "feat/guardian-bot",
+        "created": "2026-12-26T11:40:53Z",
+        "status": "queued",
+        "conclusion": "",
+        "attempt": 2,
+        "jobs": [
+          {
+            "id": "160626907260",
+            "name": "sanitizers",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:44:58Z",
+            "completedAt": "2026-12-26T11:50:44Z"
+          },
+          {
+            "id": "160626847072",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:03:07Z",
+            "completedAt": "2026-12-26T12:06:03Z"
+          },
+          {
+            "id": "160626886782",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:50:45Z",
+            "completedAt": "2026-12-26T12:01:40Z"
+          },
+          {
+            "id": "160626846055",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 2,
+            "status": "queued",
+            "conclusion": "",
+            "startedAt": "2026-12-26T13:09:59Z",
+            "completedAt": ""
+          },
+          {
+            "id": "160626902089",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:51:25Z",
+            "completedAt": "2026-12-26T11:54:08Z"
+          },
+          {
+            "id": "160626888498",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:00:18Z",
+            "completedAt": "2026-12-26T12:02:23Z"
+          },
+          {
+            "id": "160626847683",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:41Z",
+            "completedAt": "2026-12-26T12:19:17Z"
+          },
+          {
+            "id": "160626907146",
+            "name": "build (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:44:11Z",
+            "completedAt": "2026-12-26T12:47:24Z"
+          },
+          {
+            "id": "160626882453",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:04:52Z",
+            "completedAt": "2026-12-26T12:08:47Z"
+          },
+          {
+            "id": "160626889575",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:54:31Z",
+            "completedAt": "2026-12-26T12:01:44Z"
+          },
+          {
+            "id": "160626900145",
+            "name": "combined (Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:11:58Z",
+            "completedAt": "2026-12-26T12:16:51Z"
+          },
+          {
+            "id": "160626906499",
+            "name": "core-only",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:08:40Z",
+            "completedAt": "2026-12-26T12:10:13Z"
+          },
+          {
+            "id": "160626880497",
+            "name": "build (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:09:09Z",
+            "completedAt": "2026-12-26T12:14:13Z"
+          },
+          {
+            "id": "160626847746",
+            "name": "documentation",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:10:06Z",
+            "completedAt": "2026-12-26T12:10:40Z"
+          },
+          {
+            "id": "160626847773",
+            "name": "combined (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:12:06Z",
+            "completedAt": "2026-12-26T12:17:48Z"
+          },
+          {
+            "id": "160626847680",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:36:42Z",
+            "completedAt": "2026-12-26T12:40:54Z"
+          },
+          {
+            "id": "160626847880",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:12:41Z",
+            "completedAt": "2026-12-26T12:16:32Z"
+          }
+        ],
+        "earlierNonSuccess": [
+          {
+            "id": "160596127925",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 1,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:40:53Z",
+            "completedAt": "2026-12-26T13:09:37Z",
+            "diagnostic": {
+              "id": "160596127925",
+              "run": 51942538439,
+              "event": "push",
+              "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+              "name": "mdbx (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T13:09:37Z",
+              "runner": "",
+              "status": "completed",
+              "stepCount": 0,
+              "infrastructure": true,
+              "annotations": [
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "rerunRequests": [
+    {
+      "label": "p53",
+      "run": 51937102540,
+      "attempt": 1,
+      "failed": [
+        "160579045755"
+      ],
+      "cmd": "gh run rerun 51937102540 -R LimiNode/imtg --job 160579045755"
+    },
+    {
+      "label": "m53",
+      "run": 51940898720,
+      "attempt": 1,
+      "failed": [
+        "160590975546",
+        "160590975579"
+      ],
+      "cmd": "gh run rerun 51940898720 -R LimiNode/imtg --failed"
+    },
+    {
+      "label": "p54",
+      "run": 51942244451,
+      "attempt": 1,
+      "failed": [
+        "160595185337",
+        "160595185378"
+      ],
+      "cmd": "gh run rerun 51942244451 -R LimiNode/imtg --failed"
+    },
+    {
+      "label": "p57",
+      "run": 51942114856,
+      "attempt": 1,
+      "failed": [
+        "160594774752"
+      ],
+      "cmd": "gh run rerun 51942114856 -R LimiNode/imtg --job 160594774752"
+    },
+    {
+      "label": "p54",
+      "run": 51942244422,
+      "attempt": 1,
+      "failed": [
+        "160595185051"
+      ],
+      "cmd": "gh run rerun 51942244422 -R LimiNode/imtg --job 160595185051"
+    },
+    {
+      "label": "p55",
+      "run": 51942538439,
+      "attempt": 1,
+      "failed": [
+        "160596127925"
+      ],
+      "cmd": "gh run rerun 51942538439 -R LimiNode/imtg --job 160596127925"
+    }
+  ],
+  "selectedCTestOutput": [
+    {
+      "label": "m56",
+      "workflow": "kurlyk-adapter",
+      "event": "push",
+      "run": 51935019017,
+      "job": "160572479362",
+      "name": "sanitizers",
+      "head": "d9d854367ea41f66b6883d3bde33868698b99e82",
+      "rows": [
+        "100% tests passed out of 42"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51935019017/job/160572479362",
+      "latestJobId": "160572479362"
+    },
+    {
+      "label": "m56",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51935019090,
+      "job": "160572479719",
+      "name": "combined (Release)",
+      "head": "d9d854367ea41f66b6883d3bde33868698b99e82",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "43/45 Test #43: imtg_mdbx_storage_tests ...................   Passed    0.07 sec",
+        "44/45 Test #44: imtg_mdbx_Embedding .......................   Passed  120.64 sec",
+        "100% tests passed out of 45",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51935019090/job/160572479719",
+      "latestJobId": "160572479719"
+    },
+    {
+      "label": "p53",
+      "workflow": "ci",
+      "event": "pull_request",
+      "run": 51937108053,
+      "job": "160579062732",
+      "name": "combined (Release)",
+      "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/46 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.50 sec",
+        "44/46 Test #44: imtg_mdbx_storage_tests ...................   Passed    0.03 sec",
+        "45/46 Test #45: imtg_mdbx_Embedding .......................   Passed  104.64 sec",
+        "100% tests passed out of 46",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51937108053/job/160579062732",
+      "latestJobId": "160579062732"
+    },
+    {
+      "label": "m53",
+      "workflow": "kurlyk-adapter",
+      "event": "push",
+      "run": 51940898720,
+      "job": "160596301309",
+      "name": "unix (macos-latest, Release)",
+      "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.55 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 2,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51940898720/job/160596301309",
+      "latestJobId": "160596301309"
+    },
+    {
+      "label": "m53",
+      "workflow": "kurlyk-adapter",
+      "event": "push",
+      "run": 51940898720,
+      "job": "160596333078",
+      "name": "sanitizers",
+      "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "rows": [
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.61 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 2,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51940898720/job/160596333078",
+      "latestJobId": "160596333078"
+    },
+    {
+      "label": "m53",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51940898693,
+      "job": "160590975450",
+      "name": "combined (Release)",
+      "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/46 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.50 sec",
+        "44/46 Test #44: imtg_mdbx_storage_tests ...................   Passed    0.06 sec",
+        "45/46 Test #45: imtg_mdbx_Embedding .......................   Passed  116.28 sec",
+        "100% tests passed out of 46",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51940898693/job/160590975450",
+      "latestJobId": "160590975450"
+    },
+    {
+      "label": "m53",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51940898693,
+      "job": "160590975760",
+      "name": "sanitizers",
+      "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "rows": [
+        "34/44 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.57 sec",
+        "42/44 Test #42: imtg_mdbx_storage_tests ...................   Passed    0.13 sec",
+        "43/44 Test #43: imtg_mdbx_Embedding .......................   Passed  138.99 sec",
+        "100% tests passed out of 44"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51940898693/job/160590975760",
+      "latestJobId": "160590975760"
+    },
+    {
+      "label": "m53",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51940898693,
+      "job": "160590975800",
+      "name": "combined (Debug)",
+      "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/46 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.51 sec",
+        "44/46 Test #44: imtg_mdbx_storage_tests ...................   Passed    0.10 sec",
+        "45/46 Test #45: imtg_mdbx_Embedding .......................   Passed   77.21 sec",
+        "100% tests passed out of 46",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51940898693/job/160590975800",
+      "latestJobId": "160590975800"
+    },
+    {
+      "label": "p57",
+      "workflow": "ci",
+      "event": "pull_request",
+      "run": 51942119208,
+      "job": "160594788924",
+      "name": "combined (Debug)",
+      "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/48 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.51 sec",
+        "44/48 Test #44: imtg_mdbx_storage_tests ...................   Passed    0.08 sec",
+        "45/48 Test #45: imtg_mdbx_lifecycle_tests .................   Passed    0.37 sec",
+        "46/48 Test #46: imtg_mdbx_process_tests ...................   Passed    0.02 sec",
+        "47/48 Test #47: imtg_mdbx_Embedding .......................   Passed   72.41 sec",
+        "100% tests passed out of 48",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942119208/job/160594788924",
+      "latestJobId": "160594788924"
+    },
+    {
+      "label": "p57",
+      "workflow": "kurlyk-adapter",
+      "event": "pull_request",
+      "run": 51942119196,
+      "job": "160594788645",
+      "name": "unix (macos-latest, Debug)",
+      "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.61 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942119196/job/160594788645",
+      "latestJobId": "160594788645"
+    },
+    {
+      "label": "p57",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942114866,
+      "job": "160594774645",
+      "name": "sanitizers",
+      "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "rows": [
+        "34/46 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.58 sec",
+        "42/46 Test #42: imtg_mdbx_storage_tests ...................   Passed    0.21 sec",
+        "43/46 Test #43: imtg_mdbx_lifecycle_tests .................   Passed    0.67 sec",
+        "44/46 Test #44: imtg_mdbx_process_tests ...................   Passed    0.21 sec",
+        "45/46 Test #45: imtg_mdbx_Embedding .......................   Passed  178.33 sec",
+        "100% tests passed out of 46"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942114866/job/160594774645",
+      "latestJobId": "160594774645"
+    },
+    {
+      "label": "p57",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942114866,
+      "job": "160594774739",
+      "name": "mdbx (windows-latest, Debug)",
+      "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "rows": [
+        "standalone_exit=77",
+        "mutation_diagnostic_exit=77",
+        "35/39 Test #35: imtg_mdbx_storage_tests ...................   Passed    0.20 sec",
+        "36/39 Test #36: imtg_mdbx_lifecycle_tests .................   Passed    0.66 sec",
+        "37/39 Test #37: imtg_mdbx_process_tests ...................   Passed    0.10 sec",
+        "38/39 Test #38: imtg_mdbx_Embedding .......................   Passed  265.69 sec",
+        "100% tests passed out of 39",
+        "-- Installed license matches D:\\a\\imtg\\imtg/LICENSE",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942114866/job/160594774739",
+      "latestJobId": "160594774739"
+    },
+    {
+      "label": "p57",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942114866,
+      "job": "160594774778",
+      "name": "mdbx (macos-latest, Debug)",
+      "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+      "rows": [
+        "35/39 Test #35: imtg_mdbx_storage_tests ...................   Passed    0.17 sec",
+        "36/39 Test #36: imtg_mdbx_lifecycle_tests .................   Passed    0.71 sec",
+        "37/39 Test #37: imtg_mdbx_process_tests ...................   Passed    0.11 sec",
+        "38/39 Test #38: imtg_mdbx_Embedding .......................   Passed  148.17 sec",
+        "100% tests passed out of 39",
+        "-- Installed license matches /Users/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942114866/job/160594774778",
+      "latestJobId": "160594774778"
+    },
+    {
+      "label": "p54",
+      "workflow": "ci",
+      "event": "pull_request",
+      "run": 51942249239,
+      "job": "160595200608",
+      "name": "sanitizers",
+      "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "rows": [
+        "34/48 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.60 sec",
+        "44/48 Test #44: imtg_mdbx_storage_tests ...................   Passed    0.26 sec",
+        "45/48 Test #45: imtg_mdbx_lifecycle_tests .................   Passed    0.93 sec",
+        "46/48 Test #46: imtg_mdbx_process_tests ...................   Passed    0.20 sec",
+        "47/48 Test #47: imtg_mdbx_Embedding .......................   Passed  170.29 sec",
+        "100% tests passed out of 48"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942249239/job/160595200608",
+      "latestJobId": "160595200608"
+    },
+    {
+      "label": "p54",
+      "workflow": "kurlyk-adapter",
+      "event": "pull_request",
+      "run": 51942249223,
+      "job": "160595200885",
+      "name": "unix (macos-latest, Debug)",
+      "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.64 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942249223/job/160595200885",
+      "latestJobId": "160595200885"
+    },
+    {
+      "label": "p54",
+      "workflow": "kurlyk-adapter",
+      "event": "pull_request",
+      "run": 51942249223,
+      "job": "160595200917",
+      "name": "unix (macos-latest, Release)",
+      "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.61 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942249223/job/160595200917",
+      "latestJobId": "160595200917"
+    },
+    {
+      "label": "p54",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942244422,
+      "job": "160595184901",
+      "name": "combined (Release)",
+      "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/50 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.51 sec",
+        "46/50 Test #46: imtg_mdbx_storage_tests ...................   Passed    0.08 sec",
+        "47/50 Test #47: imtg_mdbx_lifecycle_tests .................   Passed    0.34 sec",
+        "48/50 Test #48: imtg_mdbx_process_tests ...................   Passed    0.02 sec",
+        "49/50 Test #49: imtg_mdbx_Embedding .......................   Passed  157.78 sec",
+        "100% tests passed out of 50",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942244422/job/160595184901",
+      "latestJobId": "160623593101"
+    },
+    {
+      "label": "p54",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942244422,
+      "job": "160595185203",
+      "name": "combined (Debug)",
+      "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/50 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.51 sec",
+        "46/50 Test #46: imtg_mdbx_storage_tests ...................   Passed    0.08 sec",
+        "47/50 Test #47: imtg_mdbx_lifecycle_tests .................   Passed    0.44 sec",
+        "48/50 Test #48: imtg_mdbx_process_tests ...................   Passed    0.03 sec",
+        "49/50 Test #49: imtg_mdbx_Embedding .......................   Passed   83.58 sec",
+        "100% tests passed out of 50",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942244422/job/160595185203",
+      "latestJobId": "160623600328"
+    },
+    {
+      "label": "p54",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942244422,
+      "job": "160595185248",
+      "name": "mdbx (macos-latest, Release)",
+      "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+      "rows": [
+        "35/39 Test #35: imtg_mdbx_storage_tests ...................   Passed    0.07 sec",
+        "36/39 Test #36: imtg_mdbx_lifecycle_tests .................   Passed    0.56 sec",
+        "37/39 Test #37: imtg_mdbx_process_tests ...................   Passed    0.09 sec",
+        "38/39 Test #38: imtg_mdbx_Embedding .......................   Passed  167.36 sec",
+        "100% tests passed out of 39",
+        "-- Installed license matches /Users/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942244422/job/160595185248",
+      "latestJobId": "160623555044"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "pull_request",
+      "run": 51942545620,
+      "job": "160596150173",
+      "name": "sanitizers",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "3/50 Test  #3: imtg_guardian_application_tests ...........   Passed    3.02 sec",
+        "4/50 Test  #4: imtg_guardian_application_backlog .........   Passed    4.25 sec",
+        "36/50 Test #36: imtg_guardian_protocol_tests ..............   Passed    0.60 sec",
+        "46/50 Test #46: imtg_mdbx_storage_tests ...................   Passed    0.23 sec",
+        "47/50 Test #47: imtg_mdbx_lifecycle_tests .................   Passed    1.21 sec",
+        "48/50 Test #48: imtg_mdbx_process_tests ...................   Passed    0.26 sec",
+        "49/50 Test #49: imtg_mdbx_Embedding .......................   Passed  187.28 sec",
+        "100% tests passed out of 50"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942545620/job/160596150173",
+      "latestJobId": "160596150173"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "pull_request",
+      "run": 51942545620,
+      "job": "160596150244",
+      "name": "combined (Debug)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "3/54 Test  #3: imtg_guardian_application_tests ...........   Passed    0.44 sec",
+        "4/54 Test  #4: imtg_guardian_application_backlog .........   Passed    0.73 sec",
+        "5/54 Test  #5: imtg_guardian_invalid_config ..............   Passed    0.01 sec",
+        "6/54 Test  #6: imtg_guardian_offline_cli .................   Passed    0.09 sec",
+        "38/54 Test #38: imtg_guardian_protocol_tests ..............   Passed    0.51 sec",
+        "50/54 Test #50: imtg_mdbx_storage_tests ...................   Passed    0.09 sec",
+        "51/54 Test #51: imtg_mdbx_lifecycle_tests .................   Passed    0.43 sec",
+        "52/54 Test #52: imtg_mdbx_process_tests ...................   Passed    0.04 sec",
+        "53/54 Test #53: imtg_mdbx_Embedding .......................   Passed   84.87 sec",
+        "100% tests passed out of 54",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942545620/job/160596150244",
+      "latestJobId": "160596150244"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "pull_request",
+      "run": 51942545620,
+      "job": "160596150245",
+      "name": "mdbx (macos-latest, Debug)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "35/39 Test #35: imtg_mdbx_storage_tests ...................   Passed    0.22 sec",
+        "36/39 Test #36: imtg_mdbx_lifecycle_tests .................   Passed    0.75 sec",
+        "37/39 Test #37: imtg_mdbx_process_tests ...................   Passed    0.12 sec",
+        "38/39 Test #38: imtg_mdbx_Embedding .......................   Passed  137.50 sec",
+        "100% tests passed out of 39",
+        "-- Installed license matches /Users/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942545620/job/160596150245",
+      "latestJobId": "160596150245"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "pull_request",
+      "run": 51942545620,
+      "job": "160596150366",
+      "name": "combined (Release)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "3/54 Test  #3: imtg_guardian_application_tests ...........   Passed    0.11 sec",
+        "4/54 Test  #4: imtg_guardian_application_backlog .........   Passed    0.09 sec",
+        "5/54 Test  #5: imtg_guardian_invalid_config ..............   Passed    0.01 sec",
+        "6/54 Test  #6: imtg_guardian_offline_cli .................   Passed    0.07 sec",
+        "38/54 Test #38: imtg_guardian_protocol_tests ..............   Passed    0.50 sec",
+        "50/54 Test #50: imtg_mdbx_storage_tests ...................   Passed    0.12 sec",
+        "51/54 Test #51: imtg_mdbx_lifecycle_tests .................   Passed    0.36 sec",
+        "52/54 Test #52: imtg_mdbx_process_tests ...................   Passed    0.02 sec",
+        "53/54 Test #53: imtg_mdbx_Embedding .......................   Passed  124.88 sec",
+        "100% tests passed out of 54",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942545620/job/160596150366",
+      "latestJobId": "160596150366"
+    },
+    {
+      "label": "p55",
+      "workflow": "kurlyk-adapter",
+      "event": "pull_request",
+      "run": 51942545689,
+      "job": "160596150475",
+      "name": "unix (macos-latest, Release)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.65 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942545689/job/160596150475",
+      "latestJobId": "160596150475"
+    },
+    {
+      "label": "p55",
+      "workflow": "kurlyk-adapter",
+      "event": "pull_request",
+      "run": 51942545689,
+      "job": "160596150527",
+      "name": "sanitizers",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.60 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942545689/job/160596150527",
+      "latestJobId": "160596150527"
+    },
+    {
+      "label": "p55",
+      "workflow": "kurlyk-adapter",
+      "event": "push",
+      "run": 51942538440,
+      "job": "160596127605",
+      "name": "sanitizers",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.58 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538440/job/160596127605",
+      "latestJobId": "160596127605"
+    },
+    {
+      "label": "p55",
+      "workflow": "kurlyk-adapter",
+      "event": "push",
+      "run": 51942538440,
+      "job": "160596127860",
+      "name": "windows-mingw (Debug)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.53 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538440/job/160596127860",
+      "latestJobId": "160596127860"
+    },
+    {
+      "label": "p55",
+      "workflow": "kurlyk-adapter",
+      "event": "push",
+      "run": 51942538440,
+      "job": "160596127919",
+      "name": "unix (macos-latest, Release)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.66 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538440/job/160596127919",
+      "latestJobId": "160596127919"
+    },
+    {
+      "label": "p55",
+      "workflow": "kurlyk-adapter",
+      "event": "push",
+      "run": 51942538440,
+      "job": "160596127985",
+      "name": "unix (macos-latest, Debug)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "34/43 Test #34: imtg_guardian_protocol_tests ..............   Passed    0.62 sec",
+        "100% tests passed out of 43"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538440/job/160596127985",
+      "latestJobId": "160596127985"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942538439,
+      "job": "160596127781",
+      "name": "sanitizers",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "3/50 Test  #3: imtg_guardian_application_tests ...........   Passed    2.65 sec",
+        "4/50 Test  #4: imtg_guardian_application_backlog .........   Passed    3.66 sec",
+        "36/50 Test #36: imtg_guardian_protocol_tests ..............   Passed    0.58 sec",
+        "46/50 Test #46: imtg_mdbx_storage_tests ...................   Passed    0.27 sec",
+        "47/50 Test #47: imtg_mdbx_lifecycle_tests .................   Passed    1.22 sec",
+        "48/50 Test #48: imtg_mdbx_process_tests ...................   Passed    0.30 sec",
+        "49/50 Test #49: imtg_mdbx_Embedding .......................   Passed  166.37 sec",
+        "100% tests passed out of 50"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538439/job/160596127781",
+      "latestJobId": "160626907260"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942538439,
+      "job": "160596127894",
+      "name": "mdbx (windows-latest, Release)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "35/39 Test #35: imtg_mdbx_storage_tests ...................   Passed    0.18 sec",
+        "36/39 Test #36: imtg_mdbx_lifecycle_tests .................   Passed    0.40 sec",
+        "37/39 Test #37: imtg_mdbx_process_tests ...................   Passed    0.08 sec",
+        "38/39 Test #38: imtg_mdbx_Embedding .......................   Passed  358.50 sec",
+        "100% tests passed out of 39",
+        "-- Installed license matches D:\\a\\imtg\\imtg/LICENSE",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538439/job/160596127894",
+      "latestJobId": "160626886782"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942538439,
+      "job": "160596127967",
+      "name": "mdbx (windows-latest, Debug)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "standalone_exit=77",
+        "mutation_diagnostic_exit=77",
+        "35/39 Test #35: imtg_mdbx_storage_tests ...................   Passed    0.16 sec",
+        "36/39 Test #36: imtg_mdbx_lifecycle_tests .................   Passed    0.57 sec",
+        "37/39 Test #37: imtg_mdbx_process_tests ...................   Passed    0.10 sec",
+        "38/39 Test #38: imtg_mdbx_Embedding .......................   Passed  221.79 sec",
+        "100% tests passed out of 39",
+        "-- Installed license matches D:\\a\\imtg\\imtg/LICENSE",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538439/job/160596127967",
+      "latestJobId": "160626889575"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942538439,
+      "job": "160596127969",
+      "name": "combined (Debug)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "3/54 Test  #3: imtg_guardian_application_tests ...........   Passed    0.56 sec",
+        "4/54 Test  #4: imtg_guardian_application_backlog .........   Passed    0.89 sec",
+        "5/54 Test  #5: imtg_guardian_invalid_config ..............   Passed    0.01 sec",
+        "6/54 Test  #6: imtg_guardian_offline_cli .................   Passed    0.11 sec",
+        "38/54 Test #38: imtg_guardian_protocol_tests ..............   Passed    0.51 sec",
+        "50/54 Test #50: imtg_mdbx_storage_tests ...................   Passed    0.09 sec",
+        "51/54 Test #51: imtg_mdbx_lifecycle_tests .................   Passed    0.44 sec",
+        "52/54 Test #52: imtg_mdbx_process_tests ...................   Passed    0.03 sec",
+        "53/54 Test #53: imtg_mdbx_Embedding .......................   Passed  100.12 sec",
+        "100% tests passed out of 54",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538439/job/160596127969",
+      "latestJobId": "160626900145"
+    },
+    {
+      "label": "p55",
+      "workflow": "ci",
+      "event": "push",
+      "run": 51942538439,
+      "job": "160596128002",
+      "name": "combined (Release)",
+      "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+      "rows": [
+        "-- Direct dependencies match gitlinks; nested dependencies remain uninitialized",
+        "3/54 Test  #3: imtg_guardian_application_tests ...........   Passed    0.10 sec",
+        "4/54 Test  #4: imtg_guardian_application_backlog .........   Passed    0.09 sec",
+        "5/54 Test  #5: imtg_guardian_invalid_config ..............   Passed    0.01 sec",
+        "6/54 Test  #6: imtg_guardian_offline_cli .................   Passed    0.07 sec",
+        "38/54 Test #38: imtg_guardian_protocol_tests ..............   Passed    0.50 sec",
+        "50/54 Test #50: imtg_mdbx_storage_tests ...................   Passed    0.07 sec",
+        "51/54 Test #51: imtg_mdbx_lifecycle_tests .................   Passed    0.35 sec",
+        "52/54 Test #52: imtg_mdbx_process_tests ...................   Passed    0.02 sec",
+        "53/54 Test #53: imtg_mdbx_Embedding .......................   Passed  124.56 sec",
+        "100% tests passed out of 54",
+        "-- Installed license matches /home/runner/work/imtg/imtg/LICENSE",
+        "100% tests passed out of 1",
+        "100% tests passed out of 1"
+      ],
+      "attempt": 1,
+      "url": "https://github.com/LimiNode/imtg/actions/runs/51942538439/job/160596128002",
+      "latestJobId": "160626847773"
+    }
+  ],
+  "evidence": {
+    "filename": "docs/research/guardian-integration-2026-12-26.zip",
+    "sha256": "1a5a4ad01aca644cc2e2505eab185da2987b099adbde7b897b0edf276bdfc68a",
+    "bytes": 138965,
+    "count": 82,
+    "manifest": "stage/SHA256SUMS"
+  },
+  "historicalPR": {
+    "closed_at": "2026-12-26T12:54:47Z",
+    "head": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+    "merged": false,
+    "merged_at": null,
+    "number": 58,
+    "ref": "verify/guardian-integrated-20261226",
+    "state": "closed",
+    "comment": "https://github.com/LimiNode/imtg/pull/58#issuecomment-8093513722"
+  },
+  "profiles": {
+    "details": "See Markdown for configurations and limits. These are local Windows trials, not additional hosted jobs.",
+    "msvcColdVisualStudioEmbedding": "Two 600 s Debug timeouts; passed on incremental reruns",
+    "msvcColdNinjaEmbeddingSeconds": 434.37,
+    "mingw": {
+      "debug": "54/54",
+      "release": "54/54",
+      "bothExperiments": "54/54"
+    },
+    "layout": {
+      "candidateAggregate": true,
+      "probeAggregate": false,
+      "equalObservations": [
+        "Config 112 8",
+        "Config.pathname 0",
+        "Config.size_lower 32",
+        "Config.size_now 40",
+        "Config.size_upper 48",
+        "Config.growth_step 56",
+        "Config.shrink_threshold 64",
+        "Config.page_size 72",
+        "Config.max_readers 80",
+        "Config.max_dbs 88",
+        "Config.max_dupsort_value_size 96",
+        "Config.read_only 104",
+        "Config.readahead 105",
+        "Config.no_subdir 106",
+        "Config.sync_durable 107",
+        "Config.writemap_mode 108",
+        "Config.relative_to_exe 109",
+        "Config.track_table_bindings 110",
+        "Connection 424 8",
+        "Transaction 64 8",
+        "StringTable 80 8",
+        "MappedBytes 16 8",
+        "ReadLimits 40 8",
+        "ReadBudget 88 8"
+      ]
+    },
+    "storage": {
+      "transactions": 10080,
+      "guardian": 61,
+      "connections": 1,
+      "bootstraps": 1,
+      "creates": 6,
+      "attachments": 6,
+      "validations": 1
+    },
+    "installedProbe": {
+      "scope": "Two installed imtg transports (joint-release, probe-combined), using the same loopback test fixture",
+      "boundedQueueAndReceiveRunsPerProfile": 3,
+      "overlapAndShutdownRunsPerProfile": 10
+    }
+  },
+  "snapshotUTC": "2026-12-26 13:16:18 UTC",
+  "snapshotKind": "interim",
+  "archiveRetrieval": {
+    "download_url": "https://raw.githubusercontent.com/LimiNode/imtg/a37a8b60f9c23db0dd85c2928be0328cf6d7d279/docs/research/guardian-integration-2026-12-26.zip",
+    "name": "guardian-integration-2026-12-26.zip",
+    "sha": "53d1c9408a09b1771f1cbd259c88e00aed844068",
+    "size": 138965,
+    "sha256": "1a5a4ad01aca644cc2e2505eab185da2987b099adbde7b897b0edf276bdfc68a",
+    "commit": "a37a8b60f9c23db0dd85c2928be0328cf6d7d279"
+  },
+  "remotePullRequests": {
+    "now": "2026-12-26 13:14:12 UTC",
+    "main": {
+      "parents": [
+        "d9d854367ea41f66b6883d3bde33868698b99e82",
+        "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4"
+      ],
+      "sha": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+      "tree": "18ab6d5b03162f5be11149593ab2d20fed69f141"
+    },
+    "prs": [
+      {
+        "base": "14db35ab78f936de97519841d1586bd26afd1722",
+        "baseRef": "main",
+        "branch": "fix/runtime-capture-retirement",
+        "closed_at": "2026-12-26T10:31:03Z",
+        "draft": false,
+        "head": "98d2b3d93c1b93e4377c00f9cde4464b0d52e429",
+        "merge_commit_sha": "d9d854367ea41f66b6883d3bde33868698b99e82",
+        "merged": true,
+        "merged_at": "2026-12-26T10:31:03Z",
+        "number": 56,
+        "state": "closed"
+      },
+      {
+        "base": "d9d854367ea41f66b6883d3bde33868698b99e82",
+        "baseRef": "main",
+        "branch": "feat/guardian-protocol",
+        "closed_at": "2026-12-26T11:25:33Z",
+        "draft": false,
+        "head": "6d5aa9346efc11c31d478eb6c7072d496c7a1ae4",
+        "merge_commit_sha": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+        "merged": true,
+        "merged_at": "2026-12-26T11:25:33Z",
+        "number": 53,
+        "state": "closed"
+      },
+      {
+        "base": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+        "baseRef": "main",
+        "branch": "refactor/mdbx-table-reuse",
+        "closed_at": null,
+        "draft": true,
+        "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+        "merge_commit_sha": "681ce32f130c98df89a575c5297bd789f72106b9",
+        "merged": false,
+        "merged_at": null,
+        "number": 57,
+        "state": "open"
+      },
+      {
+        "base": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+        "baseRef": "refactor/mdbx-table-reuse",
+        "branch": "feat/guardian-moderation",
+        "closed_at": null,
+        "draft": true,
+        "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "merge_commit_sha": "223800740eb34364bf6d1a1493759b86aa108140",
+        "merged": false,
+        "merged_at": null,
+        "number": 54,
+        "state": "open"
+      },
+      {
+        "base": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+        "baseRef": "feat/guardian-moderation",
+        "branch": "feat/guardian-bot",
+        "closed_at": null,
+        "draft": true,
+        "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
+        "merge_commit_sha": "a441e20d1524ad6da776605b3c158960df383551",
+        "merged": false,
+        "merged_at": null,
+        "number": 55,
+        "state": "open"
+      },
+      {
+        "base": "83c25327ba22be04239820e07205716ecb2b84fe",
+        "baseRef": "feat/guardian-bot",
+        "branch": "verify/guardian-integrated-20261226",
+        "closed_at": "2026-12-26T12:54:47Z",
+        "draft": true,
+        "head": "27f1f8632bc9764a2076a1bf8098f559acd19596",
+        "merge_commit_sha": null,
+        "merged": false,
+        "merged_at": null,
+        "number": 58,
+        "state": "closed"
+      }
+    ]
+  }
+}
