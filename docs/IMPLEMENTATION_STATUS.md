@@ -1,5 +1,13 @@
 # Implementation status
 
+PR #56 merged into `main` at `d9d854367ea41f66b6883d3bde33868698b99e82`.
+The F-07 corrective retires rejected and discarded runtime callbacks outside
+the mailbox lock, isolates worker self-join detection from coordinator joins,
+and freezes the Telegram middleware list without copying user targets under
+the registration lock. Isolated CTest cases cover ready rollback, fail-stop,
+concurrent shutdown, route growth and middleware copy/destruction. This is a
+local lifecycle guarantee, not a durable delivery receipt.
+
 PR #52 merged into `main` at `14db35ab78f936de97519841d1586bd26afd1722`.
 Its tree matches reviewed HEAD `5fa9d55ebee9d4bc8c7a48dcdd78cd4c8d4413f8`.
 The [guardian plan](GUARDIAN_VERIFICATION_PLAN.md) records post-merge CI

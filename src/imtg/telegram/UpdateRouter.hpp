@@ -201,7 +201,7 @@ private:
     };
 
     using RoutePtr = std::shared_ptr<const Route>;
-    using MiddlewareList = std::shared_ptr<const std::vector<Middleware>>;
+    using MiddlewareList = std::vector<std::unique_ptr<const Middleware>>;
 
     [[nodiscard]] Result<void> validate(const Update& update) const;
     [[nodiscard]] Result<ConversationKey> make_conversation_key(const Update& update) const;
@@ -213,7 +213,8 @@ private:
     const std::shared_ptr<DeduplicationState> m_deduplication;
     mutable std::mutex m_mutex;
     std::vector<RoutePtr> m_routes;
-    MiddlewareList m_middleware = std::make_shared<const std::vector<Middleware>>();
+    // Frozen by the first intake under m_mutex; accepted tasks own a const view.
+    const std::shared_ptr<MiddlewareList> m_middleware = std::make_shared<MiddlewareList>();
     bool m_started = false;
     bool m_accepting = true;
 };
