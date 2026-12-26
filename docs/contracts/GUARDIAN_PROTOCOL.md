@@ -49,6 +49,15 @@ The latter is an explicit data-loss decision; record bot, ID and reason first.
 It takes effect remotely only on the next getUpdates request. No guessed
 offset, range skip or automatic skip is permitted.
 
+An application handler can return `UpdateDecision::Committed`, `Retry` or
+`Blocked`. A permanent domain barrier (e.g. missing replay evidence) is
+reported as `BlockedReason::Application` with its verified update ID only
+when all earlier updates succeeded. A prior retry, discard or overload
+prevents skipping past the gap. A blocked key stops its own FIFO suffix;
+unrelated keys may already have completed and must tolerate replay. Boolean
+handlers still map true to committed and false to retry. Throwing does not
+authorize a skip.
+
 Oversized replies and unframed malformed responses halve the request limit
 down to one (one call per turn with enforced backoff). If still unreadable,
 the ID is unknown: stop, inspect the endpoint, correct the decoder or increase

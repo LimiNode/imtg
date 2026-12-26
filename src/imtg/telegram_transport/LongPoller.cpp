@@ -33,11 +33,11 @@ struct KeyProgress {
     bool overloaded{}; // Coordinator only.
 };
 
-void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::Handler& handler,
+void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::DecisionHandler& handler,
               std::vector<data::Update>& batch, const CancellationToken& stop, PollReport& report)
 {
     std::unordered_map<ChatId, std::shared_ptr<KeyProgress>> keys;
-    std::vector<std::future<bool>> outcomes;
+    std::vector<std::future<UpdateDecision>> outcomes;
     std::size_t submitted = 0;
     try {
         outcomes.resize(batch.size());
@@ -57,15 +57,15 @@ void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::Handler& h
                 continue;
             }
             // A discarded task breaks its promise; it must never count as completed.
-            auto task = std::make_shared<std::packaged_task<bool()>>(
+            auto task = std::make_shared<std::packaged_task<UpdateDecision()>>(
                 [progress, handler, event = std::move(update)] {
                     if (progress->failed) {
-                        return false;
+                        return UpdateDecision::Retry;
                     }
                     progress->failed = true;
-                    const bool committed = handler(event);
-                    progress->failed = !committed;
-                    return committed;
+                    const auto decision = handler(event);
+                    progress->failed = decision != UpdateDecision::Committed;
+                    return decision;
                 });
             auto receipt = task->get_future();
             const auto accepted = runtime.submit_callback({bot, chat, Chat{}},
@@ -89,25 +89,31 @@ void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::Handler& h
 
     bool prefix = true;
     for (std::size_t index = 0; index < submitted; ++index) {
-        bool done = false;
+        auto decision = UpdateDecision::Retry;
         if (outcomes[index].valid()) {
             try {
-                done = outcomes[index].get();
-                if (done) {
+                decision = outcomes[index].get();
+                if (decision == UpdateDecision::Committed) {
                     ++report.handled;
                 }
             } catch (...) {
-                done = false;
+                decision = UpdateDecision::Retry;
             }
         }
-        prefix = prefix && done;
+        if (prefix && decision == UpdateDecision::Blocked) {
+            report.blocked = BlockedUpdate{BlockedReason::Application, batch[index].update_id};
+        }
+        prefix = prefix && decision == UpdateDecision::Committed;
         if (prefix) {
             report.next_offset = batch[index].update_id + 1;
         }
     }
-    if (stop.is_cancelled() || !runtime.failure_status()) {
+    if (stop.is_cancelled() || !runtime.failure_status() || report.outcome == PollOutcome::Stopped) {
+        report.blocked.reset();
         report.outcome = PollOutcome::Stopped;
-    } else if (report.outcome != PollOutcome::Stopped) {
+    } else if (report.blocked) {
+        report.outcome = PollOutcome::Blocked;
+    } else {
         if (report.overloaded) {
             report.outcome = PollOutcome::Overloaded;
         } else if (!prefix) {
@@ -123,7 +129,16 @@ void dispatch(BotId bot, ReferenceRuntime& runtime, const LongPoller::Handler& h
 
 LongPoller::LongPoller(BotId bot, TelegramBotApi& api, ReferenceRuntime& runtime,
                        Handler handler, data::GetUpdates options)
-    : m_bot(bot), m_api(api), m_runtime(runtime), m_handler(std::move(handler)), m_options(options)
+    : LongPoller(bot, api, runtime, handler ? DecisionHandler(
+        [handle = std::move(handler)](const data::Update& item) {
+            return handle(item) ? UpdateDecision::Committed : UpdateDecision::Retry;
+        }) : DecisionHandler{}, std::move(options))
+{
+}
+
+LongPoller::LongPoller(BotId bot, TelegramBotApi& api, ReferenceRuntime& runtime,
+                       DecisionHandler handler, data::GetUpdates options)
+    : m_bot(bot), m_api(api), m_runtime(runtime), m_handler(std::move(handler)), m_options(std::move(options))
 {
 }
 
