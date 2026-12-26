@@ -1,6 +1,7 @@
 # Guardian verification vertical slice
 
-**Status:** staged M3 work, not a release or live acceptance. Base:
+**Status:** protocol merged; storage, moderation and application under
+qualification. No release or live acceptance. Original base:
 [main via #52](https://github.com/LimiNode/imtg/commit/14db35ab78f936de97519841d1586bd26afd1722),
 Kurlyk v1.2.0 at 509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d.
 Post-merge [general](https://github.com/LimiNode/imtg/actions/runs/50616964053)
@@ -12,6 +13,12 @@ merged at [d9d85436](https://github.com/LimiNode/imtg/commit/d9d854367ea41f66b68
 Its post-merge [general](https://github.com/LimiNode/imtg/actions/runs/51935019090)
 and [adapter](https://github.com/LimiNode/imtg/actions/runs/51935019017)
 checks passed 17/17 and 7/7. This does not cover the polling changes.
+
+The polling protocol [#53](https://github.com/LimiNode/imtg/pull/53)
+merged at [b4111a6a](https://github.com/LimiNode/imtg/commit/b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47).
+Its post-merge [general](https://github.com/LimiNode/imtg/actions/runs/51940898693)
+and [adapter](https://github.com/LimiNode/imtg/actions/runs/51940898720)
+checks cover neither the D2 candidate nor the example.
 
 ## Delivery order
 
@@ -30,12 +37,12 @@ checks passed 17/17 and 7/7. This does not cover the polling changes.
    polling, delivery and shutdown. Test offline before any separately
    authorized live test with a dedicated bot and isolated chat.
 
-Each stage requires a separate Draft PR, exact-head CI and independent review.
-Review the inherited callback lifetime corrective first, then A independently
-of storage. After each accepted merge, check the exact main result and CI,
-then update the next base and verify ancestry, scoped diff and CI again.
-Test C on the combined tree with the separate D2 table adapter before live
-acceptance. A local integration build does not replace that review sequence.
+Remaining order: D2 (#57) on a qualified release of mdbx-containers, then B
+(#54) and C (#55). Require independent review and exact-head CI. After each
+merge verify main and its CI, then update the next base and check ancestry,
+scoped diff and CI again. The earlier #58 tree is historical evidence only.
+Retention belongs to B and the creation ceiling to C. A joint build does not
+replace those gates or authorize the [isolated trial](../examples/guardian-bot/README.md#isolated-live-acceptance-checklist-not-yet-authorized).
 No tag, release, webhook, new scheduler, generic CAPTCHA framework, database
 engine, AI moderation, GUI or additional payment functionality. D2, remaining
 E work and TimeShield integration are separate tracks.

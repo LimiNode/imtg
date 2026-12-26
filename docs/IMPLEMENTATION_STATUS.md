@@ -117,7 +117,7 @@ The poller can surface a permanent application barrier at the first unconfirmed
 identity without treating a transient handler error as authorization to skip.
 There is no general payment decoder, durable polling cursor or live acceptance.
 
-The dependent Draft shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
+Draft #54 shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
 without importing sessions into the headless service. It adds
 [optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
 including transactional moderation, authenticated keyboards and a fenced
@@ -135,8 +135,8 @@ observations only; a remote conditional ban or approval is not available.
 The GM1 application records remain an unreleased draft; old incomplete tuples
 are rejected, not migrated. See [retention and operator requirements](contracts/GUARDIAN_MODERATION.md).
 
-The [guardian-bot example](../examples/guardian-bot/README.md) composes
-these Drafts with Kurlyk and source-built MDBX. It bounds lookup and delivery
+Draft #55, the [guardian-bot example](../examples/guardian-bot/README.md), combines
+the merged protocol with moderation, Kurlyk and source-built MDBX. It bounds lookup and delivery
 starts, processes departures, records intentional skips, handles explicit
 polling barriers, and includes a scoped offline inspection and resolution CLI.
 Direct Ban rechecks the original subject snapshot. Maintenance distinguishes
@@ -270,7 +270,7 @@ audit contract must be accepted before a separate GUI target is implemented.
 | Storage protocol and in-memory backend | `implemented` | [STORAGE.md](contracts/STORAGE.md); `src/imtg/storage/storage.hpp`; fixture-based `imtg_storage_tests` conformance suite with revision, ABA, schema-gate, ownership, and commit-outcome coverage |
 | Durable repositories and MDBX backend | `partial` | M2d-a optional source-build `imtg_mdbx` target, pinned `mdbx-containers`/`libmdbx`, six-DBI profile, shared conformance and persistence/reopen tests; package export and crash proof remain M2d-b/M2e |
 | Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter over released Kurlyk `v1.2.0`; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. General worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
-| Newcomer verification | `partial` | [Guardian](GUARDIAN_VERIFICATION_PLAN.md) Drafts: bounded polling, scoped moderation, authenticated keyboards, domain outbox, MDBX reopen, local recovery and a source-only application. No live acceptance or crash guarantee. |
+| Newcomer verification | `partial` | [Guardian](GUARDIAN_VERIFICATION_PLAN.md): bounded polling merged; scoped moderation, authenticated keyboards, domain outbox, MDBX reopen, local recovery and a source-only application under review. No live acceptance or crash guarantee. |
 | Payment provider contracts and capability audit | `partial` | [PAYMENTS.md](contracts/PAYMENTS.md), [PAYMENT_PROVIDER_CAPABILITY_AUDIT.md](research/PAYMENT_PROVIDER_CAPABILITY_AUDIT.md), optional `imtg_commerce` identities, account-scoped eligibility, exact asset-scale validation, evidence binding, shared `CommitResult` payment transactions, explicit refund policies and `imtg_payment_contract_tests`; provider adapters, durable persistence, webhooks and onboarding remain future work |
 | Render intents, reconciliation, and outbox | `partial` | M2c-a claims/fencing, M2c-b canonical `LT1` target scoping, and M2c-c bounded delivery claims, dispatch admission, fenced acknowledgements, monotonic applied-target evidence, retry/Unknown policy, and supersession are merged; durable adapters and full cross-backend recovery remain future work |
 | Localization | `planned` | M4 catalog, fallback, and pluralization tests |
