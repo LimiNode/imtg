@@ -455,6 +455,10 @@ public:
         }
         observed.size_now = info.current;
         max_logical_key_size = info.max_key_bytes - key_prefix_size;
+        // A range seek may need one synthetic NUL after a full caller key.
+        // Never extend a native key. The visitor enforces the original cap
+        // before decoding or copying any row.
+        if (scan_limits.max_key_bytes < info.max_key_bytes) ++scan_limits.max_key_bytes;
         point_limits.max_key_bytes = info.max_key_bytes;
         point_limits.max_value_bytes = info.max_value_bytes;
         point_limits.max_records = point_limits.max_probes = 1;
@@ -649,13 +653,23 @@ public:
         if (!dbi) return dbi.error();
         StorageScanPage page;
         page.entries.reserve(limit);
-        const auto first = encode_physical_key(dbi.value().logical_prefix, continuation);
-        const auto prefix = std::string_view(first).substr(0, key_prefix_size);
+        auto first = encode_physical_key(dbi.value().logical_prefix, continuation);
+        const auto max_key = m_owner.config.scan_limits.max_key_bytes;
+        if (m_scan_budget.exhausted() || m_key_limit_hit) return scan_limit_error();
+        if (first.size() > max_key) {
+            m_key_limit_hit = true;
+            return scan_limit_error();
+        }
+        const auto prefix = first.substr(0, key_prefix_size);
         auto& table = slot(dbi.value().table);
         std::optional<Error> failure;
         std::string last;
-        const auto visit = [&page, &failure, &last, prefix, limit](
+        const auto visit = [this, &page, &failure, &last, &prefix, limit, max_key](
                                mdbxc::MappedBytes k, mdbxc::MappedBytes v) {
+            if (k.size > max_key) {
+                m_key_limit_hit = true;
+                return false;
+            }
             const auto key = view(k);
             if (key.substr(0, key_prefix_size) != prefix) return false;
             if (key.size() == key_prefix_size) {
@@ -676,12 +690,32 @@ public:
             return page.entries.size() < limit;
         };
         try {
-            std::shared_lock<std::shared_mutex> lock(table.mutex);
-            const auto status = continuation.empty()
-                ? table.rows->scan_prefix(mapped(prefix), m_scan_budget, visit, *m_native)
-                : table.rows->scan_from(mapped(first), m_scan_budget, visit, *m_native, false, true);
+            mdbxc::ReadStatus status;
+            if (continuation.empty()) {
+                std::shared_lock<std::shared_mutex> lock(table.mutex);
+                status = table.rows->scan_prefix(mapped(prefix), m_scan_budget, visit, *m_native);
+            } else {
+                // Inclusive bounds. A bare next-namespace prefix is not a
+                // record: every logical key has at least one byte.
+                auto fence = prefix;
+                ++fence.back();
+                if (continuation.size() < m_owner.max_logical_key_size) {
+                    first.push_back('\0');
+                } else {
+                    first.resize(first.find_last_not_of('\xff') + 1);
+                    first.back() = static_cast<char>(static_cast<unsigned char>(first.back()) + 1);
+                }
+                // The provider does not qualify range_view for concurrent
+                // calls on the same wrapper. Synchronize just this traversal.
+                std::unique_lock<std::shared_mutex> lock(table.mutex);
+                // This provider compares the bounds before opening its cursor.
+                // Import the DBI into this transaction via table metadata first
+                // (no row probe or implicit transaction).
+                static_cast<void>(table.rows->count(*m_native));
+                status = table.rows->for_each_range_view(first, fence, m_scan_budget, visit, *m_native);
+            }
             if (failure) return *failure;
-            if (status == mdbxc::ReadStatus::LimitExceeded) {
+            if (m_key_limit_hit || status == mdbxc::ReadStatus::LimitExceeded) {
                 if (last.empty()) return scan_limit_error();
                 page.resume_after = std::move(last);
             } else if (status != mdbxc::ReadStatus::Complete && status != mdbxc::ReadStatus::Stopped) {
@@ -938,6 +972,7 @@ private:
     TransactionState m_state = TransactionState::Active;
     std::thread::id m_thread;
     mdbxc::ReadBudget m_scan_budget;
+    bool m_key_limit_hit = false;
     std::unique_ptr<mdbxc::Transaction> m_native;
     // Only the pre-transaction visibility and generation, never an IMR1 payload.
     std::map<RecordKey, PhysicalState> m_original;

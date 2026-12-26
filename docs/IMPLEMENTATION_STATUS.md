@@ -115,7 +115,8 @@ The M2d-a corrective adds explicit logical namespace routing into the six DBIs,
 versioned binary key prefixes, isolated internal schema metadata, native-key
 size admission and real M2b/M2c repository integration/reopen tests. Both the
 MDBX target and header remain source-build-only. The D2 candidate adds transaction-wide
-physical scan limits and explicit progress across hidden records. It exposes
+physical scan limits and explicit progress across hidden records. Continuation
+seeks charge a boundary probe but no rows of the adjacent namespace. It exposes
 validated creation geometry, effective startup sizing and explicit shutdown
 semantics for refused, busy and terminal closes. The merged source-build slice does not
 establish process-crash durability.

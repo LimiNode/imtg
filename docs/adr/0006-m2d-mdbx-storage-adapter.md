@@ -102,9 +102,18 @@ Scans seek to the requested namespace prefix plus the exclusive logical
 continuation, stop at the namespace boundary and return unprefixed logical keys.
 They return at most 4096 visible records per call. One upstream ReadBudget
 per transaction bounds all scans, including tombstone rows and end probes.
-Use scan_prefix for the first page and exclusive scan_from afterwards;
-a continuation seek can charge the first adjacent namespace row but must
-not return it. For progress across sparse ranges use the explicit
+Use `scan_prefix` for the first page. For a continuation use the inclusive
+`for_each_range_view` from the bytewise successor to the bare next prefix.
+The next prefix is not a valid row (logical keys are nonempty). The provider
+compares the upper bound before admitting a row; unbounded `scan_from` would
+charge an adjacent value before the visitor could stop. Append NUL to seek
+past a key, or at the native maximum carry through trailing FF bytes. The
+lower bound may use one extra synthetic byte below the native maximum. Check
+both caller input and mapped key length against the original key cap before
+decoding. A refusal exhausts subsequent scans in this transaction. It does
+not increase the record, probe, value or cumulative byte allowance.
+
+For progress across sparse ranges use the explicit
 [scan_page contract](../contracts/STORAGE.md). No hidden page loop resets
 a physical limit. A strict scan fails instead of reporting premature EOF.
 The budgets bound physical traversal, not file growth or history retention.
@@ -135,9 +144,9 @@ Unknown classification remain M2e work.
 
 The pinned KeyValueTable string specialization preserves byte spans, not
 length-prefixed strings. Keep one wrapper per physical table and one short
-reader/writer lock per wrapper. Strict string with_bytes, scan_prefix,
-scan_from and store_bytes may overlap under a shared lock; undoing a virgin
-create uses erase under an exclusive lock. Writer admission occurs outside
+reader/writer lock per wrapper. Strict string with_bytes, scan_prefix and
+store_bytes may overlap under a shared lock. Serialize range views and
+undo of a virgin create (erase) under an exclusive lock. Writer admission occurs outside
 these locks. The mapped callbacks only inspect IMR1 or copy requested bytes;
 they do not call user code, reenter the provider or retain views. Construct
 before intake and release before disconnect.

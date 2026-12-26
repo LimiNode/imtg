@@ -271,7 +271,10 @@ in-memory backend still checks its dependencies at publication.
 
 MDBX shares one physical scan budget across the transaction's namespaces and
 pages. It charges key/value bytes, records (including tombstones) and probes,
-including failed seeks. Independent point reads permit saving progress.
+including failed seeks. The end probe on any page costs a probe, not the
+record or bytes of the next logical namespace in the same DBI. Binary
+continuations are exclusive even at the configured or native key limit.
+Independent point reads permit saving progress.
 `scan()` returns `StorageReadLimitExceeded` rather than a partial result.
 `scan_page()` can instead return a non-empty `resume_after` key, even with no
 visible rows. Consume the entire page before advancing strictly past that

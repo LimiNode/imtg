@@ -11,8 +11,8 @@ The following inventory distinguishes this snapshot from the original D2 below.
 | `common/Connection.ipp`: inspect_environment, inspect_table | Inspect catalog, flags, effective limits and geometry in a local transaction. Flag equality alone is not comparator evidence. |
 | `detail/KeyValueAccess.ipp`: create_only, open_existing | Seed IMS1 in a single setup writer; attach committed tables with a separate reader. Strict-first bindings need no ordinary constructor or sync capture. |
 | Same: with_bytes, store_bytes | The encoded string key is already available. Prefer physical access to find_bounded (owning decode) or with_value_view (typed serialization); do not retain mapped bytes. |
-| Same: scan_prefix, scan_from; `detail/bounded_read.hpp` | Share a physical budget within the operation; exclusive suffix seeks need an explicit namespace check. LimitExceeded is not EOF. |
-| `guides/table-api-guide.md`, sharing a committed table | Concurrent strict string access is qualified for the above byte operations, not general erase. Use separate thread-bound guards. Retire wrappers before disconnect. |
+| Same: scan_prefix; `KeyValueTable.hpp`: for_each_range_view; `detail/bounded_read.hpp` | One physical budget per transaction. Bound a continuation at the next namespace before row admission. LimitExceeded is not EOF. |
+| `guides/table-api-guide.md`, sharing a committed table | Concurrent strict string access is qualified for byte operations, not range_view or general erase. Use separate thread-bound guards. Retire wrappers before disconnect. |
 
 This follows the single-environment ownership in
 [agent-memory-cpp](https://github.com/LimiNode/agent-memory-cpp/tree/1682c0be6d183244401bb4eb4c32e19796cb8b0d/src/agent_memory/infrastructure/mdbx):
@@ -36,6 +36,23 @@ one connection, one bootstrap, six creates, six attachments and one schema
 validation. An intentional second open invalidates the single-owner assertion.
 The separate process test requires one creator, two usable clients, and
 distinct exit codes before and after a paired commit.
+
+### Continuation qualification (R57-03)
+
+At `f5404a53`, an exclusive seek after the final outbox effect charged the
+first dispatch target in the same DBI and failed a 36-byte scan instead
+of reporting end. The storage test now requires that this check leave
+enough bytes for both effects but consume one of three probes. It also
+covers NUL extensions, a missing cursor key and the native maximum.
+
+On the experimental pin the first range in a new transaction can assert
+`DBI_VALID` in libmdbx Debug: `db_bounded_range` compares its two bounds
+before opening the cursor. Reproduce with `test_table_bytes`, making the
+continuation the first access to the table. Use `count(txn)` to load table
+metadata in the same guard, without a row read or implicit transaction.
+Recheck on the release: retire this metadata call when the provider handles
+first-use ranges itself. A prefix-bounded exclusive seek would also avoid
+the synthetic lower bound. Neither requires a second cursor implementation.
 
 ### Windows comparison
 

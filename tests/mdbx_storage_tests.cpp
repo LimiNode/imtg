@@ -711,6 +711,92 @@ void test_physical_scan_budget()
     std::filesystem::remove(path);
 }
 
+void test_scan_namespace_end()
+{
+    const auto path = test_path("namespace-end");
+    imtg::MdbxStorageConfig config;
+    config.path = path.string();
+    config.scan_limits.max_bytes = 36;
+    config.scan_limits.max_probes = 3;
+    config.scan_limits.max_records = 2;
+    auto opened = imtg::MdbxStorageBackend::open(config);
+    CHECK(opened);
+    auto& backend = *opened.value();
+    auto seed = begin(backend);
+    const std::string extension("a\0", 2);
+    CHECK(seed.transaction()->create_if_absent("outbox_effects", "a", "x"));
+    CHECK(seed.transaction()->create_if_absent("outbox_effects", extension, "x"));
+    CHECK(seed.transaction()->create_if_absent("outbox_dispatch_targets", "b", std::string(100, 'x')));
+    CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
+
+    auto read = begin(backend, imtg::TransactionMode::ReadOnly);
+    const auto end = read.transaction()->scan_page("outbox_effects", extension, 1);
+    CHECK(end && end.value().entries.empty() && !end.value().resume_after);
+    // Two rows fit after the boundary probe: the adjacent value did not spend any bytes.
+    const auto all = read.transaction()->scan("outbox_effects", {}, 2);
+    CHECK(all && all.value().size() == 2);
+    const auto no_probe = read.transaction()->scan_page("outbox_effects", extension, 1);
+    CHECK(!no_probe && no_probe.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    read.rollback();
+    auto page = begin(backend, imtg::TransactionMode::ReadOnly);
+    const auto suffix = page.transaction()->scan("outbox_effects", "a", 2);
+    CHECK(suffix && suffix.value().size() == 1 && suffix.value().front().key == extension);
+    page.rollback();
+    auto adjacent = begin(backend, imtg::TransactionMode::ReadOnly);
+    const auto large = adjacent.transaction()->scan_page("outbox_dispatch_targets", "a", 1);
+    CHECK(!large && large.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    adjacent.rollback();
+    CHECK(backend.close());
+
+    // At the configured cap "a" is legal; "a\0" is not. Do not silently
+    // jump to "b" or expose a too-long key just to admit the seek bound.
+    config.scan_limits.max_key_bytes = 3;
+    auto limited = imtg::MdbxStorageBackend::open(config);
+    CHECK(limited);
+    auto bounded = begin(*limited.value());
+    const auto stopped = bounded.transaction()->scan_page("outbox_effects", {}, 2);
+    CHECK(stopped && stopped.value().entries.size() == 1 && stopped.value().resume_after == "a");
+    const auto exhausted = bounded.transaction()->scan_page("meta", {}, 1);
+    CHECK(!exhausted && exhausted.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    bounded.rollback();
+    auto invalid = begin(*limited.value(), imtg::TransactionMode::ReadOnly);
+    const auto bad_seek = invalid.transaction()->scan_page("outbox_effects", extension, 1);
+    CHECK(!bad_seek && bad_seek.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    invalid.rollback();
+    auto next = begin(*limited.value());
+    const auto too_long = next.transaction()->scan_page("outbox_effects", "a", 1);
+    CHECK(!too_long && too_long.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    next.rollback();
+    auto shorter = begin(*limited.value());
+    CHECK(shorter.transaction()->create_if_absent("render_intents", "b", "x"));
+    CHECK(shorter.transaction()->create_if_absent("render_intent_claims", "x", std::string(100, 'x')));
+    const auto absent = shorter.transaction()->scan("render_intents", "a", 2);
+    CHECK(absent && absent.value().size() == 1 && absent.value().front().key == "b");
+    const auto done = shorter.transaction()->scan("render_intents", "b", 1);
+    CHECK(done && done.value().empty());
+    shorter.rollback();
+    CHECK(limited.value()->close());
+
+    config.scan_limits = {};
+    auto wide = imtg::MdbxStorageBackend::open(config);
+    CHECK(wide);
+    const auto maximum = mdbx_limits_keysize_max(wide.value()->opening_geometry().page_size, MDBX_DB_DEFAULTS);
+    CHECK(maximum > 3);
+    const std::string top(static_cast<std::size_t>(maximum) - 2, '\xff');
+    std::string carry = top;
+    carry.front() = '\x7f';
+    auto last = begin(*wide.value());
+    CHECK(last.transaction()->create_if_absent("outbox_effects", top, "max"));
+    CHECK(last.transaction()->create_if_absent("outbox_effects", "\x80", "next"));
+    auto byte = last.transaction()->scan("outbox_effects", carry, 1);
+    CHECK(byte && byte.value().size() == 1 && byte.value().front().key == "\x80");
+    const auto final = last.transaction()->scan("outbox_effects", top, 1);
+    CHECK(final && final.value().empty());
+    last.rollback();
+    CHECK(wide.value()->close());
+    std::filesystem::remove(path);
+}
+
 void test_public_meta_and_sparse_scans()
 {
     const auto path = test_path("meta-sparse");
@@ -920,6 +1006,7 @@ int main(int argc, char** argv)
         run_test("thread_ownership", test_thread_ownership);
         run_test("namespace_isolation_and_binary_pagination", test_namespace_isolation_and_binary_pagination);
         run_test("physical_scan_budget", test_physical_scan_budget);
+        run_test("scan_namespace_end", test_scan_namespace_end);
         run_test("public_meta_and_sparse_scans", test_public_meta_and_sparse_scans);
         run_test("close_with_live_transactions", test_close_with_live_transactions);
         run_test("missing_meta", test_missing_meta_does_not_adopt_orphan_tables);
