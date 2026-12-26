@@ -1,6 +1,10 @@
 # Architecture remediation plan — 2026-11-21
 
-**Status:** staged work, not merged or operationally accepted. This plan orders
+**Update:** A, B1–B6, D1 and E1 landed via #52. The following tables retain
+their historical review states. The [guardian slice](GUARDIAN_VERIFICATION_PLAN.md)
+now precedes D2, general E2–E5 decomposition, F and webhook work.
+
+**Historical status:** staged work, not operationally accepted. This plan orders
 the accepted review work; the owning contracts remain normative. Behavioral
 corrections precede structural moves. Every independently reviewable slice is
 a Draft PR with its own tests, contract/status updates and exact HEAD evidence.
