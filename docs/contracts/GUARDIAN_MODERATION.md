@@ -118,6 +118,11 @@ their work are collectible after one day, never while active, admitted,
 uncertain, under review or referenced by cleanup. Expired grants, revocations
 and elapsed admission windows are collectible. MDBX charges physical records
 (including tombstones), bytes and probes across the entire transaction.
+Retention requires `scan_range_page`. For each scoped kind, seek strictly
+after its saved key (initially the kind prefix) through that prefix plus
+one byte FF, inclusive. All valid suffixes start with an ASCII hexadecimal
+or decimal digit. An adjacent kind, bot or chat cannot consume the range's
+row or byte allowance. The boundary check still consumes a probe.
 On a physical stop, persist the last examined key in scope even when no
 record was returned. Start the next turn with the next kind. If the remaining
 budget cannot start a later kind, resume that kind first next time. Refusal

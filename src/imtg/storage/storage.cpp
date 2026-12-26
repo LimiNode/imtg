@@ -107,11 +107,21 @@ public:
                                                std::string_view continuation,
                                                std::size_t limit) override
     {
+        auto page = scan_range_page(name_space, continuation, {}, limit);
+        if (!page) return page.error();
+        return std::move(page).value().entries;
+    }
+
+    Result<StorageScanPage> scan_range_page(std::string_view name_space,
+                                            std::string_view continuation,
+                                            std::string_view through, std::size_t limit) override
+    {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
-        if (name_space.empty() || limit == 0 || limit > max_scan_page) {
+        if (name_space.empty() || limit == 0 || limit > max_scan_page
+            || (!through.empty() && continuation > through)) {
             return storage_error(ErrorCode::InvalidArgument,
-                                 "scan namespace and limit are outside the bounded range");
+                                 "invalid scan namespace, range or limit");
         }
         std::vector<StorageScanEntry> entries;
         entries.reserve(limit);
@@ -157,13 +167,14 @@ public:
             } else {
                 key = writes_it->first;
             }
+            if (!through.empty() && key.key > through) break;
             const auto visible = read(name_space, key.key);
             if (!visible) return visible.error();
             if (visible.value()) entries.push_back(StorageScanEntry{key.key, *visible.value()});
             while (snapshot_it != m_snapshot.end() && snapshot_it->first == key) ++snapshot_it;
             while (writes_it != m_writes.end() && writes_it->first == key) ++writes_it;
         }
-        return entries;
+        return StorageScanPage{std::move(entries), std::nullopt};
     }
 
     Result<void> watch(std::string_view name_space, std::string_view key,

@@ -750,7 +750,9 @@ void Database::prune(std::int64_t now, std::size_t limit)
         const auto prefix = m_prefix + kind;
         const auto start = cursor ? cursor->value : prefix;
         verify(start.compare(0, prefix.size(), prefix) == 0 && start.size() <= prefix.size() + 24);
-        auto scanned = m_tx.scan_page("event_journal", start, limit);
+        // Challenge IDs are hex and user IDs decimal. This inclusive fence
+        // covers both without admitting the bare successor of the prefix.
+        auto scanned = m_tx.scan_range_page("event_journal", start, prefix + '\xff', limit);
         if (!scanned && offset && scanned.error().code == ErrorCode::StorageReadLimitExceeded) {
             // Retry this kind with a fresh budget. No progress on the first
             // kind is a real configuration/record error, never end of range.
@@ -760,10 +762,7 @@ void Database::prune(std::int64_t now, std::size_t limit)
         const auto page = take(std::move(scanned));
         std::string next = prefix;
         for (const auto& entry : page.entries) {
-            if (entry.key.compare(0, prefix.size(), prefix) != 0) {
-                next = prefix;
-                break;
-            }
+            verify(entry.key.compare(0, prefix.size(), prefix) == 0 && entry.key > next);
             next = entry.key;
             const auto id = entry.key.substr(prefix.size());
             if (kind == "challenge:") {
@@ -799,8 +798,8 @@ void Database::prune(std::int64_t now, std::size_t limit)
         }
         if (page.resume_after) {
             const auto& last = *page.resume_after;
-            verify(last > start);
-            next = last.compare(0, prefix.size(), prefix) == 0 ? last : prefix;
+            verify(last > start && last.compare(0, prefix.size(), prefix) == 0);
+            next = last;
             verify(next.size() <= prefix.size() + 24);
         } else if (page.entries.size() < limit) {
             next = prefix;

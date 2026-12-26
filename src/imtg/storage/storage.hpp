@@ -155,6 +155,23 @@ public:
         return StorageScanPage{std::move(rows).value(), std::nullopt};
     }
 
+    /// \brief Scans a page in the bytewise interval (continuation, through].
+    /// \param name_space Logical namespace containing both bounds.
+    /// \param continuation Exclusive lower key, empty for the beginning.
+    /// \param through Inclusive upper key, empty for the entire remaining namespace.
+    /// \param limit Positive visible row limit, as for scan_page().
+    /// \return A page with the same physical stop and resume rules as scan_page().
+    /// A boundary probe may cost a probe, never the next range's records or bytes.
+    /// Backends without bounded ranges must refuse a nonempty upper key.
+    [[nodiscard]] virtual Result<StorageScanPage> scan_range_page(
+        std::string_view name_space, std::string_view continuation,
+        std::string_view through, std::size_t limit)
+    {
+        if (through.empty()) return scan_page(name_space, continuation, limit);
+        return Error{ErrorCode::StorageUnavailable,
+                     "bounded ranges are not supported by this backend"};
+    }
+
     /// \brief Registers a compare-only dependency checked atomically at commit.
     /// \param name_space Namespace containing the record.
     /// \param key Canonical record key.
