@@ -5,6 +5,13 @@ Its tree matches reviewed HEAD `5fa9d55ebee9d4bc8c7a48dcdd78cd4c8d4413f8`.
 The [guardian plan](GUARDIAN_VERIFICATION_PLAN.md) records post-merge CI
 and separates the new protocol, optional moderation and application gates.
 
+The F-07 corrective retires rejected and discarded runtime callbacks outside
+the mailbox lock, isolates worker self-join detection from coordinator joins,
+and freezes the Telegram middleware list without copying user targets under
+the registration lock. Isolated CTest cases cover ready rollback, fail-stop,
+concurrent shutdown, route growth and middleware copy/destruction. This is a
+local lifecycle guarantee, not a durable delivery receipt.
+
 The 2026-11-24 corrective composition is historical: #51 was integrated via #52,
 not merged separately.
 It assembles B1–B6, D1 and E1 with exact source/provenance recorded in the
