@@ -4510,9 +4510,9 @@
     "download_url": "https://raw.githubusercontent.com/LimiNode/imtg/a37a8b60f9c23db0dd85c2928be0328cf6d7d279/docs/research/guardian-integration-2026-12-26.zip",
     "name": "guardian-integration-2026-12-26.zip",
     "sha": "53d1c9408a09b1771f1cbd259c88e00aed844068",
-    "size": 138965,
-    "sha256": "1a5a4ad01aca644cc2e2505eab185da2987b099adbde7b897b0edf276bdfc68a",
-    "commit": "a37a8b60f9c23db0dd85c2928be0328cf6d7d279"
+    "size": 130115,
+    "sha256": "e388ed2ddae0bee25778890d38376eed234b81e585a7465ee198d4ace20fb7f3",
+    "commit": "821cc68f72e92ec6c2ee69e66a2e9d828df5f680"
   },
   "remotePullRequests": {
     "now": "2026-12-26 13:14:12 UTC",

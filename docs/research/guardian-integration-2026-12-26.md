@@ -4,7 +4,7 @@
 
 [34 selected CTest extracts, GitHub jobs, retries, commits and pins](guardian-integration-2026-12-26.json) · [Local logs and reproduction files](guardian-integration-2026-12-26.zip)
 
-ZIP: 138965 bytes, 82 files plus `stage/SHA256SUMS`. SHA-256: `1a5a4ad01aca644cc2e2505eab185da2987b099adbde7b897b0edf276bdfc68a`. Every payload hash and the manifest were checked after extraction.
+ZIP: 130115 bytes, 82 files plus `stage/SHA256SUMS`. SHA-256: `e388ed2ddae0bee25778890d38376eed234b81e585a7465ee198d4ace20fb7f3`. Every payload hash and the manifest were checked after extraction.
 
 ## Hosted checks — final qualification snapshot
 
