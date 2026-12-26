@@ -1,7 +1,5 @@
 #include "operations.hpp"
 
-#include <imtg/storage/mdbx_storage.hpp>
-
 #include <charconv>
 #include <filesystem>
 #include <ostream>
@@ -118,6 +116,15 @@ bool resolve(const Arguments& args, mod::VerificationRepository& repository,
 
 } // namespace
 
+imtg::MdbxStorageConfig database_config(const std::string& path, std::optional<std::uint64_t> maximum)
+{
+    imtg::MdbxStorageConfig config;
+    config.path = path;
+    config.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    if (maximum) config.geometry.emplace().size_upper = *maximum;
+    return config;
+}
+
 bool offline(const Arguments& args, const Lookup& lookup, std::int64_t now, std::ostream& output)
 {
     if (args.empty()) return false;
@@ -134,9 +141,7 @@ bool offline(const Arguments& args, const Lookup& lookup, std::int64_t now, std:
     if (!group || !std::filesystem::is_regular_file(path) || !std::filesystem::file_size(path)) return false;
     const mod::Scope scope{{bot->value}, {-static_cast<std::int64_t>(group->value)}};
 
-    imtg::MdbxStorageConfig config;
-    config.path = path;
-    config.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    auto config = database_config(path);
     config.read_only = true;
     // Confirm an existing Guardian scope before even opening a writable environment.
     for (;;) {

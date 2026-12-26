@@ -99,9 +99,7 @@ int run(guardian::Configuration config)
         std::cerr << "guardian.identity_unconfirmed\n";
         return 2;
     }
-    imtg::MdbxStorageConfig database;
-    database.path = config.database;
-    database.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    const auto database = guardian::database_config(config.database, config.mdbx_max_bytes);
     auto storage = imtg::MdbxStorageBackend::open(database);
     if (!storage || !storage.value()->validate_schema(database.schema)) {
         std::cerr << "guardian.storage_unavailable\n";

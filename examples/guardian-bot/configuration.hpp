@@ -27,6 +27,7 @@ struct Configuration {
     std::string database;
     imtg::moderation::ModerationPolicyRecord initial;
     std::optional<SkipPermit> skip;
+    std::optional<std::uint64_t> mdbx_max_bytes; ///< Explicit map ceiling; never a resize request.
 };
 
 using Lookup = std::function<const char*(const char*)>;

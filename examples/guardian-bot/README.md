@@ -51,6 +51,7 @@ TLS checks. Enable UTF-8 output for localized prompts.
 | GUARDIAN_SIGNING_KEY | Separate random 32-byte secret encoded as 64 hex digits, stable across restarts |
 | GUARDIAN_CHAT_ID | Negative numeric chat ID, not a username |
 | GUARDIAN_DATABASE | Private writable MDBX file path, parent directory already present |
+| GUARDIAN_MDBX_MAX_MIB | Optional decimal mapping ceiling in MiB, at least 16, subject to process and native limits |
 | GUARDIAN_PRESET | Optional initial policy: digits (default), word, both |
 | GUARDIAN_LOCALE | Optional initial policy: en (default), ru |
 | GUARDIAN_MODE | Optional initial policy: both (default), request, post |
@@ -63,6 +64,14 @@ database includes subject IDs, progress, layout, permissions and audit data.
 Limit filesystem access and arrange retention and backups. Losing the key
 invalidates outstanding buttons. Only a new scope is initialized from the
 environment. Restart never resets an existing policy or clears prior work.
+
+Set the ceiling before first creation only when the deployment has an
+explicit capacity plan. The profile uses 16 KiB pages, a 1 MiB starting file
+and 16 MiB growth steps. Without an override the backend uses native sizing
+for a new store and preserves stored geometry on reopen. A conflicting
+override fails startup; it does not shrink the database. Offline tools use
+the existing geometry. The ceiling is neither a resident-memory estimate
+nor a limit on the combined size of backups and auxiliary files.
 
 ## Control and recovery
 
