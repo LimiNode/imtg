@@ -178,6 +178,20 @@ if(IMTG_BUILD_MDBX)
     endif()
     add_test(NAME imtg_mdbx_storage_tests COMMAND imtg_mdbx_storage_tests)
     set_tests_properties(imtg_mdbx_storage_tests PROPERTIES TIMEOUT 180)
+    # Keep upstream fault hooks consistent across all translation units of a
+    # separate executable. Neither imtg_mdbx nor its consumers enable them.
+    add_executable(imtg_mdbx_lifecycle_tests mdbx_lifecycle_tests.cpp
+        "${PROJECT_SOURCE_DIR}/src/imtg/storage/mdbx_storage.cpp")
+    target_link_libraries(imtg_mdbx_lifecycle_tests PRIVATE imtg::core mdbx_containers::mdbx_containers)
+    target_compile_definitions(imtg_mdbx_lifecycle_tests PRIVATE IMTG_TEST_MDBX_LIFECYCLE
+        MDBXC_TEST_BINDING_CHECKPOINTS MDBXC_TEST_INJECT_TRANSACTION_COMMIT_FAILURE NOMINMAX)
+    set_target_properties(imtg_mdbx_lifecycle_tests PROPERTIES
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
+    add_test(NAME imtg_mdbx_lifecycle_tests COMMAND imtg_mdbx_lifecycle_tests)
+    add_test(NAME imtg_mdbx_process_tests COMMAND ${CMAKE_COMMAND}
+        "-DPROBE=$<TARGET_FILE:imtg_mdbx_lifecycle_tests>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/mdbx_process_tests.cmake")
+    set_tests_properties(imtg_mdbx_lifecycle_tests imtg_mdbx_process_tests PROPERTIES TIMEOUT 180)
     add_test(NAME imtg_mdbx_Embedding
         COMMAND ${CMAKE_COMMAND}
             -DIMTG_SOURCE_DIR=${PROJECT_SOURCE_DIR}

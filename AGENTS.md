@@ -82,3 +82,12 @@ The current inventory, target graph, and migration policy are normative in
   under `build/<profile>/`. Do not create in-source or root-level ad-hoc build directories.
 - Git-based third-party dependencies are pinned direct submodules under `external/<name>` by
   default. Prefer flat reuse and non-recursive initialization; document any exception explicitly.
+
+## Persistent storage
+
+For each logical MDBX environment, initialize one backend, connection and
+long-lived table set before intake. Share the backend across repositories;
+use one short, caller-owned transaction per atomic operation. Never open
+tables on a request path or hold a transaction across HTTP, callbacks or
+waits. Drain before closing. Verify the setup counters and process-boundary
+tests in [the storage contract](docs/contracts/STORAGE.md).

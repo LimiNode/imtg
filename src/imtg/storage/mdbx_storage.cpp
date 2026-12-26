@@ -16,6 +16,14 @@
 
 namespace imtg {
 
+#if defined(IMTG_TEST_MDBX_LIFECYCLE)
+// Only the isolated lifecycle executable observes setup and injects interruptions.
+void mdbx_test_checkpoint(const char* step);
+#define IMTG_MDBX_CHECKPOINT(step) mdbx_test_checkpoint(step)
+#else
+#define IMTG_MDBX_CHECKPOINT(step) ((void)0)
+#endif
+
 namespace {
 
 constexpr std::array<const char*, 6> physical_names = {
@@ -330,36 +338,54 @@ public:
         }
     }
 
-    // BaseTable opens its own transaction. Only a new profile needs atomic
-    // publication of the DBIs together with their first schema.
-    Result<void> bootstrap(const std::string& key)
+    Result<void> create_profile(const std::string& key)
     {
         const auto schema = encode_schema(config.schema);
         if (!schema) return schema.error();
-        auto txn = connection->transaction(mdbxc::TransactionMode::WRITABLE);
-        MDBX_dbi meta{};
-        const int check = mdbx_dbi_open(txn.handle(), physical_names.front(), MDBX_DB_DEFAULTS, &meta);
-        if (check == MDBX_SUCCESS) return {}; // Another opener won. Validate its profile below.
-        if (check != MDBX_NOTFOUND) return map_mdbx_error(check, "checking MDBX profile");
-        for (std::size_t index = 0; index != physical_names.size(); ++index) {
-            MDBX_dbi dbi{};
-            if (index != 0) {
-                const int exists = mdbx_dbi_open(txn.handle(), physical_names[index], MDBX_DB_DEFAULTS, &dbi);
-                if (exists == MDBX_SUCCESS) {
-                    return storage_error(ErrorCode::StorageSchemaFailure,
-                                         "orphan MDBX table without schema metadata");
-                }
-                if (exists != MDBX_NOTFOUND) return map_mdbx_error(exists, "checking MDBX table");
-            }
-            const int rc = mdbx_dbi_open(txn.handle(), physical_names[index], MDBX_CREATE, &dbi);
-            if (rc != MDBX_SUCCESS) return map_mdbx_error(rc, "creating MDBX profile");
-            if (index == 0) meta = dbi;
+        auto writer = connection->transaction(mdbxc::TransactionMode::WRITABLE);
+        // Recheck under the exclusive writer. Any catalog entry, including
+        // a racing creator's profile, must go through strict attachment.
+        if (connection->inspect_environment(writer).catalog_entries != 0) return {};
+        IMTG_MDBX_CHECKPOINT("bootstrap");
+        Table::create_only(connection, physical_names.front(), writer, {{key, schema.value()}});
+        for (std::size_t i = 1; i < physical_names.size(); ++i) {
+            Table::create_only(connection, physical_names[i], writer);
+            IMTG_MDBX_CHECKPOINT("created");
         }
-        MDBX_val schema_id{const_cast<char*>(key.data()), key.size()};
-        MDBX_val bytes{const_cast<char*>(schema.value().data()), schema.value().size()};
-        const int rc = mdbx_put(txn.handle(), meta, &schema_id, &bytes, MDBX_NOOVERWRITE);
-        if (rc != MDBX_SUCCESS) return map_mdbx_error(rc, "creating MDBX schema");
-        txn.commit();
+        writer.commit();
+        return {};
+    }
+
+    Result<void> attach_profile(const std::string& key, const mdbxc::Transaction& reader)
+    {
+        const auto info = connection->inspect_environment(reader);
+        if (info.max_key_bytes <= key_prefix_size) {
+            return storage_error(ErrorCode::StorageUnavailable, "invalid MDBX key-size limit");
+        }
+        max_logical_key_size = info.max_key_bytes - key_prefix_size;
+        for (std::size_t i = 0; i < physical_names.size(); ++i) {
+            const auto* name = physical_names[i];
+            if (connection->inspect_table(name, reader).status != mdbxc::TableStatus::FlagsMatch) {
+                return storage_error(ErrorCode::StorageSchemaFailure,
+                                     std::string("missing or incompatible MDBX table: ") + name);
+            }
+            tables[i].rows.emplace(Table::open_existing(connection, name, reader));
+            IMTG_MDBX_CHECKPOINT("attached");
+        }
+        const auto& meta = *tables.front().rows;
+        const auto bytes = meta.find(key, reader);
+        if (!bytes) {
+            return storage_error(ErrorCode::StorageSchemaFailure,
+                meta.find(std::string(schema_key), reader)
+                    ? "unprefixed draft MDBX format requires explicit migration"
+                    : "MDBX environment has no schema metadata");
+        }
+        auto decoded = decode_schema(*bytes);
+        if (!decoded || !(decoded.value() == config.schema)) {
+            return storage_error(ErrorCode::StorageSchemaFailure,
+                                 "MDBX schema is malformed or incompatible");
+        }
+        stored_schema = std::move(decoded).value();
         return {};
     }
 
@@ -380,39 +406,20 @@ public:
             // Config's zero page size selects MDBX's minimum (256), not its OS default.
             native_config.page_size = 16384;
             connection = mdbxc::Connection::create(native_config);
-            const int native_key_limit = mdbx_env_get_maxkeysize_ex(
-                connection->env_handle(), MDBX_DB_DEFAULTS);
-            if (native_key_limit <= 2) {
-                return storage_error(ErrorCode::StorageUnavailable, "invalid MDBX key-size limit");
-            }
-            max_logical_key_size = static_cast<std::size_t>(native_key_limit) - 2;
+            IMTG_MDBX_CHECKPOINT("connected");
             const auto schema_id = encode_physical_key(internal_schema_namespace, schema_key);
-            auto& meta = tables.front().rows;
-            try {
-                meta.emplace(connection, physical_names.front(), MDBX_DB_DEFAULTS);
-            } catch (const mdbxc::MdbxException& error) {
-                if (config.read_only || error.error_code() != MDBX_NOTFOUND) throw;
-                const auto created = bootstrap(schema_id);
+            auto reader = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
+            if (!config.read_only && connection->inspect_environment(reader).catalog_entries == 0) {
+                reader.commit();
+                IMTG_MDBX_CHECKPOINT("empty");
+                const auto created = create_profile(schema_id);
                 if (!created) return created.error();
-                meta.emplace(connection, physical_names.front(), MDBX_DB_DEFAULTS);
+                reader = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
             }
-            {
-                auto txn = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
-                const auto bytes = meta->find(schema_id, txn);
-                if (!bytes) {
-                    return storage_error(ErrorCode::StorageSchemaFailure,
-                        meta->find(std::string(schema_key), txn)
-                            ? "unprefixed draft MDBX format requires explicit migration"
-                            : "MDBX environment has no schema metadata");
-                }
-                auto decoded = decode_schema(*bytes);
-                if (!decoded) return decoded.error();
-                stored_schema = std::move(decoded).value();
-                txn.commit();
-            }
-            for (std::size_t i = 1; i < physical_names.size(); ++i) {
-                tables[i].rows.emplace(connection, physical_names[i], MDBX_DB_DEFAULTS);
-            }
+            const auto attached = attach_profile(schema_id, reader);
+            if (!attached) return attached.error();
+            reader.commit();
+            IMTG_MDBX_CHECKPOINT("validated");
             open = true;
             return Result<void>();
         } catch (const std::exception& exception) {
@@ -464,6 +471,7 @@ public:
             ? mdbxc::TransactionMode::READ_ONLY : mdbxc::TransactionMode::WRITABLE;
         m_native = std::make_unique<mdbxc::Transaction>(
             m_owner.connection->transaction(native_mode));
+        IMTG_MDBX_CHECKPOINT("transaction");
         ++m_owner.transactions;
     }
 
@@ -629,7 +637,7 @@ private:
             return storage_error(ErrorCode::StoragePermissionDenied,
                                  "transaction belongs to another thread");
         }
-        if (m_state != TransactionState::Active || !m_native || !m_native->handle()) {
+        if (m_state != TransactionState::Active || !m_native || !m_native->is_active_on_this_thread()) {
             return storage_error(ErrorCode::InvalidState, "transaction is not active");
         }
         return Result<void>();

@@ -12,7 +12,7 @@ namespace imtg {
 /// \brief Configuration used when opening the optional MDBX storage adapter.
 struct MdbxStorageConfig {
     std::string path; ///< MDBX file or directory path.
-    StorageSchema schema{1, {}}; ///< Schema written when the store is created.
+    StorageSchema schema{1, {}}; ///< Exact expected IMS1 profile, also seeded on first creation.
     std::int64_t max_dbs = 8; ///< Named-DBI capacity, including reserved headroom.
     std::int64_t max_readers = 0; ///< MDBX reader slots; zero selects the MDBX default.
     bool read_only = false; ///< Opens an existing environment without writes.
@@ -42,7 +42,9 @@ struct MdbxStorageConfig {
 /// workers and must not race transaction creation or backend observations.
 class MdbxStorageBackend final : public IStorageBackend {
 public:
-    /// \brief Opens or creates an MDBX environment.
+    /// \brief Prepares the environment and all six tables once before intake.
+    /// Only an empty catalog may be initialized. A partial profile, incompatible
+    /// table or mismatched schema fails without attempting repair.
     /// \param config Environment path, schema and MDBX lifecycle settings.
     /// \return An opened backend or a typed storage error.
     [[nodiscard]] static Result<std::unique_ptr<MdbxStorageBackend>> open(

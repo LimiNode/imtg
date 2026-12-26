@@ -122,12 +122,15 @@ mutex per wrapper. Construct before intake and release before disconnect.
 An active native transaction prevents close, including after an unsuccessful
 close attempt. No application callback or commit runs under the table mutex.
 
-BaseTable construction opens and commits a private transaction and has no
-transaction-taking constructor. Only first-time creation may use a narrow
-native bootstrap so the six DBIs and IMS1 first appear together. Normal reads,
-schema validation, mutations and ranges use the preopened tables with the
-caller's explicit transaction. Do not change the pin, adopt tagged metadata
-or introduce another CAS protocol.
+Use one connection per logical environment, not one per repository. Only an
+empty catalog permits setup. Recheck that precondition in the writer, then
+use `create_only` to seed IMS1 and create all tables in the same commit.
+If another process won, do not create or repair anything. In one reader,
+inspect flags, use `open_existing` to verify built-in order and attach each
+table, and compare the decoded schema against the configured profile. No
+ordinary first bind or sync capture is used, so strict-first evidence suffices.
+Hold no transaction while awaiting external work. Never publish an incomplete
+table set or reuse one after disconnect.
 
 MDBX serializes writers before their first read. A watch compares against the
 current native view including staged mutations; a second writer cannot alter

@@ -244,6 +244,13 @@ are specified in [the MDBX ADR](../adr/0006-m2d-mdbx-storage-adapter.md).
 Public meta keys cannot reach internal schema metadata. Real session, processed
 update, intent, generation, claim, effect, DT1 and applied-target repositories
 are exercised together through TX1/TX2, rollback and normal close/reopen.
+Publish one backend per environment after strict setup. Keep it alive across
+repositories and drain workers before releasing it. On reopen supply the exact
+IMS1 schema, including migration state. A matching non-stable profile is
+inspectable but cannot admit transactions. The lifecycle test counts opens,
+table setup and transactions over 10,000 reads and concurrent snapshots.
+The process test coordinates two would-be creators, then checks abrupt exit
+before and after publication. This does not model power loss.
 MDBX uses preopened KeyValueTable wrappers, one explicit native transaction
 and native read-your-writes. A watch validates the current transaction view;
 writer exclusion protects the original generation through publication. No
