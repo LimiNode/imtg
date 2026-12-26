@@ -1,0 +1,58 @@
+# imtg · Guardian offline acceptance · 26 December 2026
+
+**HOLD for upstream release qualification and independent review.** Runtime #56 is a merge candidate; protocol #53 can follow it independently. No PR was merged into main, no post-merge run exists for these changes, and there was no live Telegram trial, tag or release.
+
+- Main at verification: [`14db35ab78f936de97519841d1586bd26afd1722`](https://github.com/LimiNode/imtg/commit/14db35ab78f936de97519841d1586bd26afd1722).
+- [Review-only composition #58](https://github.com/LimiNode/imtg/pull/58): HEAD `27f1f8632bc9764a2076a1bf8098f559acd19596`, tree `0264dcfa8ea3eb3ae9b9b99c24a62f5c9deea6d0`. All five candidate heads are ancestors. Do not merge this rehearsal into #55 or substitute it for main.
+- [Evidence ZIP](guardian-acceptance-2026-12-26.zip): exact commits and trees, seven checked red patches, logs, adapter probes, raw Windows measurements and provider audit. `red/README.md` explains the baseline controls. Test data are synthetic.
+
+## Findings
+
+| ID | Control and observed correction |
+|---|---|
+| F-07 / #56 | Five old runtime/router cases timed out; all five and the join interleaving passed on #56. The self-join race was **not reproduced** on the old version. Capture retirement is outside locks with fail-stop visible first. No TSan claim. |
+| R54-01 | Approved request in Both mode with trust TTL zero used to start a second challenge. Pairing now survives a service restart and replay. A departure or a new request ends the fence. Paired notices use the same observed join timestamp; this is not a permanent trust grant. |
+| R54-02 | The old owner let recovery race a still-live dispatch. The same repository now fences it until matching physical completion. A forged revision cannot release the fence. Stop all owners before offline recovery; the local guard is not an interprocess lock. |
+| R54-03 / R55-03 | Missing ledger evidence returned a retry. The typed handler blocks the first unconfirmed identity; no automatic skip or further polling. Only a scoped one-shot permit with a case reference permits the local offset change. The next request, not stderr, can acknowledge remotely. The ledger proves identity, not historical disposition. |
+| R55-01 | Direct Ban previously replaced another administrator’s restriction. The fresh status, permissions and expiry must match. No remote CAS guarantee. |
+| R55-02 | Slow successful lookups used to spend network retries. Local yield now releases an unused attempt with a delay, expired pre-dispatch leases require a new token, and 429 / transient failures retain backoff. Restore and Unban have a bounded 4.25 s start window; the five-start limit stays in force. |
+| R57-01 | A second close used to report false success after final-flush failure. Active transactions refuse retirement; a busy disconnect allows retry without new intake; terminal failure stays observable. Old wrappers cannot be reused. |
+| R57-02 | Native auto-sizing reproduced high private commit on Windows. The explicit profile is opt-in. The Guardian ceiling is a creation constraint, not a resize command. A conflicting override is rejected. |
+| Integration | A one-record physical budget previously stalled retention. Tombstone-only pages now advance a durable cursor and rotate classes. Debug libmdbx also caught overlapping reader slots: renew the reset setup guard rather than opening a second reader. |
+- ZIP SHA-256: `148375ac0bf6a91863afb7a7cbc50bd81093d0b3edef435396a6887a8f53629c`. The extracted payload contains 54 files and a checksum manifest.
+
+## Hosted checks · 2026-12-26 01:30:56 UTC
+
+Interim snapshot; queued or running jobs do not count as passes. 127/240 successful on the five new heads, 0 other completed. #56 retains its separate reviewed 48 jobs. Each cell links the main CI and adapter runs for that event. A PR run can exercise a synthesized merge; a push checks the actual tip. Neither is post-merge main CI.
+
+| Draft | HEAD | Push | Pull request |
+|---|---|---|---|
+| [#56](https://github.com/LimiNode/imtg/pull/56) | [`98d2b3d9`](https://github.com/LimiNode/imtg/commit/98d2b3d93c1b93e4377c00f9cde4464b0d52e429) | [17/17](https://github.com/LimiNode/imtg/actions/runs/50657388094) + [7/7](https://github.com/LimiNode/imtg/actions/runs/50657388097) | [17/17](https://github.com/LimiNode/imtg/actions/runs/50657397238) + [7/7](https://github.com/LimiNode/imtg/actions/runs/50657397050) |
+| [#53](https://github.com/LimiNode/imtg/pull/53) | [`e2124c12`](https://github.com/LimiNode/imtg/commit/e2124c122d2fe944c5b00c53ed5175aa1847b9a2) | [14/17](https://github.com/LimiNode/imtg/actions/runs/51872612089) + [7/7](https://github.com/LimiNode/imtg/actions/runs/51872612067) | [14/17](https://github.com/LimiNode/imtg/actions/runs/51872639841) + [5/7](https://github.com/LimiNode/imtg/actions/runs/51872639793) |
+| [#57](https://github.com/LimiNode/imtg/pull/57) | [`f5404a53`](https://github.com/LimiNode/imtg/commit/f5404a53688afc4c84505e5a05d0378e0d230b42) | [0/17](https://github.com/LimiNode/imtg/actions/runs/51874566530) + [5/7](https://github.com/LimiNode/imtg/actions/runs/51874566365) | [0/17](https://github.com/LimiNode/imtg/actions/runs/51874570174) + [1/7](https://github.com/LimiNode/imtg/actions/runs/51874570166) |
+| [#54](https://github.com/LimiNode/imtg/pull/54) | [`398f2fe5`](https://github.com/LimiNode/imtg/commit/398f2fe5b9cdac640e7a207d6027bd38586ae6b5) | [15/17](https://github.com/LimiNode/imtg/actions/runs/51872634824) + [5/7](https://github.com/LimiNode/imtg/actions/runs/51872634826) | [15/17](https://github.com/LimiNode/imtg/actions/runs/51872637551) + [7/7](https://github.com/LimiNode/imtg/actions/runs/51872637564) |
+| [#55](https://github.com/LimiNode/imtg/pull/55) | [`83c25327`](https://github.com/LimiNode/imtg/commit/83c25327ba22be04239820e07205716ecb2b84fe) | [12/17](https://github.com/LimiNode/imtg/actions/runs/51873573529) + [6/7](https://github.com/LimiNode/imtg/actions/runs/51873573516) | [14/17](https://github.com/LimiNode/imtg/actions/runs/51873576155) + [5/7](https://github.com/LimiNode/imtg/actions/runs/51873576048) |
+| [#58](https://github.com/LimiNode/imtg/pull/58) | [`27f1f863`](https://github.com/LimiNode/imtg/commit/27f1f8632bc9764a2076a1bf8098f559acd19596) | [1/17](https://github.com/LimiNode/imtg/actions/runs/51874690278) + [1/7](https://github.com/LimiNode/imtg/actions/runs/51874690077) | [0/17](https://github.com/LimiNode/imtg/actions/runs/51874765750) + [0/7](https://github.com/LimiNode/imtg/actions/runs/51874765741) |
+
+## Verification
+
+MinGW C++17 (GCC 16.1) Debug and Release: **54/54 each**, including real CLI without credentials, loopback transport, process-exit tests, topology/negative fixtures, parent projects and flat gitlink audit. The installed manifest, standalone compilation, separate core, commerce, moderation and transport consumers, license check and Release Doxygen also passed.
+
+MSVC 19.51 x64, offline HTTP + real MDBX (no concrete Kurlyk/CLI): **50/50 each**. First Debug run: 49/50, parent MDBX build exceeded the 600 s watchdog. Incremental full rerun passed unchanged in 200 s; not a second cold build. Both diagnostic executables returned the expected 77, including the original index-four control.
+
+The independent #56 + #53 simulation (tree `1335678ab68fa559db9f9af62c435dad8623ada8`) required only the status introduction to be reconciled. MinGW Release 40/40 applicable tests, Doxygen, 37 installed headers and two consumers passed. Gitlink testing belongs to real worktrees, not the extracted snapshot. See `pair/`.
+
+## D2 and deployment
+
+[Provider inventory](https://github.com/LimiNode/imtg/blob/f5404a53688afc4c84505e5a05d0378e0d230b42/docs/research/mdbx-table-reuse.md) · [Storage contract](https://github.com/LimiNode/imtg/blob/27f1f8632bc9764a2076a1bf8098f559acd19596/docs/contracts/STORAGE.md) · [Guardian runbook](https://github.com/LimiNode/imtg/blob/27f1f8632bc9764a2076a1bf8098f559acd19596/examples/guardian-bot/README.md).
+
+- Experimental mdbx-containers `b0c5aa0baab5291cef8fbe67cc7e47f93b316033`, unchanged libmdbx `5315e9905b525a0a183b76fc787317c51076f944`. No release claimed. Native data operations, DBI bootstrap and manual cursors were removed. The read-only native pre-open probe prevents implicit changes to existing geometry. No sync module, alternate storage framework or per-request reconnect.
+- One environment, one bootstrap, six creates, six attachments and one schema validation for **10,080 transactions**, including 10,000 sequential reads, simultaneous readers and a writer, sessions, reconciliation, outbox and 61 Guardian transactions. A deliberate second open trips the control.
+- 18 A/B/C compatibility processes and another 12 using the joint library passed, preserving binary keys, values, revisions and tombstones. Atomic setup, orphan/corrupt stores, lost commit status, rollback, read-only reopen, concurrent creation and process exit before/after grouped commit are covered. Not a power-loss or kill-during-commit guarantee. Installed provider passed with an imported target for the actual native static library. imtg MDBX remains source-only.
+- Medians of seven rotated Windows runs: A/B/C 4 KiB reads 2559/2433/2562 ns, single writes 462/460/452 µs, grouped writes 520/510/513 µs. Read allocations 10/9/6, write allocations 15/12/7. No throughput claim. The 352 GiB map coexisted with 707 MiB private commit, 7.38 MiB working set and a 1 MiB file. 64 and 512 MiB caps were experiments only. See `measurements/` for system commit, growth, individual phases and raw data.
+
+## Acceptance order
+
+1. Confirm #56 with the owner, check its actual main merge and CI, then refresh #53 against that main. Do not treat COMMENTED reviews as GitHub approvals.
+2. Keep #57 experimental until a released dependency with the required primitives has been checked for API, native pin, CI, C++ layout and fresh consumer builds. Recheck #54 and #55 independently, then reapply the two integration-only changes [retention](https://github.com/LimiNode/imtg/commit/cb4cff7) and [mapping ceiling](https://github.com/LimiNode/imtg/commit/3f6076f) on the accepted bases. Repeat joint and post-merge gates on the real SHAs.
+3. No live acceptance yet. Use a dedicated test bot and chat only after authorization. Separate work: M2d-b installed export, M2e recovery, E3 internal codec split, E5 legacy commerce includes; notification and counter/menu examples follow Guardian.
