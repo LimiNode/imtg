@@ -74,3 +74,22 @@ static target resolves the kurlyk package only when the `telegram_kurlyk`
 component is requested. See [the direct dependency inventory](../../external/README.md)
 for exact pins, platform packages, installation ownership and initialization
 commands. No core or transport-neutral header exposes a kurlyk type.
+
+### Qualifying the Guardian providers
+
+The adapter submits directly to `HttpRequestManager` with a distinct group
+per call. A limit set on an unrelated `HttpClient` does not apply. The
+application owns pending-queue admission, caller concurrency and worker
+shutdown. A free network slot does not imply completed callbacks. The
+adapter always caps response **body** bytes; it does not set the separate
+receive staging budget. An owner that needs a shared budget can configure
+`kurlyk::set_max_total_receive_memory_bytes` before the first request and
+check its return value. Allow for headers, fragmentation and delivery.
+See the [receive contract](https://github.com/LimiNode/kurlyk/blob/509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d/docs/http-receive-memory.md).
+
+On a release change, resolve the exact commit and update one provider at a
+time. Run the flat dependency audit, isolated adapter, installed client and
+parent-target tests, then rebuild the combined polling, moderation and MDBX
+profile. Include cancellation during delivery, callback completion, 429,
+receive limits and shutdown. Test a future listener separately; outbound
+loopback success does not qualify a server or a webhook.

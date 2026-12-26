@@ -93,7 +93,13 @@ On MinGW the pinned binary siblings are a fallback; other platforms require
 system CURL/OpenSSL packages. Standalone Asio and Simple-WebSocket-Server use
 the direct sibling providers when parent targets are absent. No nested kurlyk
 gitlink is initialized or used. The Simple-Web-Server sibling is needed only
-for deterministic loopback tests, not for the installed adapter.
+for deterministic loopback tests, not for the installed adapter. Do not use
+this test fixture as an inbound HTTP provider. Kurlyk v1.2.0 qualifies its
+optional server against [a different revision](https://github.com/LimiNode/Simple-Web-Server/commit/eff07fe0231add191e8433af38775153b958e426).
+Its Windows fallback also uses curl 8.24.0, whereas imtg supplies a parent
+target (8.22.0 for the pinned MinGW fallback). Verify the loaded DLL against
+its own headers; the upstream exact-fallback check is specific to 8.24.0.
+See [Guardian provider qualification](../docs/guides/dependencies.md#qualifying-the-guardian-providers).
 
 Initialize this profile without recursion:
 
