@@ -378,6 +378,9 @@ void test_allocation_failure_rolls_back_staging()
     const char* const operation_names[] = {
         "create_absent", "create_tombstone", "write_stored", "write_pending",
         "erase_stored", "erase_created", "erase_recreated"};
+    // Even undoing an uncommitted create must reach a recoverable allocation.
+    // Short keys and mapped IMR1 reads can now avoid allocating altogether.
+    const std::string target_key(96, 'k');
     const std::string payload(1024, 'x');
     for (const auto operation : {Operation::CreateAbsent, Operation::CreateTombstone,
                                 Operation::WriteStored, Operation::WritePending,
@@ -393,12 +396,12 @@ void test_allocation_failure_rolls_back_staging()
             || operation == Operation::EraseRecreated;
         if (stored || tombstone) {
             auto seed = begin(*backend);
-            CHECK(seed.transaction()->create_if_absent("sessions", "target", "original"));
+            CHECK(seed.transaction()->create_if_absent("sessions", target_key, "original"));
             CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
         }
         if (tombstone) {
             auto seed = begin(*backend);
-            CHECK(seed.transaction()->erase("sessions", "target", 1));
+            CHECK(seed.transaction()->erase("sessions", target_key, 1));
             CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
         }
         bool reached_success = false;
@@ -414,12 +417,12 @@ void test_allocation_failure_rolls_back_staging()
             CHECK(work.transaction()->create_if_absent("outbox", "must-rollback", "staged"));
             imtg::StorageRevision visible_revision = 1;
             if (operation == Operation::WritePending) {
-                CHECK(work.transaction()->write("sessions", "target", payload, 1));
+                CHECK(work.transaction()->write("sessions", target_key, payload, 1));
                 visible_revision = 2;
             } else if (operation == Operation::EraseCreated
                        || operation == Operation::EraseRecreated) {
                 const auto created = work.transaction()->create_if_absent(
-                    "sessions", "target", payload);
+                    "sessions", target_key, payload);
                 CHECK(created);
                 visible_revision = created.value();
             }
@@ -434,16 +437,16 @@ void test_allocation_failure_rolls_back_staging()
                     case Operation::CreateAbsent:
                     case Operation::CreateTombstone:
                         succeeded = static_cast<bool>(work.transaction()->create_if_absent(
-                            "sessions", "target", payload));
+                            "sessions", target_key, payload));
                         break;
                     case Operation::WriteStored:
                     case Operation::WritePending:
                         succeeded = static_cast<bool>(work.transaction()->write(
-                            "sessions", "target", payload, visible_revision));
+                            "sessions", target_key, payload, visible_revision));
                         break;
                     default:
                         succeeded = static_cast<bool>(work.transaction()->erase(
-                            "sessions", "target", visible_revision));
+                            "sessions", target_key, visible_revision));
                         break;
                     }
                 } catch (const std::bad_alloc&) {
@@ -460,19 +463,19 @@ void test_allocation_failure_rolls_back_staging()
             }
             CHECK(caught);
             CHECK(work.transaction()->state() == imtg::TransactionState::RolledBack);
-            const auto point = work.transaction()->read("sessions", "target");
+            const auto point = work.transaction()->read("sessions", target_key);
             CHECK(!point && point.error().code == imtg::ErrorCode::InvalidState);
             const auto page = work.transaction()->scan("sessions", {}, 10);
             CHECK(!page && page.error().code == imtg::ErrorCode::InvalidState);
             CHECK(work.commit().outcome == imtg::CommitOutcome::Failed);
             allocation_progress(operation_name, index, "verify");
             auto verify = begin(*backend, imtg::TransactionMode::ReadOnly);
-            const auto target = verify.transaction()->read("sessions", "target");
+            const auto target = verify.transaction()->read("sessions", target_key);
             CHECK(target && static_cast<bool>(target.value()) == stored);
             if (stored) {
                 CHECK(target.value()->value == "original" && target.value()->revision == 1);
             }
-            CHECK(verify.transaction()->watch("sessions", "target", stored ? 1 : tombstone ? 2 : 0));
+            CHECK(verify.transaction()->watch("sessions", target_key, stored ? 1 : tombstone ? 2 : 0));
             const auto prior = verify.transaction()->read("outbox", "must-rollback");
             CHECK(prior && !prior.value());
             const auto visible = verify.transaction()->scan("sessions", {}, 10);
@@ -607,6 +610,99 @@ void test_namespace_isolation_and_binary_pagination()
     CHECK(!invalid.transaction()->scan("sessions", oversized_key, 1));
     invalid.rollback();
     CHECK(backend->close());
+    std::filesystem::remove(path);
+}
+
+void test_physical_scan_budget()
+{
+    const auto path = test_path("physical");
+    imtg::MdbxStorageConfig config;
+    config.path = path.string();
+    config.scan_limits.max_records = 2;
+    {
+        auto opened = imtg::MdbxStorageBackend::open(config);
+        CHECK(opened);
+        auto& backend = *opened.value();
+        auto seed = begin(backend);
+        for (const auto* key : {"a", "b", "c", "d", "e"}) {
+            CHECK(seed.transaction()->create_if_absent("meta", key, "row"));
+        }
+        CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
+        auto remove = begin(backend);
+        for (const auto* key : {"a", "b", "d"}) CHECK(remove.transaction()->erase("meta", key, 1));
+        CHECK(remove.commit().outcome == imtg::CommitOutcome::Committed);
+
+        auto first = begin(backend);
+        const auto empty = first.transaction()->scan_page("meta", {}, 5);
+        CHECK(empty && empty.value().entries.empty() && empty.value().resume_after == "b");
+        const auto exhausted = first.transaction()->scan_page("meta", "b", 1);
+        CHECK(!exhausted && exhausted.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+        CHECK(first.transaction()->create_if_absent("sessions", "progress", *empty.value().resume_after));
+        CHECK(first.commit().outcome == imtg::CommitOutcome::Committed);
+
+        auto second = begin(backend);
+        const auto mixed = second.transaction()->scan_page("meta", "b", 5);
+        CHECK(mixed && mixed.value().entries.size() == 1 && mixed.value().entries.at(0).key == "c");
+        CHECK(mixed.value().resume_after == "d");
+        second.rollback();
+        auto third = begin(backend);
+        const auto last = third.transaction()->scan_page("meta", "d", 5);
+        CHECK(last && !last.value().resume_after && last.value().entries.at(0).key == "e");
+        third.rollback();
+        auto strict = begin(backend);
+        const auto truncated = strict.transaction()->scan("meta", "b", 5);
+        CHECK(!truncated && truncated.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+        strict.rollback();
+
+        auto cumulative = begin(backend);
+        CHECK(cumulative.transaction()->scan("meta", "b", 1).value().size() == 1);
+        CHECK(!cumulative.transaction()->scan("meta", "c", 1));
+        cumulative.rollback();
+
+        auto create = begin(backend);
+        for (const auto* space : {"render_intents", "outbox_effects"}) {
+            for (const auto* key : {"a", "b", "c"}) CHECK(create.transaction()->create_if_absent(space, key, "x"));
+        }
+        CHECK(create.commit().outcome == imtg::CommitOutcome::Committed);
+        auto erase = begin(backend);
+        for (const auto* space : {"render_intents", "outbox_effects"}) {
+            for (const auto* key : {"a", "b", "c"}) CHECK(erase.transaction()->erase(space, key, 1));
+        }
+        CHECK(erase.commit().outcome == imtg::CommitOutcome::Committed);
+        std::string intent_cursor;
+        std::string effect_cursor;
+        for (unsigned pass = 0; pass < 2; ++pass) {
+            auto intent_tx = begin(backend);
+            const auto intents = imtg::RenderIntentClaimRepository{}.claim_render_intents(
+                1, {}, std::chrono::seconds(1), intent_cursor, *intent_tx.transaction());
+            CHECK(intents && intents.value().claims.empty());
+            CHECK(intents.value().continuation.has_value() == (pass == 0));
+            intent_cursor = intents.value().continuation.value_or("");
+            intent_tx.rollback();
+            auto effect_tx = begin(backend);
+            const auto effects = imtg::OutboxRepository{}.claim_outbox_effects(
+                1, {}, std::chrono::seconds(1), effect_cursor, *effect_tx.transaction());
+            CHECK(effects && effects.value().effects.empty());
+            CHECK(effects.value().continuation.has_value() == (pass == 0));
+            effect_cursor = effects.value().continuation.value_or("");
+            effect_tx.rollback();
+        }
+        CHECK(backend.close());
+    }
+    for (unsigned i = 0; i < 4; ++i) {
+        config.scan_limits = {};
+        if (i == 0) config.scan_limits.max_probes = 1;
+        if (i == 1) config.scan_limits.max_bytes = 16;
+        if (i == 2) config.scan_limits.max_value_bytes = 13;
+        if (i == 3) config.scan_limits.max_key_bytes = 3;
+        auto opened = imtg::MdbxStorageBackend::open(config);
+        CHECK(opened);
+        auto read = begin(*opened.value());
+        const auto page = read.transaction()->scan("meta", i == 3 ? "aa" : "", 1);
+        CHECK(!page && page.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+        read.rollback();
+        CHECK(opened.value()->close());
+    }
     std::filesystem::remove(path);
 }
 
@@ -960,6 +1056,7 @@ int main(int argc, char** argv)
         run_test("schema_gate_and_read_only", test_schema_gate_and_read_only);
         run_test("thread_ownership", test_thread_ownership);
         run_test("namespace_isolation_and_binary_pagination", test_namespace_isolation_and_binary_pagination);
+        run_test("physical_scan_budget", test_physical_scan_budget);
         run_test("public_meta_and_sparse_scans", test_public_meta_and_sparse_scans);
         run_test("close_with_live_transactions", test_close_with_live_transactions);
         run_test("missing_meta", test_missing_meta_does_not_adopt_orphan_tables);

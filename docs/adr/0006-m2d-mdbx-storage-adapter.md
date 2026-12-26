@@ -83,14 +83,14 @@ migration or claim of compatibility with that draft format.
 
 Scans seek to the requested namespace prefix plus the exclusive logical
 continuation, stop at the namespace boundary and return unprefixed logical keys.
-They return at most 4096 visible records per call. Tombstones retain their
-namespace-scoped revisions and are skipped, but **physical cursor examinations
-are not bounded** by the result limit. The sparse regression exercises 256
-committed tombstones followed by one visible row. Returning an empty page early
-would incorrectly signal exhaustion to current callers. M2d-b/M2e must first
-extend the cursor contract with a separate physical-progress continuation and
-exhaustion indicator before imposing a physical examination budget. No due-index
-or compaction framework is added here.
+They return at most 4096 visible records per call. One upstream ReadBudget
+per transaction bounds all scans, including tombstone rows and end probes.
+Use scan_prefix for the first page and exclusive scan_from afterwards;
+a continuation seek can charge the first adjacent namespace row but must
+not return it. For progress across sparse ranges use the explicit
+[scan_page contract](../contracts/STORAGE.md). No hidden page loop resets
+a physical limit. A strict scan fails instead of reporting premature EOF.
+The budgets bound physical traversal, not file growth or history retention.
 
 ## Record and transaction mapping
 
@@ -118,7 +118,12 @@ Unknown classification remain M2e work.
 
 The pinned KeyValueTable string specialization preserves byte spans, not
 length-prefixed strings. Keep one wrapper per physical table and one short
-mutex per wrapper. Construct before intake and release before disconnect.
+reader/writer lock per wrapper. Strict string with_bytes, scan_prefix,
+scan_from and store_bytes may overlap under a shared lock; undoing a virgin
+create uses erase under an exclusive lock. Writer admission occurs outside
+these locks. The mapped callbacks only inspect IMR1 or copy requested bytes;
+they do not call user code, reenter the provider or retain views. Construct
+before intake and release before disconnect.
 An active native transaction prevents close, including after an unsuccessful
 close attempt. No application callback or commit runs under the table mutex.
 

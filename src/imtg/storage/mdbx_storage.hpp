@@ -3,11 +3,23 @@
 
 #include "storage.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 
 namespace imtg {
+
+/// \brief Physical budget shared across all scans in one MDBX transaction.
+/// All bounds are positive. Byte sizes include physical prefixes and IMR1 headers.
+/// Point reads are independent, so a caller can persist a maintenance cursor.
+struct MdbxScanLimits {
+    std::size_t max_key_bytes = 65536; ///< Maximum encoded key size, also subject to the DB limit.
+    std::size_t max_value_bytes = 64 * 1024 * 1024; ///< Maximum encoded value size.
+    std::size_t max_records = 16384; ///< Physical rows including tombstones.
+    std::size_t max_bytes = 128 * 1024 * 1024; ///< Total admitted key and value bytes.
+    std::size_t max_probes = 32768; ///< Cursor steps including misses and end checks.
+};
 
 /// \brief Configuration used when opening the optional MDBX storage adapter.
 struct MdbxStorageConfig {
@@ -18,6 +30,7 @@ struct MdbxStorageConfig {
     bool read_only = false; ///< Opens an existing environment without writes.
     bool no_subdir = true; ///< Stores the environment in one file when true.
     bool sync_durable = true; ///< Requests durable MDBX commits when true.
+    MdbxScanLimits scan_limits; ///< Cumulative physical limits per transaction.
 };
 
 /// \brief Persistent MDBX implementation of the backend-neutral storage protocol.
@@ -30,7 +43,8 @@ struct MdbxStorageConfig {
 /// applied-target records share the bounded `outbox` DBI through key prefixes.
 /// Public keys are prefixed by format/namespace bytes. New stores use 16 KiB
 /// pages; oversized keys return `StorageRecordTooLarge` before a native lookup.
-/// Scan limits bound returned records, not physical tombstone examination.
+/// scan() never returns partial results on physical exhaustion. Use scan_page()
+/// to advance across a budget stop, including pages containing only tombstones.
 /// An exception from `create_if_absent`, `write`, or `erase` after writable-state
 /// admission rolls back the entire transaction before propagating. Subsequent
 /// reads, scans and commit reject it.

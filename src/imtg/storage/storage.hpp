@@ -16,6 +16,7 @@
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace imtg {
@@ -78,6 +79,15 @@ struct StorageScanEntry {
     StorageRecord record; ///< Value and generation observed in the snapshot.
 };
 
+/// \brief Visible rows plus physical progress when a scan cannot finish its page.
+/// A short page with a resume key is not EOF, even if all visited rows were tombstones.
+struct StorageScanPage {
+    std::vector<StorageScanEntry> entries; ///< Owning visible rows in key order.
+    /// Last examined logical key if a physical budget stopped this page. Start a
+    /// new transaction strictly after this key only after consuming all entries.
+    std::optional<std::string> resume_after;
+};
+
 /// \brief Version metadata governing backend admission and migrations.
 struct StorageSchema {
     std::uint32_t profile_version{}; ///< Overall storage profile version.
@@ -129,6 +139,22 @@ public:
         return Error{ErrorCode::StorageUnavailable,
                      "bounded scans are not supported by this backend"};
     }
+    /// \brief Scans a visible page, allowing explicit progress across hidden records.
+    /// \param name_space Logical namespace to scan.
+    /// \param continuation Exclusive key, or empty to start at the beginning.
+    /// \param limit Positive visible row limit, independent of physical work limits.
+    /// \return On a physical stop, a strictly advancing resume key or a typed error
+    /// if no progress was possible. Otherwise use normal scan length semantics.
+    /// \note Resume in a fresh transaction; this does not preserve the old snapshot.
+    /// Backends implementing only scan() never silently truncate a page.
+    [[nodiscard]] virtual Result<StorageScanPage> scan_page(
+        std::string_view name_space, std::string_view continuation, std::size_t limit)
+    {
+        auto rows = scan(name_space, continuation, limit);
+        if (!rows) return rows.error();
+        return StorageScanPage{std::move(rows).value(), std::nullopt};
+    }
+
     /// \brief Registers a compare-only dependency checked atomically at commit.
     /// \param name_space Namespace containing the record.
     /// \param key Canonical record key.

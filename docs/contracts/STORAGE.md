@@ -257,6 +257,15 @@ writer exclusion protects the original generation through publication. No
 second copy of staged values or separate watch log is required. The optimistic
 in-memory backend still checks its dependencies at publication.
 
-MDBX scan limits bound returned visible records, not tombstone examinations.
-Physical-work budgeting requires a separate progress/exhaustion cursor contract;
-the current API must not truncate a sparse page and falsely signal exhaustion.
+MDBX shares one physical scan budget across the transaction's namespaces and
+pages. It charges key/value bytes, records (including tombstones) and probes,
+including failed seeks. Independent point reads permit saving progress.
+`scan()` returns `StorageReadLimitExceeded` rather than a partial result.
+`scan_page()` can instead return a non-empty `resume_after` key, even with no
+visible rows. Consume the entire page before advancing strictly past that
+key in a **new** transaction. If only a prefix was consumed, resume after the
+last consumed visible key instead. Without `resume_after`, only a short page
+means exhaustion. A new transaction does not preserve the old snapshot.
+No progress under a physical limit is a typed error, not EOF; investigate
+the configured limits and row size before retrying. Backends without
+physical budgeting can implement just the complete-page `scan()` contract.

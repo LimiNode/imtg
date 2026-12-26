@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <shared_mutex>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -70,7 +71,8 @@ constexpr std::array<NamespaceRouteDefinition, 11> namespace_routes = {{
 using Table = mdbxc::KeyValueTable<std::string, std::string>;
 
 struct TableSlot {
-    std::mutex mutex;
+    // The strict byte operations may overlap. Only erase needs exclusive access.
+    std::shared_mutex mutex;
     std::optional<Table> rows;
 };
 
@@ -115,6 +117,22 @@ private:
 Error storage_error(ErrorCode code, std::string message)
 {
     return Error{code, std::move(message)};
+}
+
+mdbxc::MappedBytes mapped(std::string_view bytes) noexcept
+{
+    return {reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size()};
+}
+
+std::string_view view(mdbxc::MappedBytes bytes) noexcept
+{
+    return bytes.size ? std::string_view(reinterpret_cast<const char*>(bytes.data), bytes.size)
+                      : std::string_view{};
+}
+
+Error scan_limit_error()
+{
+    return storage_error(ErrorCode::StorageReadLimitExceeded, "MDBX physical scan limit exceeded");
 }
 
 Error map_mdbx_error(int rc, const char* context)
@@ -363,6 +381,9 @@ public:
             return storage_error(ErrorCode::StorageUnavailable, "invalid MDBX key-size limit");
         }
         max_logical_key_size = info.max_key_bytes - key_prefix_size;
+        point_limits.max_key_bytes = info.max_key_bytes;
+        point_limits.max_value_bytes = info.max_value_bytes;
+        point_limits.max_records = point_limits.max_probes = 1;
         for (std::size_t i = 0; i < physical_names.size(); ++i) {
             const auto* name = physical_names[i];
             if (connection->inspect_table(name, reader).status != mdbxc::TableStatus::FlagsMatch) {
@@ -396,6 +417,14 @@ public:
                                  "MDBX path is empty or max_dbs is below the fixed profile");
         }
         try {
+            const auto& limits = config.scan_limits;
+            if (limits.max_key_bytes <= key_prefix_size || limits.max_value_bytes < record_header_size
+                || !limits.max_records || !limits.max_probes
+                || limits.max_bytes < key_prefix_size + 1 + record_header_size) {
+                return storage_error(ErrorCode::InvalidArgument, "invalid MDBX scan limits");
+            }
+            scan_limits = {limits.max_key_bytes, limits.max_value_bytes, limits.max_records,
+                           limits.max_bytes, limits.max_probes};
             mdbxc::Config native_config;
             native_config.pathname = config.path;
             native_config.max_dbs = config.max_dbs;
@@ -457,6 +486,8 @@ public:
     std::shared_ptr<mdbxc::Connection> connection;
     std::array<TableSlot, physical_names.size()> tables{};
     std::atomic<std::size_t> transactions{0};
+    mdbxc::ReadLimits point_limits;
+    mdbxc::ReadLimits scan_limits;
     StorageSchema stored_schema;
     std::size_t max_logical_key_size{};
     bool open = false;
@@ -465,7 +496,8 @@ public:
 class MdbxStorageBackend::Impl::Transaction final : public ITransaction {
 public:
     Transaction(Impl& owner, TransactionMode mode)
-        : m_owner(owner), m_mode(mode), m_thread(std::this_thread::get_id())
+        : m_owner(owner), m_mode(mode), m_thread(std::this_thread::get_id()),
+          m_scan_budget(owner.scan_limits)
     {
         const auto native_mode = mode == TransactionMode::ReadOnly
             ? mdbxc::TransactionMode::READ_ONLY : mdbxc::TransactionMode::WRITABLE;
@@ -503,47 +535,69 @@ public:
                                                std::string_view continuation,
                                                std::size_t limit) override
     {
+        auto page = scan_page(name_space, continuation, limit);
+        if (!page) return page.error();
+        if (page.value().resume_after) return scan_limit_error();
+        return std::move(page).value().entries;
+    }
+
+    Result<StorageScanPage> scan_page(std::string_view name_space,
+                                      std::string_view continuation, std::size_t limit) override
+    {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
         if (name_space.empty() || limit == 0 || limit > max_scan_page) {
-            return storage_error(ErrorCode::InvalidArgument,
-                                 "scan namespace and limit are outside the bounded range");
+            return storage_error(ErrorCode::InvalidArgument, "invalid MDBX scan namespace or limit");
         }
         if (continuation.size() > m_owner.max_logical_key_size) {
             return storage_error(ErrorCode::StorageRecordTooLarge, "MDBX scan cursor exceeds the native key limit");
         }
         const auto dbi = resolve_dbi(name_space);
         if (!dbi) return dbi.error();
-        std::vector<StorageScanEntry> entries;
-        entries.reserve(limit);
+        StorageScanPage page;
+        page.entries.reserve(limit);
         const auto first = encode_physical_key(dbi.value().logical_prefix, continuation);
-        const auto upper = encode_physical_key(dbi.value().logical_prefix + 1, {});
+        const auto prefix = std::string_view(first).substr(0, key_prefix_size);
         auto& table = slot(dbi.value().table);
         std::optional<Error> failure;
+        std::string last;
+        const auto visit = [&page, &failure, &last, prefix, limit](
+                               mdbxc::MappedBytes k, mdbxc::MappedBytes v) {
+            const auto key = view(k);
+            if (key.substr(0, key_prefix_size) != prefix) return false;
+            if (key.size() == key_prefix_size) {
+                failure = storage_error(ErrorCode::StorageSerializationFailure, "empty MDBX logical key");
+                return false;
+            }
+            const auto value = view(v);
+            const auto state = decode_record(value);
+            if (!state) {
+                failure = state.error();
+                return false;
+            }
+            last.assign(key.substr(key_prefix_size));
+            if (state.value().visible) {
+                page.entries.push_back({last,
+                    {std::string(value.substr(record_header_size)), state.value().revision}});
+            }
+            return page.entries.size() < limit;
+        };
         try {
-            std::lock_guard<std::mutex> lock(table.mutex);
-            table.rows->for_each_range(first, upper,
-                [&entries, &failure, &first, &upper, limit, continuation](
-                    const std::string& key, const std::string& value) {
-                    // The wrapper includes both endpoints; the public cursor is exclusive.
-                    if (key == upper) return false;
-                    if (!continuation.empty() && key == first) return true;
-                    auto state = decode_record(value);
-                    if (!state) {
-                        failure = state.error();
-                        return false;
-                    }
-                    if (state.value().visible) {
-                        entries.push_back({key.substr(key_prefix_size),
-                            {value.substr(record_header_size), state.value().revision}});
-                    }
-                    return entries.size() < limit;
-                }, *m_native);
+            std::shared_lock<std::shared_mutex> lock(table.mutex);
+            const auto status = continuation.empty()
+                ? table.rows->scan_prefix(mapped(prefix), m_scan_budget, visit, *m_native)
+                : table.rows->scan_from(mapped(first), m_scan_budget, visit, *m_native, false, true);
+            if (failure) return *failure;
+            if (status == mdbxc::ReadStatus::LimitExceeded) {
+                if (last.empty()) return scan_limit_error();
+                page.resume_after = std::move(last);
+            } else if (status != mdbxc::ReadStatus::Complete && status != mdbxc::ReadStatus::Stopped) {
+                return storage_error(ErrorCode::StorageUnavailable, "MDBX scan refused");
+            }
         } catch (const mdbxc::MdbxException& error) {
             return map_exception(error);
         }
-        if (failure) return *failure;
-        return entries;
+        return page;
     }
 
     Result<void> watch(std::string_view name_space, std::string_view key,
@@ -689,18 +743,27 @@ private:
     Result<PhysicalState> read_state(const RecordKey& id, StorageBytes* payload = nullptr)
     {
         auto& table = slot(id.table);
-        std::optional<std::string> bytes;
+        Result<PhysicalState> state = PhysicalState{};
         try {
-            std::lock_guard<std::mutex> lock(table.mutex);
-            bytes = table.rows->find(id.key, *m_native);
+            mdbxc::ReadBudget budget(m_owner.point_limits);
+            std::shared_lock<std::shared_mutex> lock(table.mutex);
+            const auto status = table.rows->with_bytes(mapped(id.key), budget,
+                [&state, payload](mdbxc::MappedBytes bytes) {
+                    const auto value = view(bytes);
+                    state = decode_record(value);
+                    if (payload && state && state.value().visible) {
+                        payload->assign(value.substr(record_header_size));
+                    }
+                    return true;
+                }, *m_native);
+            if (status == mdbxc::ReadStatus::LimitExceeded) {
+                return storage_error(ErrorCode::StorageRecordTooLarge, "MDBX record exceeds native limits");
+            }
+            if (status != mdbxc::ReadStatus::Complete && status != mdbxc::ReadStatus::NotFound) {
+                return storage_error(ErrorCode::StorageUnavailable, "MDBX point read refused");
+            }
         } catch (const mdbxc::MdbxException& error) {
             return map_exception(error);
-        }
-        if (!bytes) return PhysicalState{};
-        auto state = decode_record(*bytes);
-        if (payload && state && state.value().visible) {
-            bytes->erase(0, record_header_size);
-            *payload = std::move(*bytes);
         }
         return state;
     }
@@ -743,7 +806,7 @@ private:
             if (undo_create && original.revision == 0) {
                 bool erased;
                 {
-                    std::lock_guard<std::mutex> lock(table.mutex);
+                    std::unique_lock<std::shared_mutex> lock(table.mutex);
                     erased = table.rows->erase(origin->first.key, *m_native);
                 }
                 if (!erased) {
@@ -756,8 +819,12 @@ private:
                     rollback();
                     return bytes.error();
                 }
-                std::lock_guard<std::mutex> lock(table.mutex);
-                table.rows->insert_or_assign(origin->first.key, bytes.value(), *m_native);
+                std::shared_lock<std::shared_mutex> lock(table.mutex);
+                if (!table.rows->store_bytes(mapped(origin->first.key), mapped(bytes.value()), *m_native)) {
+                    lock.unlock();
+                    rollback();
+                    return storage_error(ErrorCode::StorageUnavailable, "MDBX upsert refused");
+                }
             }
         } catch (const mdbxc::MdbxException& error) {
             rollback();
@@ -777,6 +844,7 @@ private:
     TransactionMode m_mode;
     TransactionState m_state = TransactionState::Active;
     std::thread::id m_thread;
+    mdbxc::ReadBudget m_scan_budget;
     std::unique_ptr<mdbxc::Transaction> m_native;
     // Only the pre-transaction visibility and generation, never an IMR1 payload.
     std::map<RecordKey, PhysicalState> m_original;

@@ -40,6 +40,7 @@ enum class ErrorCode {
     StoragePermissionDenied,
     StorageUnknownCommit,
     StorageRevisionExhausted,
+    StorageReadLimitExceeded, ///< Physical scan budget exhausted; never an end-of-range signal.
 };
 
 /// \brief Describes a failed core operation without requiring exceptions.
