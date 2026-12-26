@@ -1,5 +1,12 @@
 # Implementation status
 
+The F-07 corrective retires rejected and discarded runtime callbacks outside
+the mailbox lock, isolates worker self-join detection from coordinator joins,
+and freezes the Telegram middleware list without copying user targets under
+the registration lock. Isolated CTest cases cover ready rollback, fail-stop,
+concurrent shutdown, route growth and middleware copy/destruction. This is a
+local lifecycle guarantee, not a durable delivery receipt.
+
 The 2026-11-24 corrective composition is a validated publication candidate,
 separate from #42 and not merged into the current `main`.
 It assembles B1–B6, D1 and E1 with exact source/provenance recorded in the

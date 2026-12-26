@@ -5,11 +5,14 @@
 #include <exception>
 #include <algorithm>
 #include <stdexcept>
+#include <type_traits>
 
 namespace imtg {
 
 namespace {
 thread_local std::size_t g_error_sink_depth = 0;
+// Reading thread handles while the coordinator joins them would race with join().
+thread_local const ReferenceRuntime* g_worker_runtime = nullptr;
 
 // A detached callback may re-enter the dispatcher while its captures unwind.
 // Count that ownership until destruction completes, without allocating in reset().
@@ -361,11 +364,18 @@ Result<void> ReferenceRuntime::submit_callback(ConversationKey key, CallbackTask
     if (!callback) {
         return Error{ErrorCode::InvalidArgument, "runtime callback task is empty"};
     }
-    return submit_task(Task{std::move(key), {}, std::move(callback)});
+    std::unique_ptr<CallbackTask> owner;
+    try {
+        owner = std::make_unique<CallbackTask>(std::move(callback));
+    } catch (const std::bad_alloc&) {
+        return Error{ErrorCode::QueueFull, "runtime callback allocation failed"};
+    }
+    return submit_task(Task{std::move(key), {}, std::move(owner)});
 }
 
 Result<void> ReferenceRuntime::submit_task(Task task)
 {
+    static_assert(std::is_nothrow_move_assignable_v<Task>);
     const auto result = [&]() -> Result<void> {
         std::lock_guard<std::mutex> lock(m_mutex);
         const auto task_key = task.key;
@@ -398,14 +408,17 @@ Result<void> ReferenceRuntime::submit_task(Task task)
             if (submit_index == m_config.fail_queue_insertion_on_submit) {
                 throw std::bad_alloc();
             }
-            mailbox.queue.push_back(std::move(task));
+            // Finish all potentially throwing queue growth before handing off captures.
+            mailbox.queue.emplace_back();
             ++m_queued_tasks;
             enqueued = true;
             if (!mailbox.scheduled) {
                 mailbox.scheduled = true;
+                if (submit_index == m_config.fail_ready_on_submit) throw std::bad_alloc();
                 m_ready.push_back(task_key);
                 m_condition.notify_one();
             }
+            mailbox.queue.back() = std::move(task);
         } catch (...) {
             if (mailbox_it != m_mailboxes.end()) {
                 auto& mailbox = mailbox_it->second;
@@ -452,7 +465,7 @@ void ReferenceRuntime::request_shutdown() noexcept
 Result<void> ReferenceRuntime::shutdown()
 {
     request_shutdown();
-    if (is_worker_thread()) {
+    if (g_worker_runtime == this) {
         try { LOGIT_WARN("runtime.shutdown_rejected"); } catch (...) { }
         return Error{ErrorCode::InvalidState, "cannot wait for runtime from worker"};
     }
@@ -494,6 +507,7 @@ std::size_t ReferenceRuntime::discarded_task_count() const noexcept
 
 void ReferenceRuntime::worker_loop() noexcept
 {
+    g_worker_runtime = this;
     while (true) {
         Task task;
         {
@@ -513,7 +527,7 @@ void ReferenceRuntime::worker_loop() noexcept
         }
         const auto completed_key = task.key;
         execute(std::move(task));
-        bool fail_stop = false;
+        decltype(m_mailboxes)::node_type discarded;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             auto found = m_mailboxes.find(completed_key);
@@ -525,19 +539,20 @@ void ReferenceRuntime::worker_loop() noexcept
                 } catch (...) {
                     m_discarded_tasks += found->second.queue.size();
                     m_queued_tasks -= found->second.queue.size();
-                    m_mailboxes.erase(found);
+                    discarded = m_mailboxes.extract(found);
                     m_failed = true;
                     m_failure_code = ErrorCode::RuntimeFailure;
                     m_accepting = false;
                     m_shutdown_requested = true;
                     m_condition.notify_all();
-                    fail_stop = true;
                 }
             } else if (found != m_mailboxes.end()) {
                 m_mailboxes.erase(found);
             }
         }
-        if (fail_stop) {
+        if (discarded) {
+            // Release reservations and reentrant user captures before logging.
+            discarded = {};
             try { LOGIT_ERROR("runtime.fail_stop"); } catch (...) { }
         }
     }
@@ -552,7 +567,7 @@ void ReferenceRuntime::execute(Task task) noexcept
 {
     try {
         if (task.callback) {
-            const auto result = task.callback();
+            const auto result = (*task.callback)();
             if (!result) {
                 report(task.key, result.error());
             }
@@ -607,15 +622,6 @@ void ReferenceRuntime::report(const ConversationKey& key, const Error& error) co
         } catch (...) {
         }
     }
-}
-
-bool ReferenceRuntime::is_worker_thread() const noexcept
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    for (const auto& worker : m_workers) {
-        if (worker.get_id() == std::this_thread::get_id()) return true;
-    }
-    return false;
 }
 
 } // namespace imtg

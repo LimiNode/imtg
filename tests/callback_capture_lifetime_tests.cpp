@@ -115,6 +115,101 @@ struct BlockingCapture {
     CleanupGate& gate;
 };
 
+struct RuntimeCapture {
+    RuntimeCapture(imtg::ReferenceRuntime& runtime, int& count) : runtime(runtime), count(count) {}
+    ~RuntimeCapture()
+    {
+        runtime.request_shutdown();
+        ++count;
+    }
+    imtg::ReferenceRuntime& runtime;
+    int& count;
+};
+
+void runtime_retirement(bool discard)
+{
+    imtg::ManualClock clock(imtg::ClockTime{});
+    imtg::PlainTokenCodec codec;
+    imtg::ActionRegistry actions(codec, clock);
+    imtg::RuntimeConfig config;
+    config.worker_count = 1;
+    config.fail_ready_requeue = discard;
+    if (!discard) config.fail_ready_on_submit = 0;
+    CleanupGate gate;
+    int released = 0;
+    imtg::ReferenceRuntime runtime(actions, {}, {}, {}, config);
+    const imtg::ConversationKey key{imtg::BotId{1}, imtg::ChatId{-10}, imtg::Chat{}};
+    if (discard) {
+        CHECK(runtime.submit_callback(key, [&gate] {
+            std::unique_lock<std::mutex> lock(gate.mutex);
+            gate.started = true;
+            gate.condition.notify_all();
+            gate.condition.wait(lock, [&gate] { return gate.release; });
+            return imtg::Result<void>();
+        }));
+        std::unique_lock<std::mutex> lock(gate.mutex);
+        CHECK(wait_bounded(gate.condition, lock, [&gate] { return gate.started; }));
+    }
+    const int pending = discard ? 2 : 1;
+    for (int i = 0; i != pending; ++i) {
+        const auto result = runtime.submit_callback(key,
+            [owner = std::make_shared<RuntimeCapture>(runtime, released)] {
+                CHECK(false);
+                return imtg::Result<void>();
+            });
+        CHECK(static_cast<bool>(result) == discard);
+        if (!discard) CHECK(result.error().code == imtg::ErrorCode::QueueFull);
+    }
+    if (discard) {
+        std::lock_guard<std::mutex> lock(gate.mutex);
+        gate.release = true;
+        gate.condition.notify_all();
+    }
+    const auto stopped = runtime.shutdown();
+    CHECK(static_cast<bool>(stopped) != discard);
+    if (discard) CHECK(stopped.error().code == imtg::ErrorCode::RuntimeFailure);
+    CHECK(released == pending);
+    CHECK(runtime.discarded_task_count() == (discard ? 2u : 0u));
+}
+
+void worker_shutdown_during_join()
+{
+    imtg::ManualClock clock(imtg::ClockTime{});
+    imtg::PlainTokenCodec codec;
+    imtg::ActionRegistry actions(codec, clock);
+    imtg::RuntimeConfig config;
+    config.worker_count = 1;
+    CleanupGate gate;
+    imtg::ReferenceRuntime runtime(actions, {}, {}, {}, config);
+    const imtg::ConversationKey key{imtg::BotId{1}, imtg::ChatId{-10}, imtg::Chat{}};
+    CHECK(runtime.submit_callback(key, [&runtime, &gate] {
+        {
+            std::unique_lock<std::mutex> lock(gate.mutex);
+            gate.started = true;
+            gate.condition.notify_all();
+            gate.condition.wait(lock, [&gate] { return gate.release; });
+        }
+        const auto result = runtime.shutdown();
+        CHECK(!result && result.error().code == imtg::ErrorCode::InvalidState);
+        return imtg::Result<void>();
+    }));
+    std::unique_lock<std::mutex> lock(gate.mutex);
+    CHECK(wait_bounded(gate.condition, lock, [&gate] { return gate.started; }));
+    std::promise<void> closing;
+    auto closed = closing.get_future();
+    auto joined = std::async(std::launch::async, [&runtime, &closing] {
+        runtime.request_shutdown();
+        closing.set_value();
+        return runtime.shutdown();
+    });
+    closed.wait();
+    CHECK(joined.wait_for(std::chrono::milliseconds(50)) == std::future_status::timeout);
+    gate.release = true;
+    lock.unlock();
+    gate.condition.notify_all();
+    CHECK(joined.get());
+}
+
 void retirement_quiescence(bool close)
 {
     imtg::NotificationDispatcher dispatcher;
@@ -380,5 +475,8 @@ int main(int argc, char** argv)
     else if (mode == "subscribe_entry_failure") subscription_allocation_failure(0);
     else if (mode == "subscribe_vector_failure") subscription_allocation_failure(1);
     else if (mode == "register_allocation_sweep") registration_allocation_sweep();
+    else if (mode == "runtime_rollback") runtime_retirement(false);
+    else if (mode == "runtime_discard") runtime_retirement(true);
+    else if (mode == "runtime_self_join") worker_shutdown_during_join();
     else CHECK(false);
 }

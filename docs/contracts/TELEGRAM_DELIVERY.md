@@ -182,6 +182,12 @@ and bounded to the same maximum. Both are checked before routing. Exact callback
 take precedence over wildcard callback routes, with registration order used for
 ties.
 
+Registration prepares callable owners before locking. Publication moves only
+handles, including during vector growth. The first valid intake freezes the
+shared middleware sequence; no policy target is copied when another is added.
+Registration allocation failure may propagate, without publishing an entry or
+destroying a user capture under the router mutex.
+
 `UpdateRouter::close()` stops admission but does not join the runtime. Accepted
 callbacks retain their bounded deduplication state and may finish after the
 router object is destroyed; the owning application still must keep the runtime,
