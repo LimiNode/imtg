@@ -1,5 +1,6 @@
 #include <imtg/storage/mdbx_storage.hpp>
 #include "test_support.hpp"
+#include "mdbx_repository_workload.hpp"
 
 #include <mdbx_containers/KeyValueTable.hpp>
 
@@ -134,7 +135,7 @@ void run_child(const std::string& command)
     CHECK(backend.close());
 }
 
-void exercise(Backend& backend)
+void exercise(Backend& backend, unsigned earlier)
 {
     auto first = begin(backend, Mode::ReadWrite);
     CHECK(first.transaction()->create_if_absent("sessions", "counter", "0"));
@@ -145,7 +146,7 @@ void exercise(Backend& backend)
         const auto row = read.transaction()->read("sessions", "counter");
         CHECK(row && row.value() && row.value()->value == "0");
     }
-    CHECK(counts.prepared_once() && counts.transactions == 10001);
+    CHECK(counts.prepared_once() && counts.transactions == earlier + 10001);
 
     // All four readers hold the same old snapshot while a writer commits.
     std::array<std::future<void>, 4> readers;
@@ -175,7 +176,7 @@ void exercise(Backend& backend)
     auto fresh = begin(backend, Mode::ReadOnly);
     CHECK(fresh.transaction()->read("sessions", "counter").value().value().value == "1");
     CHECK(fresh.transaction()->read("outbox", "effect").value().value().value == "1");
-    CHECK(counts.prepared_once() && counts.transactions == 10007);
+    CHECK(counts.prepared_once() && counts.transactions == earlier + 10007);
 }
 
 void lifecycle()
@@ -184,7 +185,12 @@ void lifecycle()
     config.path = location;
     auto opened = Backend::open(config);
     CHECK(opened && counts.prepared_once());
-    exercise(*opened.value());
+    mdbx_repository_workload(opened.value(), [](Backend& db, Mode mode = Mode::ReadWrite) {
+        return begin(db, mode);
+    }, [] {});
+    CHECK(counts.prepared_once() && counts.transactions == 12);
+    const auto earlier = counts.transactions.load();
+    exercise(*opened.value(), earlier);
     CHECK(opened.value()->close());
 
     const auto prior = counts.attachments;
@@ -316,6 +322,62 @@ void stale_binding()
     std::filesystem::remove(config.pathname);
 }
 
+// An independent native fixture deliberately damages a committed catalog.
+// Neither a writable nor a read-only reopen may repair it.
+void incompatible_profile()
+{
+    for (const std::string defect : {"missing", "flags", "schema"}) {
+        Config config;
+        config.path = location + "-" + defect;
+        auto initial = Backend::open(config);
+        CHECK(initial && initial.value()->close());
+        mdbxc::Config native;
+        native.pathname = config.path;
+        native.page_size = 16384;
+        auto connection = mdbxc::Connection::create(native);
+        {
+            auto writer = connection->transaction(mdbxc::TransactionMode::WRITABLE);
+            MDBX_dbi dbi{};
+            if (defect == "schema") {
+                CHECK(mdbx_dbi_open(writer.handle(), "meta", MDBX_DB_DEFAULTS, &dbi) == MDBX_SUCCESS);
+                std::string key = std::string("\x01\0", 2) + "imtg/schema/v1";
+                std::string value = "IMS1";
+                MDBX_val id{key.data(), key.size()}, bytes{value.data(), value.size()};
+                CHECK(mdbx_put(writer.handle(), dbi, &id, &bytes, MDBX_UPSERT) == MDBX_SUCCESS);
+            } else {
+                CHECK(mdbx_dbi_open(writer.handle(), "sessions", MDBX_DB_DEFAULTS, &dbi) == MDBX_SUCCESS);
+                CHECK(mdbx_drop(writer.handle(), dbi, true) == MDBX_SUCCESS);
+                if (defect == "flags") {
+                    CHECK(mdbx_dbi_open(writer.handle(), "sessions", MDBX_CREATE | MDBX_DUPSORT, &dbi)
+                          == MDBX_SUCCESS);
+                }
+            }
+            writer.commit();
+        }
+        connection->disconnect();
+        const auto previous = counts.creations;
+        for (bool read_only : {false, true}) {
+            config.read_only = read_only;
+            auto rejected = Backend::open(config);
+            CHECK(!rejected && rejected.error().code == imtg::ErrorCode::StorageSchemaFailure);
+        }
+        CHECK(counts.creations == previous);
+        connection->connect();
+        {
+            auto reader = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
+            if (defect == "schema") {
+                auto meta = Table::open_existing(connection, "meta", reader);
+                CHECK(meta.at(std::string("\x01\0", 2) + "imtg/schema/v1", reader) == "IMS1");
+            } else {
+                CHECK(connection->inspect_table("sessions", reader).status ==
+                      (defect == "missing" ? mdbxc::TableStatus::Missing : mdbxc::TableStatus::Incompatible));
+            }
+        }
+        connection->disconnect();
+        std::filesystem::remove(config.path);
+    }
+}
+
 void interrupted_setup()
 {
     Config config;
@@ -353,6 +415,7 @@ int main(int argc, char** argv)
             location = "imtg-lifecycle-" + std::to_string(Clock::now().time_since_epoch().count());
             lifecycle();
             interrupted_setup();
+            incompatible_profile();
             stale_binding();
             terminal_close();
             geometry();

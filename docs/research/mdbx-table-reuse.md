@@ -21,6 +21,59 @@ placements. imtg already has an owner in the backend; repositories borrow
 its transactions. No workspace registry, second connection or new context API
 is needed here.
 
+## Revised D2 qualification
+
+Removed direct DBI opens, gets, puts, deletes and cursor management.
+Native calls remaining in production: error strings and read-only pre-open
+geometry inspection (see [ADR 0006](../adr/0006-m2d-mdbx-storage-adapter.md)).
+The latter is necessary before a sole writable open; Connection inspection
+is authoritative once opened. No new upstream API or SyncEngine is required.
+
+The lifecycle executable uses the repository chain from the persistence test
+without its deliberate reopen boundaries, then grouped writes, 10,000 reads
+and four pinned snapshots with a concurrent writer. Setup checkpoints count
+one connection, one bootstrap, six creates, six attachments and one schema
+validation. An intentional second open invalidates the single-owner assertion.
+The separate process test requires one creator, two usable clients, and
+distinct exit codes before and after a paired commit.
+
+### Windows comparison
+
+Seven interleaved runs per variant, MinGW GCC 16.1 x64, C++17 -O3, durable
+commits, same native library, 4 KiB values. Medians, not CI thresholds.
+A = main 14db35a, B = 1694fbf, C = 9931260. Each run used a new file.
+Startup probes mark boundaries in otherwise identical copies of the adapters.
+
+| Measurement | A | B | C |
+|---|---:|---:|---:|
+| Fresh open through readiness, ms | 12.27 | 13.29 | 12.77 |
+| Connection phase including configuration, ms | 10.68 | 11.62 | 11.50 |
+| Schema setup, ms | combined | 1.48 | 1.31 |
+| Attach, microseconds | 150 | 60 | 43 |
+| Validation, microseconds | 1364 incl. seed and commit | 53 | 9 |
+| Reopen through readiness, ms | 11.80 | 10.51 | 12.76 |
+| Read, microseconds/op (10,000) | 2.55 | 2.70 | 2.50 |
+| Write, microseconds/op (500) | 451 | 453 | 455 |
+| Two-table write, microseconds/op (500) | 507 | 497 | 500 |
+| Four readers + one writer, total ms | 128 | 133 | 132 |
+| Read allocations / requested bytes per op | 10 / 8546 | 9 / 4409 | 6 / 4417 |
+| Write allocations / requested bytes per op | 15 / 12908 | 12 / 8649 | 7 / 4518 |
+| Group allocations / requested bytes per op | 24 / 25526 | 18 / 17056 | 10 / 8748 |
+
+Mixed runs combine 10,000 reads and 250 two-table commits. Counts cover
+replaceable non-aligned C++ new, not native allocations. The original combines
+schema creation and validation. B includes the failed first attach in setup;
+only C has a strict binding phase. Medians need not sum. Lower allocation
+counts do not establish a general wall-time improvement.
+
+At fresh open the automatic profile mapped 352 GiB here. The process used
+about 707 MiB private commit but only 7.3 MiB working set with a 1 MiB file.
+Separate fresh 64 and 512 MiB maps yielded about 1.6 and 2.6 MiB private
+commit. With both, a 20 MiB write grew the file to 32 MiB; reopening kept
+that size. System commit includes other processes; virtual extent, private
+commit, resident pages and file length are not interchangeable. The large
+map is not a storage format requirement. Choose a ceiling per deployment.
+
 ## Historical D2 at 1694fbf (superseded provider)
 
 Baseline: `src/imtg/storage/mdbx_storage.cpp` at
