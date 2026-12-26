@@ -206,6 +206,23 @@ void reject(Database& db, Work& work, std::int64_t now)
     }
 }
 
+bool exhausted(const Work& work, std::int64_t now)
+{
+    // An expired pre-dispatch claim can renew the same reserved attempt.
+    return (work.attempts >= max_attempts && work.state != OutboxEffectState::ClaimedBeforeDispatch)
+        || (work.deadline && work.deadline <= now);
+}
+
+void release_attempt(Database& db, Work& work, std::int64_t now)
+{
+    require(work.attempts != 0, ErrorCode::StorageSerializationFailure);
+    --work.attempts;
+    work.state = OutboxEffectState::Pending;
+    work.lease = 0;
+    work.due = now + 1;
+    db.save(work);
+}
+
 void retry(Database& db, Work& work, std::int64_t now, std::uint32_t minimum_delay)
 {
     if (work.attempts >= max_attempts) {
@@ -231,7 +248,7 @@ Result<std::optional<DeliveryTicket>> NewcomerVerificationService::claim(
             if (!work || !ready(*work, now)) {
                 return {};
             }
-            if (work->attempts >= max_attempts || (work->deadline && work->deadline <= now)) {
+            if (exhausted(*work, now)) {
                 reject(db, *work, now);
                 return {};
             }
@@ -251,7 +268,7 @@ Result<std::optional<DeliveryTicket>> NewcomerVerificationService::claim(
                 }
             }
             work->token.value = detail::take(next_storage_revision(work->token.value));
-            ++work->attempts;
+            if (work->state != OutboxEffectState::ClaimedBeforeDispatch) ++work->attempts;
             work->state = OutboxEffectState::ClaimedBeforeDispatch;
             work->lease = now + lease_seconds;
             db.save(*work);
@@ -267,6 +284,16 @@ Result<OutboxEffectState> NewcomerVerificationService::defer(
         require(!auxiliary(work));
         (void)owner(db, work);
         retry(db, work, now, retry_after);
+        return work.state;
+    });
+}
+
+Result<OutboxEffectState> NewcomerVerificationService::yield_claim(
+    const DeliveryTicket& ticket, std::int64_t now)
+{
+    return detail::transaction<OutboxEffectState>(m_backend, m_scope, [this, &ticket, now](Database& db) {
+        auto work = fenced(db, m_scope, ticket, OutboxEffectState::ClaimedBeforeDispatch, now);
+        release_attempt(db, work, now);
         return work.state;
     });
 }
@@ -349,7 +376,9 @@ Result<OutboxEffectState> NewcomerVerificationService::complete(
     }
     return detail::transaction<OutboxEffectState>(m_backend, m_scope, [this, &ticket, evidence, now](Database& db) {
         auto work = fenced(db, m_scope, ticket, OutboxEffectState::DispatchAdmitted, now);
-        if (evidence.outcome == DeliveryOutcome::Retryable) {
+        if (evidence.outcome == DeliveryOutcome::NotStarted) {
+            release_attempt(db, work, now);
+        } else if (evidence.outcome == DeliveryOutcome::Retryable) {
             retry(db, work, now, evidence.retry_after);
         } else if (evidence.outcome == DeliveryOutcome::Rejected) {
             reject(db, work, now);
@@ -391,7 +420,7 @@ Result<Maintenance> NewcomerVerificationService::maintain(
                 quarantine(db, *work, now);
                 ++result.uncertain;
             } else if (ready(*work, now)) {
-                if (work->attempts >= max_attempts || (work->deadline && work->deadline <= now)) {
+                if (exhausted(*work, now)) {
                     reject(db, *work, now);
                 } else {
                     result.ready.push_back(id);

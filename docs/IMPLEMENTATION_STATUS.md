@@ -110,7 +110,8 @@ The dependent Draft shares [delivery lease eligibility](adr/0016-guardian-domain
 without importing sessions into the headless service. It adds
 [optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
 including transactional moderation, authenticated keyboards and a fenced
-preflight retry before dispatch. A compensating restore is distinct from a
+preflight retry before dispatch. A local yield or expired pre-dispatch lease
+does not spend an external retry. A compensating restore is distinct from a
 trust grant. This is not the general M5 service or a live anti-spam deployment.
 The moderation corrective records bounded replay evidence, distinguishes
 undelivered prompts from human timeouts, requires finite Remove and preserves

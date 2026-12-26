@@ -62,7 +62,10 @@ struct AdmittedEffect {
 };
 
 /// \brief Distinguishes confirmed, proven non-acceptance and uncertain delivery.
-enum class DeliveryOutcome { Confirmed, Retryable, Rejected, Unknown };
+enum class DeliveryOutcome {
+    Confirmed, Retryable, Rejected, Unknown,
+    NotStarted ///< Local owner proves it never called the transport, not even a cancelled request.
+};
 
 /// \brief Transport evidence; only definite non-acceptance permits a bounded retry.
 struct DeliveryEvidence {
@@ -188,6 +191,13 @@ public:
     /// \return Bounded retry or exhausted failure; rejects stale and admitted tickets.
     [[nodiscard]] Result<OutboxEffectState> defer(const DeliveryTicket& ticket, std::int64_t now,
                                                 std::uint32_t retry_after = 0);
+
+    /// \brief Releases an unadmitted claim on scheduler yield or local cancellation.
+    /// \param ticket Exact live claim. A stale or admitted claim cannot be released.
+    /// \param now Current Unix seconds.
+    /// \return Pending behind a one-second delay, without charging a network
+    /// attempt. Failed preflight requests must use defer() instead.
+    [[nodiscard]] Result<OutboxEffectState> yield_claim(const DeliveryTicket& ticket, std::int64_t now);
 
     /// \brief Fences a claim, checks policy and commits DispatchAdmitted before I/O.
     /// \param ticket Exact claimed identity, token and row revision.

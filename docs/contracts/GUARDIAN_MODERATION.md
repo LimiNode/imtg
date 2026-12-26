@@ -211,7 +211,13 @@ pending -> claimed -> admitted -> confirmed, definitely rejected, or unknown
   ambiguous delivery require review, never a repeated sanction. No exactly-once
   or process-crash guarantee follows from an in-memory test or clean MDBX reopen.
 
-Claim and admission leases are 30 seconds; five claims exhaust an operation.
+Claim and admission leases are 30 seconds. A claim reserves one of five
+attempts. An expired pre-dispatch lease renews that reservation with a higher
+token; expiration after dispatch still quarantines the effect. A turn ending
+without an external attempt releases the reservation via `yield_claim`, fences
+the old ticket and delays eligibility by one second. After admission only
+the owner that never invoked the transport may report `NotStarted`. Neither
+local cancellation nor scheduler yield proves non-acceptance after I/O.
 A temporary membership lookup failure can defer a still-live claim before
 admission. It consumes an attempt, fences the old ticket and schedules the
 same bounded backoff as proven non-acceptance. An admitted request cannot

@@ -440,6 +440,40 @@ void unknown_and_retries()
     CHECK(g.active().status == ChallengeStatus::UnknownOutcome);
 }
 
+void scheduler_yield()
+{
+    imtg::InMemoryStorageBackend backend;
+    auto settings = policy();
+    settings.delivery_timeout = 240;
+    Fixture f(backend, true, settings);
+    auto now = start;
+    const auto id = get(f.service.arrive(join(), now)).challenge_id;
+    auto claim = *get(f.service.claim(id, now));
+    for (unsigned i = 0; i < 6; ++i) {
+        const auto old = claim;
+        now += 30;
+        CHECK(!f.service.yield_claim(old, now));
+        CHECK(f.service.maintain(now, 2));
+        claim = *get(f.service.claim(id, now));
+        CHECK(claim.token.value > old.token.value && !f.service.admit(old, now));
+    }
+    for (unsigned i = 0; i < 7; ++i) {
+        CHECK(get(f.service.yield_claim(claim, now)) == OutboxEffectState::Pending);
+        CHECK(!f.service.admit(claim, now) && !get(f.service.claim(id, now)));
+        claim = *get(f.service.claim(id, ++now));
+    }
+    const auto admission = get(f.service.admit(claim, now));
+    CHECK(!f.service.yield_claim(admission.ticket, now));
+    CHECK(get(f.service.complete(admission.ticket, {DeliveryOutcome::NotStarted}, now))
+          == OutboxEffectState::Pending);
+    for (unsigned i = 0; i < 5; ++i) {
+        claim = *get(f.service.claim(id, ++now));
+        CHECK(get(f.service.defer(claim, now)) == (i == 4
+            ? OutboxEffectState::Failed : OutboxEffectState::RetryableFailure));
+        now += 1 << i;
+    }
+}
+
 void preflight_retry()
 {
     imtg::InMemoryStorageBackend backend;
@@ -1407,6 +1441,7 @@ int main(int argc, char** argv)
     changed_policy_and_close_deadline();
     unknown_and_retries();
     preflight_retry();
+    scheduler_yield();
     sanction_and_fences();
     last_click_versus_expiry();
     storage_faults();
