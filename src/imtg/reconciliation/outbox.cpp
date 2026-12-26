@@ -681,17 +681,15 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
     while (page.effects.size() < limit && page.examined < m_examination_budget) {
         const auto remaining = m_examination_budget - page.examined;
         const auto page_limit = std::min(m_page_size, remaining);
-        const auto scanned = transaction.scan(outbox_namespace, cursor, page_limit);
+        const auto scanned = transaction.scan_page(outbox_namespace, cursor, page_limit);
+        if (!scanned && scanned.error().code == ErrorCode::StorageReadLimitExceeded
+            && page.continuation) break;
         if (!scanned) {
             transaction.rollback();
             return scanned.error();
         }
-        if (scanned.value().empty()) {
-            page.continuation.reset();
-            break;
-        }
         std::size_t consumed = 0;
-        for (const auto& entry : scanned.value()) {
+        for (const auto& entry : scanned.value().entries) {
             cursor = entry.key;
             page.continuation = encode_cursor(cursor);
             ++page.examined;
@@ -772,7 +770,12 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
             page.effects.push_back(claimed.value());
             if (page.effects.size() == limit || page.examined == m_examination_budget) break;
         }
-        if (consumed == scanned.value().size() && scanned.value().size() < page_limit) {
+        if (consumed != scanned.value().entries.size()) break;
+        if (scanned.value().resume_after) {
+            page.continuation = encode_cursor(*scanned.value().resume_after);
+            break;
+        }
+        if (consumed < page_limit) {
             page.continuation.reset();
             break;
         }
