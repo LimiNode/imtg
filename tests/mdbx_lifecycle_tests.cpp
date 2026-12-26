@@ -201,6 +201,11 @@ void exercise(Backend& backend, unsigned earlier)
             ++ready;
             CHECK(done.wait_for(std::chrono::seconds(15)) == std::future_status::ready);
             CHECK(unit.transaction()->read("sessions", "counter").value().value().value == "0");
+            // First DBI access in each old snapshot is a continuation, even
+            // though the writer has already published the new outbox value.
+            const auto page = unit.transaction()->scan("outbox", "e", 1);
+            CHECK(page && page.value().size() == 1 && page.value().front().key == "effect");
+            CHECK(page.value().front().record.value == "0");
             CHECK(unit.transaction()->scan("outbox", {}, 1).value().at(0).record.value == "0");
         });
     }

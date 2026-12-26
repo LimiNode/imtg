@@ -73,7 +73,7 @@ constexpr std::array<NamespaceRouteDefinition, 11> namespace_routes = {{
 using Table = mdbxc::KeyValueTable<std::string, std::string>;
 
 struct TableSlot {
-    // The strict byte operations may overlap. Only erase needs exclusive access.
+    // Strict byte operations may overlap. Serialize range views and erase.
     std::shared_mutex mutex;
     std::optional<Table> rows;
 };
