@@ -4,9 +4,13 @@
 the merged storage-only reference delivery lifecycle. M3a adds the optional,
 transport-neutral typed update boundary and routes accepted callbacks through
 the existing keyed scheduler. M3b-a adds bounded request construction and
-response interpretation through an injected HTTP boundary. A separate Draft
-slice adds the optional concrete kurlyk HTTP adapter; worker/outbox
+response interpretation through an injected HTTP boundary. PR #52 includes
+the optional concrete kurlyk HTTP adapter; general worker/outbox
 orchestration and method-specific retry evidence remain planned.
+
+The [guardian protocol](GUARDIAN_PROTOCOL.md) extends these requests with
+typed polling and moderation methods. Its external coordinator advances only
+over completed work as specified in [ADR 0015](../adr/0015-guardian-polling.md).
 
 The M3a boundary owns value-copied update DTOs, shape/size validation,
 bot-scoped update deduplication, deterministic filters and middleware, and
@@ -81,8 +85,7 @@ component. Neither the generic transport umbrella nor core includes this
 implementation. Source integration uses the exact flat dependency pins in
 [external](../../external/README.md). The pinned Kurlyk `v1.2.0` release
 supplies the receive-memory bound, cancellation lifecycle and offline provider
-resolution used by this adapter. The outgoing adapter remains a Draft imtg
-integration until its own independent review is complete.
+resolution used by this adapter. Integration is not live HTTPS acceptance.
 
 `KurlykHttpTransport` copies request data into an isolated kurlyk group and
 always sets a positive `max_response_body_bytes`. It disables redirects,
@@ -151,7 +154,7 @@ Telegram update handling. A later imtg adapter must:
   successful RAM admission alone cannot promise survival after process loss.
 
 `setWebhook`, `deleteWebhook` and `getWebhookInfo` are outgoing Bot API methods,
-separate from the incoming listener and deferred beyond the current three
+separate from the incoming listener and deferred beyond the current
 implemented methods. Public HTTPS/TLS configuration belongs to the application
 (direct TLS backend or reverse proxy). No durable inbox or webhook registration
 is implemented in the current slice.
@@ -181,6 +184,12 @@ lowercase ASCII alphabet, digits and underscore and are limited to Telegram's
 and bounded to the same maximum. Both are checked before routing. Exact callback-data routes
 take precedence over wildcard callback routes, with registration order used for
 ties.
+
+Registration prepares callable owners before locking. Publication moves only
+handles, including during vector growth. The first valid intake freezes the
+shared middleware sequence; no policy target is copied when another is added.
+Registration allocation failure may propagate, without publishing an entry or
+destroying a user capture under the router mutex.
 
 `UpdateRouter::close()` stops admission but does not join the runtime. Accepted
 callbacks retain their bounded deduplication state and may finish after the

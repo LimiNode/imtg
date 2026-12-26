@@ -6,6 +6,7 @@
 
 #include <imtg/core.hpp>
 #include <imtg/runtime.hpp>
+#include "data/types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -58,12 +59,6 @@ enum class ConversationScope {
 struct UpdateIdentity {
     BotId bot_id; ///< Bot namespace supplied by the transport boundary.
     std::uint64_t update_id{}; ///< Monotonic identity scoped to `bot_id`.
-};
-
-/// \brief Telegram message identity normalized at the adapter boundary.
-struct MessageId {
-    ChatId chat_id; ///< Chat namespace of the message.
-    std::int64_t value{}; ///< Telegram message number.
 };
 
 /// \brief Owned text message DTO used by the router.
@@ -206,7 +201,7 @@ private:
     };
 
     using RoutePtr = std::shared_ptr<const Route>;
-    using MiddlewareList = std::shared_ptr<const std::vector<Middleware>>;
+    using MiddlewareList = std::vector<std::unique_ptr<const Middleware>>;
 
     [[nodiscard]] Result<void> validate(const Update& update) const;
     [[nodiscard]] Result<ConversationKey> make_conversation_key(const Update& update) const;
@@ -218,7 +213,8 @@ private:
     const std::shared_ptr<DeduplicationState> m_deduplication;
     mutable std::mutex m_mutex;
     std::vector<RoutePtr> m_routes;
-    MiddlewareList m_middleware = std::make_shared<const std::vector<Middleware>>();
+    // Frozen by the first intake under m_mutex; accepted tasks own a const view.
+    const std::shared_ptr<MiddlewareList> m_middleware = std::make_shared<MiddlewareList>();
     bool m_started = false;
     bool m_accepting = true;
 };

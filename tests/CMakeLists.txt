@@ -44,7 +44,8 @@ add_executable(imtg_callback_capture_lifetime_tests callback_capture_lifetime_te
 target_link_libraries(imtg_callback_capture_lifetime_tests PRIVATE imtg::core)
 foreach(scenario IN ITEMS reset close reset_quiescence close_quiescence
         reset_self_wait close_self_wait unregister action_in_flight
-        subscribe_entry_failure subscribe_vector_failure register_allocation_sweep)
+        subscribe_entry_failure subscribe_vector_failure register_allocation_sweep
+        runtime_rollback runtime_discard runtime_self_join)
     add_test(NAME imtg_capture_${scenario}
         COMMAND imtg_callback_capture_lifetime_tests ${scenario})
     set_tests_properties(imtg_capture_${scenario} PROPERTIES TIMEOUT 10)
@@ -67,11 +68,19 @@ if(IMTG_BUILD_TELEGRAM)
     endif()
     add_test(NAME imtg_telegram_gateway_tests COMMAND imtg_telegram_gateway_tests)
     set_tests_properties(imtg_telegram_gateway_tests PROPERTIES TIMEOUT 30)
+    foreach(scenario IN ITEMS route_growth middleware_copy middleware_destroy)
+        add_test(NAME imtg_capture_${scenario} COMMAND imtg_telegram_gateway_tests ${scenario})
+        set_tests_properties(imtg_capture_${scenario} PROPERTIES TIMEOUT 10)
+    endforeach()
 endif()
 if(IMTG_BUILD_TELEGRAM_TRANSPORT)
     add_executable(imtg_telegram_transport_tests telegram_transport_tests.cpp)
     target_link_libraries(imtg_telegram_transport_tests PRIVATE imtg::telegram_transport)
     add_test(NAME imtg_telegram_transport_tests COMMAND imtg_telegram_transport_tests)
+    add_executable(imtg_guardian_protocol_tests guardian_protocol_tests.cpp)
+    target_link_libraries(imtg_guardian_protocol_tests PRIVATE imtg::telegram_transport)
+    add_test(NAME imtg_guardian_protocol_tests COMMAND imtg_guardian_protocol_tests)
+    set_tests_properties(imtg_guardian_protocol_tests PROPERTIES TIMEOUT 30)
 endif()
 
 add_executable(imtg_logging_tests logging_tests.cpp)

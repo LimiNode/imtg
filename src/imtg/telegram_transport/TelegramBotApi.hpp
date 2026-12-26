@@ -4,7 +4,7 @@
 /// \file imtg/telegram_transport/TelegramBotApi.hpp
 /// \brief Bounded, injectable Telegram Bot API request boundary.
 
-#include <imtg/telegram.hpp>
+#include <imtg/telegram/data.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -122,6 +122,10 @@ struct TelegramResult {
     std::optional<std::uint32_t> retry_after_seconds; ///< Telegram retry delay; never permission to retry.
     std::optional<HttpFailureKind> transport_failure; ///< Underlying adapter failure, if any.
     std::optional<telegram::MessageId> message_id; ///< Confirmed send/edit identity, scoped to the requested chat.
+    std::optional<telegram::data::User> me; ///< Confirmed authenticated bot for getMe.
+    std::optional<telegram::data::ChatMember> member; ///< Verified subject for getChatMember.
+    std::vector<telegram::data::Update> updates; ///< Ordered batch, or valid prefix before malformed_update_id.
+    std::optional<std::int64_t> malformed_update_id; ///< Verified ID at a projection failure, never guessed.
 
     /// \brief Reports successful Telegram acknowledgement.
     /// \return True only for `TelegramOutcome::Succeeded`.
@@ -140,7 +144,7 @@ struct TelegramBotApiConfig {
     std::chrono::milliseconds timeout{10000}; ///< Per-request transport deadline.
 };
 
-/// \brief Bounded Bot API client for the three M3b-a methods.
+/// \brief Bounded Bot API client for the M3b-a and guardian profiles.
 ///
 /// Available through `<imtg/telegram_transport.hpp>` or this standalone header,
 /// linked with `imtg::telegram_transport`. The client never retries. The borrowed
@@ -159,6 +163,13 @@ public:
                    TelegramBotApiConfig config = {});
     TelegramBotApi(const TelegramBotApi&) = delete;
     TelegramBotApi& operator=(const TelegramBotApi&) = delete;
+
+    /// \brief Performs one typed request with method-specific result validation and no retry.
+    /// \param request Borrowed request; credentials and transport stay with the client.
+    /// \param cancellation Cooperative cancellation token.
+    /// \return Confirmed payload or conservative failure. Never retry a mutation on ambiguity.
+    [[nodiscard]] TelegramResult execute(const telegram::data::Request& request,
+                                         const CancellationToken& cancellation = {}) const noexcept;
 
     /// \brief Sends a new text message.
     /// \param chat_id Destination chat identity.
@@ -193,7 +204,8 @@ private:
                                       std::string body,
                                       ChatId expected_chat,
                                       std::optional<std::int64_t> expected_message,
-                                      const CancellationToken& cancellation) const noexcept;
+                                      const CancellationToken& cancellation,
+                                      const telegram::data::Request* projection = nullptr) const noexcept;
 
     std::string m_bot_token;
     IHttpTransport& m_transport;

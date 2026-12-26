@@ -100,6 +100,8 @@ if(IMTG_BUILD_TELEGRAM_TRANSPORT)
             DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/imtg/nlohmann-json")
     endif()
     add_library(imtg_telegram_transport STATIC
+        src/imtg/telegram_transport/LongPoller.cpp
+        src/imtg/telegram_transport/detail/guardian_codec.cpp
         src/imtg/telegram_transport/TelegramBotApi.cpp)
     add_library(imtg::telegram_transport ALIAS imtg_telegram_transport)
     set_target_properties(imtg_telegram_transport PROPERTIES EXPORT_NAME telegram_transport)
