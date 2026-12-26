@@ -119,7 +119,10 @@ physical scan limits and explicit progress across hidden records. Continuation
 seeks charge a boundary probe but no rows of the adjacent namespace. It exposes
 validated creation geometry, effective startup sizing and explicit shutdown
 semantics for refused, busy and terminal closes. The merged source-build slice does not
-establish process-crash durability.
+establish process-crash durability. D2 tests cover concurrent same-profile
+creation, incompatible requests against a stable file and preservation of
+grown geometry on read-only and writable reopen. Pre-open metadata is not
+a lock against replacement or concurrent resizing.
 
 The [D2 table reuse change](research/mdbx-table-reuse.md) moves ordinary
 CRUD, scans and atomic schema setup to the pinned `mdbx-containers` tables.

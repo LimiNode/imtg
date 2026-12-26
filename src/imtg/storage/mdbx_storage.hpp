@@ -74,6 +74,8 @@ public:
     /// \brief Prepares the environment and all six tables once before intake.
     /// Only an empty catalog may be initialized. A partial profile, incompatible
     /// table or mismatched schema fails without attempting repair.
+    /// Use one owner per file per process. Concurrent creators must agree on
+    /// sizing; exclude file replacement and geometry changes during startup.
     /// \param config Environment path, schema and MDBX lifecycle settings.
     /// \return An opened backend or a typed storage error.
     [[nodiscard]] static Result<std::unique_ptr<MdbxStorageBackend>> open(

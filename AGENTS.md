@@ -85,9 +85,11 @@ The current inventory, target graph, and migration policy are normative in
 
 ## Persistent storage
 
-For each logical MDBX environment, initialize one backend, connection and
-long-lived table set before intake. Share the backend across repositories;
-use one short, caller-owned transaction per atomic operation. Never open
-tables on a request path or hold a transaction across HTTP, callbacks or
-waits. Drain before closing. Verify the setup counters and process-boundary
+For each logical MDBX environment keep one backend and one long-lived
+connection per process. Bootstrap all six tables and schema atomically only
+on an empty catalog. Strictly attach and validate once before intake. Share
+the prepared tables across repositories. Use mapped table reads, bounded
+scans and short, caller-owned transactions. Do not introduce native CRUD,
+reopen tables per request or hold a transaction across HTTP, callbacks or
+waits. Drain before closing. Verify setup counters and process-boundary
 tests in [the storage contract](docs/contracts/STORAGE.md).

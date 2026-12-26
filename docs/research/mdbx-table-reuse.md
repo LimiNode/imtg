@@ -54,6 +54,23 @@ Recheck on the release: retire this metadata call when the provider handles
 first-use ranges itself. A prefix-bounded exclusive seek would also avoid
 the synthetic lower bound. Neither requires a second cursor implementation.
 
+### Geometry qualification (R57-04)
+
+The two-process fixture starts both creators with the same explicit 64 MiB
+ceiling and 4 MiB step. Each observes the empty catalog; only one publishes
+the schema. With one connection still open and both writers finished, the
+other process tries a 32 MiB ceiling. Expect a schema error, no additional
+connection, unchanged file length, and a separate read-only process able
+to read both records with all six sizing parameters intact.
+
+The lifecycle fixture also grows a 32 KiB-page store, observes it read-only
+first and checks rejection, implicit and explicit writable reopen, file
+length and payload. This qualifies the [coordinated startup model](../adr/0006-m2d-mdbx-storage-adapter.md),
+not arbitrary concurrent changes. If uncoordinated creation or resizing is
+needed, the provider should support preserving existing geometry at open
+without first applying creation hints to an existing file. Another pre-open
+check would not make those operations atomic.
+
 ### Windows comparison
 
 Seven interleaved runs per variant, MinGW GCC 16.1 x64, C++17 -O3, durable

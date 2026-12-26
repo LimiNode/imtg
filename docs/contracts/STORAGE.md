@@ -244,8 +244,12 @@ are specified in [the MDBX ADR](../adr/0006-m2d-mdbx-storage-adapter.md).
 Public meta keys cannot reach internal schema metadata. Real session, processed
 update, intent, generation, claim, effect, DT1 and applied-target repositories
 are exercised together through TX1/TX2, rollback and normal close/reopen.
-Publish one backend per environment after strict setup. Keep it alive across
-repositories and drain workers before releasing it. On reopen supply the exact
+Use one long-lived connection per environment per process. Create all six
+tables and IMS1 in a single transaction on an empty catalog only. On every
+startup strictly attach all six and validate once before publishing the
+backend. Reuse those wrappers for mapped reads and bounded scans, without
+native CRUD or per-request DBI setup. Share the backend across repositories
+and drain workers before releasing it. On reopen supply the exact
 IMS1 schema, including migration state. A matching non-stable profile is
 inspectable but cannot admit transactions. The lifecycle test counts opens,
 table setup and transactions over 10,000 reads and concurrent snapshots.
@@ -254,9 +258,14 @@ before and after publication. This does not model power loss.
 
 The optional `MdbxStorageConfig::geometry` sets byte-aligned creation parameters
 and requires matching fixed parameters on reopen (not the initial size).
-`opening_geometry()` reports the effective startup snapshot. Do not change
-the file or its profile concurrently. No application may use a second
-environment owner for that file in the same process.
+`opening_geometry()` reports the effective startup snapshot. A writable
+opener inspects existing sizing before connecting. This check is not a
+lock. Concurrent creators in separate processes must agree on creation
+parameters. Serialize startup against replacement, resizing (including
+growth by a writer) and changes of profile. An incompatible request for
+an existing stable file fails before writable open. A read-only reopen
+does not provision the file. Do not use a second environment owner for the
+same file in one process.
 
 Quiesce workers before closing. An active transaction refuses close without
 retiring the backend. After retirement, `is_open()` stays false even on

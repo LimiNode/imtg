@@ -20,8 +20,9 @@ function(check_exit phase expected)
     endif()
 endfunction()
 
+check_exit(read-only 0)
 check_exit(before 83)
 check_exit(after 84)
 check_exit(verify 0)
 file(REMOVE "${store}" "${store}-lck" "${store}.a" "${store}.b"
-    "${store}.a.result" "${store}.b.result")
+    "${store}.a.result" "${store}.b.result" "${store}.ready" "${store}.checked")

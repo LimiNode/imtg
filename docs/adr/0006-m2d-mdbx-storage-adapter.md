@@ -95,6 +95,12 @@ rechecks before failure, never permission to reinitialize. Provision all
 initializers with the same sizing and exclude file replacement and geometry
 changes during startup. Use a single environment owner per file per process.
 The post-open report comes from Connection inspection, not requested sizes.
+The pre-open probe does not lock the path or span native open. In particular,
+two processes can both see an absent path. A post-open mismatch cannot
+undo a change by a sole writable opener. Coordinate creation parameters
+before startup, and exclude replacement, growth and administrative resizing
+until attachment completes. The schema writer serializes catalog creation;
+it does not serialize this earlier sizing decision.
 
 ### Scan limits
 

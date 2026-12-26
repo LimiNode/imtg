@@ -47,15 +47,36 @@ bool busy_disconnect = false;
 std::string participant;
 std::string location;
 
-void rendezvous()
+void wait_for_marker(const std::string& peer)
 {
-    std::ofstream(location + participant).put('1');
-    const auto peer = location + (participant == ".a" ? ".b" : ".a");
     const auto stop = Clock::now() + std::chrono::seconds(30);
     while (!std::filesystem::exists(peer)) {
         CHECK(Clock::now() < stop);
         std::this_thread::yield();
     }
+}
+
+void rendezvous()
+{
+    std::ofstream(location + participant).put('1');
+    wait_for_marker(location + (participant == ".a" ? ".b" : ".a"));
+}
+
+constexpr std::uint64_t mib = 1024 * 1024;
+
+imtg::MdbxGeometry creation_profile()
+{
+    imtg::MdbxGeometry profile;
+    profile.size_upper = 64 * mib;
+    profile.growth_step = 4 * mib;
+    return profile;
+}
+
+void check_geometry(const imtg::MdbxGeometry& actual, const imtg::MdbxGeometry& expected)
+{
+    CHECK(actual.size_lower == expected.size_lower && actual.size_now == expected.size_now);
+    CHECK(actual.size_upper == expected.size_upper && actual.page_size == expected.page_size);
+    CHECK(actual.growth_step == expected.growth_step && actual.shrink_threshold == expected.shrink_threshold);
 }
 
 } // namespace
@@ -102,14 +123,20 @@ void run_child(const std::string& command)
 {
     Config config;
     config.path = location;
-    if (command == ".a" || command == ".b") participant = command;
+    if (command == ".a" || command == ".b") {
+        participant = command;
+        config.geometry = creation_profile();
+    }
+    if (command == "read-only") config.read_only = true;
     auto opened = Backend::open(config);
     if (!opened) std::cerr << command << ": " << opened.error().message << '\n';
     CHECK(opened);
     auto& backend = *opened.value();
+    check_geometry(backend.opening_geometry(), creation_profile());
     if (!participant.empty()) {
         CHECK(counts.connections == 1 && counts.attachments == 6);
-        CHECK(counts.bootstraps <= 1);
+        CHECK(counts.bootstraps <= 1 && counts.creations == 6 * counts.bootstraps);
+        CHECK(counts.validations == 1);
         std::ofstream(location + participant + ".result").put(counts.bootstraps ? '1' : '0');
         auto unit = begin(backend, Mode::ReadWrite);
         CHECK(unit.transaction()->create_if_absent("sessions", command, "present"));
@@ -122,17 +149,32 @@ void run_child(const std::string& command)
         CHECK(unit.commit().outcome == imtg::CommitOutcome::Committed);
         std::_Exit(84);
     } else {
-        CHECK(command == "verify" && !counts.bootstraps);
+        CHECK((command == "verify" || config.read_only) && !counts.bootstraps);
         auto unit = begin(backend, Mode::ReadOnly);
         for (const auto* key : {".a", ".b"}) {
             CHECK(unit.transaction()->read("sessions", key).value().value().value == "present");
         }
         for (const auto* name : {"sessions", "outbox"}) {
             CHECK(!unit.transaction()->read(name, "before").value());
-            CHECK(unit.transaction()->read(name, "after").value().has_value());
+            CHECK(unit.transaction()->read(name, "after").value().has_value() == !config.read_only);
         }
     }
+    if (command == ".a") {
+        std::ofstream(location + ".ready").put('1');
+        wait_for_marker(location + ".checked");
+    }
     CHECK(backend.close());
+    if (command == ".b") {
+        // A remains connected, with no writer active. A different profile
+        // must be refused before a second writable connection is created.
+        wait_for_marker(location + ".ready");
+        const auto size = std::filesystem::file_size(location);
+        config.geometry->size_upper /= 2;
+        const auto mismatch = Backend::open(config);
+        CHECK(!mismatch && mismatch.error().code == imtg::ErrorCode::StorageSchemaFailure);
+        CHECK(counts.connections == 1 && std::filesystem::file_size(location) == size);
+        std::ofstream(location + ".checked").put('1');
+    }
 }
 
 void exercise(Backend& backend, unsigned earlier)
@@ -219,37 +261,50 @@ void geometry()
 {
     Config config;
     config.path = location + "-geometry";
-    constexpr std::uint64_t mib = 1024 * 1024;
-    imtg::MdbxGeometry bounded_profile;
-    bounded_profile.size_upper = 64 * mib;
-    bounded_profile.growth_step = 4 * mib;
+    auto bounded_profile = creation_profile();
+    bounded_profile.page_size = 32768;
     config.geometry = bounded_profile;
     auto opened = Backend::open(config);
     CHECK(opened);
     const auto initial = opened.value()->opening_geometry();
-    CHECK(initial.size_upper == bounded_profile.size_upper && initial.page_size == bounded_profile.page_size);
+    check_geometry(initial, bounded_profile);
     auto work = begin(*opened.value(), Mode::ReadWrite);
     CHECK(work.transaction()->create_if_absent("sessions", "large", std::string(6 * mib, 'v')));
     CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
     CHECK(opened.value()->close());
 
+    // Measure the grown store before any writable reopen can affect it.
+    const auto bytes = std::filesystem::file_size(config.path);
+    config.read_only = true;
+    auto read = Backend::open(config);
+    CHECK(read);
+    auto expected = initial;
+    expected.size_now = read.value()->opening_geometry().size_now;
+    CHECK(expected.size_now > initial.size_now);
+    check_geometry(read.value()->opening_geometry(), expected);
+    CHECK(read.value()->close());
+    config.read_only = false;
+    const auto connections = counts.connections;
     config.geometry->size_upper = 32 * mib;
-    CHECK(!Backend::open(config));
+    const auto mismatch = Backend::open(config);
+    CHECK(!mismatch && mismatch.error().code == imtg::ErrorCode::StorageSchemaFailure);
+    CHECK(counts.connections == connections && std::filesystem::file_size(config.path) == bytes);
     config.geometry.reset();
     auto grown = Backend::open(config);
     CHECK(grown);
-    const auto actual = grown.value()->opening_geometry();
-    CHECK(actual.size_upper == initial.size_upper && actual.size_now > initial.size_now);
-    CHECK(actual.growth_step == initial.growth_step && actual.shrink_threshold == initial.shrink_threshold);
+    check_geometry(grown.value()->opening_geometry(), expected);
     CHECK(grown.value()->close());
     config.geometry = bounded_profile;
-    config.read_only = true;
-    auto read = Backend::open(config);
-    CHECK(read && read.value()->opening_geometry().size_now == actual.size_now);
-    CHECK(read.value()->close());
+    auto attached = Backend::open(config);
+    CHECK(attached);
+    check_geometry(attached.value()->opening_geometry(), expected);
+    auto verify = begin(*attached.value(), Mode::ReadOnly);
+    CHECK(verify.transaction()->read("sessions", "large").value().value().value == std::string(6 * mib, 'v'));
+    verify.rollback();
+    CHECK(attached.value()->close());
+    CHECK(std::filesystem::file_size(config.path) == bytes);
     std::filesystem::remove(config.path);
 
-    config.read_only = false;
     config.geometry->size_now = 128 * mib;
     CHECK(!Backend::open(config));
     config.geometry = bounded_profile;
