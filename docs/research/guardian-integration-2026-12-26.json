@@ -395,10 +395,24 @@
     "successful": 288,
     "failed": 0,
     "finalAttempts": {
+      "50657397238": 1,
+      "50657397050": 1,
+      "50657388094": 1,
+      "50657388097": 1,
+      "51935019017": 1,
+      "51935019090": 1,
+      "51937107938": 1,
+      "51937108053": 1,
+      "51937102576": 1,
+      "51937102540": 2,
       "51940898720": 4,
+      "51940898693": 1,
+      "51942119208": 1,
+      "51942119196": 1,
       "51942114866": 3,
       "51942114856": 3,
       "51942249239": 2,
+      "51942249223": 1,
       "51942244451": 3,
       "51942244422": 2,
       "51942545620": 2,
@@ -406,7 +420,7 @@
       "51942538440": 1,
       "51942538439": 2
     },
-    "earlierNonSuccess": 8,
+    "earlierNonSuccess": 20,
     "unconfirmed": []
   },
   "actions": {
@@ -1683,68 +1697,68 @@
         "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
         "branch": "main",
         "created": "2026-12-26T11:25:35Z",
-        "status": "queued",
-        "conclusion": "",
-        "attempt": 2,
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 4,
         "jobs": [
           {
-            "id": "160596352101",
+            "id": "160649235107",
             "name": "windows-mingw (Debug)",
-            "attempt": 2,
+            "attempt": 4,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:25:38Z",
             "completedAt": "2026-12-26T11:30:38Z"
           },
           {
-            "id": "160596303038",
+            "id": "160649203310",
             "name": "unix (ubuntu-latest, Release)",
-            "attempt": 2,
+            "attempt": 4,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:25:42Z",
             "completedAt": "2026-12-26T11:28:34Z"
           },
           {
-            "id": "160596301023",
+            "id": "160649201647",
             "name": "unix (macos-latest, Debug)",
-            "attempt": 2,
-            "status": "queued",
-            "conclusion": "",
-            "startedAt": "2026-12-26T11:41:23Z",
-            "completedAt": ""
+            "attempt": 4,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T14:13:09Z",
+            "completedAt": "2026-12-26T14:15:20Z"
           },
           {
-            "id": "160596333015",
+            "id": "160649238875",
             "name": "unix (ubuntu-latest, Debug)",
-            "attempt": 2,
+            "attempt": 4,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:25:43Z",
             "completedAt": "2026-12-26T11:28:23Z"
           },
           {
-            "id": "160596335096",
+            "id": "160649202794",
             "name": "windows-mingw (Release)",
-            "attempt": 2,
+            "attempt": 4,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:25:38Z",
             "completedAt": "2026-12-26T11:31:02Z"
           },
           {
-            "id": "160596301309",
+            "id": "160649242209",
             "name": "unix (macos-latest, Release)",
-            "attempt": 2,
+            "attempt": 4,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:57:06Z",
             "completedAt": "2026-12-26T12:59:58Z"
           },
           {
-            "id": "160596333078",
+            "id": "160649202458",
             "name": "sanitizers",
-            "attempt": 2,
+            "attempt": 4,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:25:43Z",
@@ -1803,6 +1817,59 @@
               "annotations": [
                 "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
                 "The job was not acquired by Runner of type hosted even after multiple attempts"
+              ]
+            }
+          },
+          {
+            "id": "160596301023",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T11:41:23Z",
+            "completedAt": "2026-12-26T13:24:38Z",
+            "diagnostic": {
+              "id": "160596301023",
+              "run": 51940898720,
+              "event": "push",
+              "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 2,
+              "completedAt": "2026-12-26T13:24:38Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
+          },
+          {
+            "id": "160632221729",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T13:24:53Z",
+            "completedAt": "2026-12-26T14:02:13Z",
+            "diagnostic": {
+              "id": "160632221729",
+              "run": 51940898720,
+              "event": "push",
+              "head": "b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 3,
+              "completedAt": "2026-12-26T14:02:13Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
               ]
             }
           }
@@ -2232,37 +2299,165 @@
         "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
         "branch": "refactor/mdbx-table-reuse",
         "created": "2026-12-26T11:36:54Z",
-        "status": "queued",
-        "conclusion": "",
-        "attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 3,
         "jobs": [
           {
-            "id": "160594774422",
+            "id": "160649194156",
             "name": "core-only",
-            "attempt": 1,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:37:02Z",
             "completedAt": "2026-12-26T11:38:10Z"
           },
           {
-            "id": "160594774645",
+            "id": "160649242999",
             "name": "sanitizers",
-            "attempt": 1,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:40:11Z",
             "completedAt": "2026-12-26T11:45:56Z"
           },
           {
-            "id": "160594774700",
+            "id": "160649245122",
             "name": "combined (Debug)",
-            "attempt": 1,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:41:26Z",
             "completedAt": "2026-12-26T11:44:21Z"
           },
+          {
+            "id": "160649195462",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:52:48Z",
+            "completedAt": "2026-12-26T13:55:21Z"
+          },
+          {
+            "id": "160649195451",
+            "name": "documentation",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:54:10Z",
+            "completedAt": "2026-12-26T11:54:30Z"
+          },
+          {
+            "id": "160649195447",
+            "name": "mdbx (windows-latest, Release)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:45:54Z",
+            "completedAt": "2026-12-26T11:57:01Z"
+          },
+          {
+            "id": "160649248694",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:44:27Z",
+            "completedAt": "2026-12-26T11:52:36Z"
+          },
+          {
+            "id": "160649194801",
+            "name": "combined (Release)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:43:22Z",
+            "completedAt": "2026-12-26T11:48:30Z"
+          },
+          {
+            "id": "160649238716",
+            "name": "build (ubuntu-latest, Release)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:06:12Z",
+            "completedAt": "2026-12-26T12:08:32Z"
+          },
+          {
+            "id": "160649195438",
+            "name": "mdbx (macos-latest, Debug)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:55:55Z",
+            "completedAt": "2026-12-26T12:00:46Z"
+          },
+          {
+            "id": "160649193923",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T14:23:08Z",
+            "completedAt": "2026-12-26T14:29:10Z"
+          },
+          {
+            "id": "160649228304",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:56:06Z",
+            "completedAt": "2026-12-26T12:01:06Z"
+          },
+          {
+            "id": "160649245703",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:04:45Z",
+            "completedAt": "2026-12-26T12:08:03Z"
+          },
+          {
+            "id": "160649194410",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:09:41Z",
+            "completedAt": "2026-12-26T12:11:52Z"
+          },
+          {
+            "id": "160649195762",
+            "name": "build (macos-latest, Release)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T14:02:35Z",
+            "completedAt": "2026-12-26T14:05:13Z"
+          },
+          {
+            "id": "160649226579",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:57:46Z",
+            "completedAt": "2026-12-26T12:01:38Z"
+          },
+          {
+            "id": "160649195477",
+            "name": "build (windows-latest, Release)",
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:59:43Z",
+            "completedAt": "2026-12-26T12:04:51Z"
+          }
+        ],
+        "earlierNonSuccess": [
           {
             "id": "160594774703",
             "name": "build (macos-latest, Debug)",
@@ -2280,135 +2475,96 @@
               "conclusion": "cancelled",
               "attempt": 1,
               "completedAt": "2026-12-26T13:09:58Z",
-              "runner": "",
               "status": "completed",
-              "stepCount": 0,
               "infrastructure": true,
               "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
                 "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
-                "The job was not acquired by Runner of type hosted even after multiple attempts"
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
               ]
             }
-          },
-          {
-            "id": "160594774730",
-            "name": "documentation",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:54:10Z",
-            "completedAt": "2026-12-26T11:54:30Z"
-          },
-          {
-            "id": "160594774733",
-            "name": "mdbx (windows-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:45:54Z",
-            "completedAt": "2026-12-26T11:57:01Z"
-          },
-          {
-            "id": "160594774739",
-            "name": "mdbx (windows-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:44:27Z",
-            "completedAt": "2026-12-26T11:52:36Z"
-          },
-          {
-            "id": "160594774742",
-            "name": "combined (Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:43:22Z",
-            "completedAt": "2026-12-26T11:48:30Z"
-          },
-          {
-            "id": "160594774745",
-            "name": "build (ubuntu-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:06:12Z",
-            "completedAt": "2026-12-26T12:08:32Z"
-          },
-          {
-            "id": "160594774778",
-            "name": "mdbx (macos-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:55:55Z",
-            "completedAt": "2026-12-26T12:00:46Z"
           },
           {
             "id": "160594774780",
             "name": "mdbx (macos-latest, Release)",
             "attempt": 1,
-            "status": "queued",
-            "conclusion": "",
+            "status": "completed",
+            "conclusion": "cancelled",
             "startedAt": "2026-12-26T11:36:55Z",
-            "completedAt": ""
-          },
-          {
-            "id": "160594774802",
-            "name": "mdbx (ubuntu-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:56:06Z",
-            "completedAt": "2026-12-26T12:01:06Z"
-          },
-          {
-            "id": "160594774823",
-            "name": "mdbx (ubuntu-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:04:45Z",
-            "completedAt": "2026-12-26T12:08:03Z"
-          },
-          {
-            "id": "160594774838",
-            "name": "build (ubuntu-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:09:41Z",
-            "completedAt": "2026-12-26T12:11:52Z"
+            "completedAt": "2026-12-26T13:16:04Z",
+            "diagnostic": {
+              "id": "160594774780",
+              "run": 51942114866,
+              "event": "push",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "name": "mdbx (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T13:16:04Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
           },
           {
             "id": "160594774858",
             "name": "build (macos-latest, Release)",
             "attempt": 1,
-            "status": "queued",
-            "conclusion": "",
+            "status": "completed",
+            "conclusion": "cancelled",
             "startedAt": "2026-12-26T11:36:55Z",
-            "completedAt": ""
+            "completedAt": "2026-12-26T13:39:06Z",
+            "diagnostic": {
+              "id": "160594774858",
+              "run": 51942114866,
+              "event": "push",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "name": "build (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T13:39:06Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
           },
           {
-            "id": "160594774868",
-            "name": "build (windows-latest, Debug)",
-            "attempt": 1,
+            "id": "160637317282",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 2,
             "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:57:46Z",
-            "completedAt": "2026-12-26T12:01:38Z"
-          },
-          {
-            "id": "160594774939",
-            "name": "build (windows-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:59:43Z",
-            "completedAt": "2026-12-26T12:04:51Z"
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T13:39:26Z",
+            "completedAt": "2026-12-26T14:10:22Z",
+            "diagnostic": {
+              "id": "160637317282",
+              "run": 51942114866,
+              "event": "push",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "name": "mdbx (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 2,
+              "completedAt": "2026-12-26T14:10:22Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
           }
-        ],
-        "earlierNonSuccess": []
+        ]
       },
       {
         "id": 51942114856,
@@ -2418,72 +2574,72 @@
         "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
         "branch": "refactor/mdbx-table-reuse",
         "created": "2026-12-26T11:36:54Z",
-        "status": "queued",
-        "conclusion": "",
-        "attempt": 2,
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 3,
         "jobs": [
           {
-            "id": "160620932518",
+            "id": "160647273967",
             "name": "sanitizers",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:41:09Z",
             "completedAt": "2026-12-26T11:44:52Z"
           },
           {
-            "id": "160620973749",
+            "id": "160647320752",
             "name": "windows-mingw (Debug)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:41:07Z",
             "completedAt": "2026-12-26T11:47:01Z"
           },
           {
-            "id": "160620933064",
+            "id": "160647323155",
             "name": "windows-mingw (Release)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:49:34Z",
             "completedAt": "2026-12-26T11:55:53Z"
           },
           {
-            "id": "160620984346",
+            "id": "160647330590",
             "name": "unix (macos-latest, Release)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:44:29Z",
             "completedAt": "2026-12-26T12:47:19Z"
           },
           {
-            "id": "160620933029",
+            "id": "160647274676",
             "name": "unix (ubuntu-latest, Debug)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:54:13Z",
             "completedAt": "2026-12-26T11:56:00Z"
           },
           {
-            "id": "160620976881",
+            "id": "160647310840",
             "name": "unix (ubuntu-latest, Release)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:48:44Z",
             "completedAt": "2026-12-26T11:51:33Z"
           },
           {
-            "id": "160620931570",
+            "id": "160647272846",
             "name": "unix (macos-latest, Debug)",
-            "attempt": 2,
-            "status": "queued",
-            "conclusion": "",
-            "startedAt": "2026-12-26T12:52:51Z",
-            "completedAt": ""
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T14:07:52Z",
+            "completedAt": "2026-12-26T14:10:20Z"
           }
         ],
         "earlierNonSuccess": [
@@ -2513,6 +2669,32 @@
                 "The job was not acquired by Runner of type hosted even after multiple attempts"
               ]
             }
+          },
+          {
+            "id": "160620931570",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T12:52:51Z",
+            "completedAt": "2026-12-26T13:49:50Z",
+            "diagnostic": {
+              "id": "160620931570",
+              "run": 51942114856,
+              "event": "push",
+              "head": "b2c186f5c05d328b920489a854bb14809e0c12e8",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 2,
+              "completedAt": "2026-12-26T13:49:50Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
           }
         ]
       }
@@ -2526,73 +2708,165 @@
         "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
         "branch": "feat/guardian-moderation",
         "created": "2026-12-26T11:38:11Z",
-        "status": "queued",
-        "conclusion": "",
-        "attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 2,
         "jobs": [
           {
-            "id": "160595200608",
+            "id": "160633953157",
             "name": "sanitizers",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:43:44Z",
             "completedAt": "2026-12-26T11:49:27Z"
           },
           {
-            "id": "160595200724",
+            "id": "160633935611",
             "name": "documentation",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:48:36Z",
             "completedAt": "2026-12-26T11:49:04Z"
           },
           {
-            "id": "160595200749",
+            "id": "160633904239",
             "name": "mdbx (macos-latest, Debug)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:49:29Z",
             "completedAt": "2026-12-26T11:53:33Z"
           },
           {
-            "id": "160595200811",
+            "id": "160633936039",
             "name": "mdbx (windows-latest, Release)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:51:59Z",
             "completedAt": "2026-12-26T12:03:08Z"
           },
           {
-            "id": "160595200847",
+            "id": "160633938020",
             "name": "combined (Debug)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:53:08Z",
             "completedAt": "2026-12-26T11:57:43Z"
           },
           {
-            "id": "160595200849",
+            "id": "160633904560",
             "name": "build (macos-latest, Release)",
-            "attempt": 1,
-            "status": "in_progress",
-            "conclusion": "",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
             "startedAt": "2026-12-26T13:14:36Z",
-            "completedAt": ""
+            "completedAt": "2026-12-26T13:17:18Z"
           },
           {
-            "id": "160595200853",
+            "id": "160633904161",
             "name": "build (ubuntu-latest, Release)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:01:02Z",
             "completedAt": "2026-12-26T12:03:00Z"
           },
+          {
+            "id": "160633902624",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:39:09Z",
+            "completedAt": "2026-12-26T13:44:38Z"
+          },
+          {
+            "id": "160633944675",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:07:34Z",
+            "completedAt": "2026-12-26T12:11:20Z"
+          },
+          {
+            "id": "160633955673",
+            "name": "combined (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:56:00Z",
+            "completedAt": "2026-12-26T12:01:03Z"
+          },
+          {
+            "id": "160633903533",
+            "name": "core-only",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:02:54Z",
+            "completedAt": "2026-12-26T12:04:08Z"
+          },
+          {
+            "id": "160633947947",
+            "name": "mdbx (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T11:52:48Z",
+            "completedAt": "2026-12-26T11:59:42Z"
+          },
+          {
+            "id": "160633904142",
+            "name": "mdbx (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:09:13Z",
+            "completedAt": "2026-12-26T12:12:36Z"
+          },
+          {
+            "id": "160633904050",
+            "name": "build (ubuntu-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:11:14Z",
+            "completedAt": "2026-12-26T12:12:56Z"
+          },
+          {
+            "id": "160633932956",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:15:34Z",
+            "completedAt": "2026-12-26T12:19:26Z"
+          },
+          {
+            "id": "160633903721",
+            "name": "build (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:32Z",
+            "completedAt": "2026-12-26T12:22:00Z"
+          },
+          {
+            "id": "160633902903",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:41:35Z",
+            "completedAt": "2026-12-26T13:44:10Z"
+          }
+        ],
+        "earlierNonSuccess": [
           {
             "id": "160595200857",
             "name": "mdbx (macos-latest, Release)",
@@ -2610,99 +2884,44 @@
               "conclusion": "cancelled",
               "attempt": 1,
               "completedAt": "2026-12-26T13:04:58Z",
-              "runner": "",
               "status": "completed",
-              "stepCount": 0,
               "infrastructure": true,
               "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
                 "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
-                "The job was not acquired by Runner of type hosted even after multiple attempts"
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
               ]
             }
-          },
-          {
-            "id": "160595200860",
-            "name": "mdbx (ubuntu-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:07:34Z",
-            "completedAt": "2026-12-26T12:11:20Z"
-          },
-          {
-            "id": "160595200864",
-            "name": "combined (Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:56:00Z",
-            "completedAt": "2026-12-26T12:01:03Z"
-          },
-          {
-            "id": "160595200865",
-            "name": "core-only",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:02:54Z",
-            "completedAt": "2026-12-26T12:04:08Z"
-          },
-          {
-            "id": "160595200869",
-            "name": "mdbx (windows-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T11:52:48Z",
-            "completedAt": "2026-12-26T11:59:42Z"
-          },
-          {
-            "id": "160595200874",
-            "name": "mdbx (ubuntu-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:09:13Z",
-            "completedAt": "2026-12-26T12:12:36Z"
-          },
-          {
-            "id": "160595200887",
-            "name": "build (ubuntu-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:11:14Z",
-            "completedAt": "2026-12-26T12:12:56Z"
-          },
-          {
-            "id": "160595200943",
-            "name": "build (windows-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:15:34Z",
-            "completedAt": "2026-12-26T12:19:26Z"
-          },
-          {
-            "id": "160595200951",
-            "name": "build (windows-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:16:32Z",
-            "completedAt": "2026-12-26T12:22:00Z"
           },
           {
             "id": "160595200980",
             "name": "build (macos-latest, Debug)",
             "attempt": 1,
-            "status": "queued",
-            "conclusion": "",
+            "status": "completed",
+            "conclusion": "cancelled",
             "startedAt": "2026-12-26T11:38:11Z",
-            "completedAt": ""
+            "completedAt": "2026-12-26T13:29:06Z",
+            "diagnostic": {
+              "id": "160595200980",
+              "run": 51942249239,
+              "event": "pull_request",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "build (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 1,
+              "completedAt": "2026-12-26T13:29:06Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
           }
-        ],
-        "earlierNonSuccess": []
+        ]
       },
       {
         "id": 51942249223,
@@ -2790,86 +3009,68 @@
         "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
         "branch": "feat/guardian-moderation",
         "created": "2026-12-26T11:38:08Z",
-        "status": "queued",
-        "conclusion": "",
-        "attempt": 2,
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 3,
         "jobs": [
           {
-            "id": "160612091925",
+            "id": "160629915001",
             "name": "windows-mingw (Release)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:41:55Z",
             "completedAt": "2026-12-26T11:47:02Z"
           },
           {
-            "id": "160612084779",
+            "id": "160629873788",
             "name": "unix (ubuntu-latest, Release)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:45:07Z",
             "completedAt": "2026-12-26T11:47:58Z"
           },
           {
-            "id": "160612046613",
+            "id": "160629871643",
             "name": "unix (macos-latest, Release)",
-            "attempt": 2,
-            "status": "queued",
-            "conclusion": "",
-            "startedAt": "2026-12-26T12:27:22Z",
-            "completedAt": ""
+            "attempt": 3,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:22:21Z",
+            "completedAt": "2026-12-26T13:24:55Z"
           },
           {
-            "id": "160612047644",
+            "id": "160629873421",
             "name": "sanitizers",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:47:07Z",
             "completedAt": "2026-12-26T11:49:47Z"
           },
           {
-            "id": "160612046467",
+            "id": "160629871942",
             "name": "unix (macos-latest, Debug)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
-            "conclusion": "cancelled",
-            "startedAt": "2026-12-26T12:27:22Z",
-            "completedAt": "2026-12-26T13:14:33Z",
-            "diagnostic": {
-              "id": "160612046467",
-              "run": 51942244451,
-              "event": "push",
-              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
-              "name": "unix (macos-latest, Debug)",
-              "conclusion": "cancelled",
-              "attempt": 2,
-              "completedAt": "2026-12-26T13:14:33Z",
-              "runner": "",
-              "status": "completed",
-              "stepCount": 0,
-              "infrastructure": true,
-              "annotations": [
-                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
-                "The job was not acquired by Runner of type hosted even after multiple attempts"
-              ]
-            }
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:44:40Z",
+            "completedAt": "2026-12-26T13:46:23Z"
           },
           {
-            "id": "160612097068",
+            "id": "160629914485",
             "name": "unix (ubuntu-latest, Debug)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:51:00Z",
             "completedAt": "2026-12-26T11:52:46Z"
           },
           {
-            "id": "160612093535",
+            "id": "160629872963",
             "name": "windows-mingw (Debug)",
-            "attempt": 2,
+            "attempt": 3,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:10:16Z",
@@ -2930,6 +3131,58 @@
                 "The job was not acquired by Runner of type hosted even after multiple attempts"
               ]
             }
+          },
+          {
+            "id": "160612046467",
+            "name": "unix (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T12:27:22Z",
+            "completedAt": "2026-12-26T13:14:33Z",
+            "diagnostic": {
+              "id": "160612046467",
+              "run": 51942244451,
+              "event": "push",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "unix (macos-latest, Debug)",
+              "conclusion": "cancelled",
+              "attempt": 2,
+              "completedAt": "2026-12-26T13:14:33Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
+          },
+          {
+            "id": "160612046613",
+            "name": "unix (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "cancelled",
+            "startedAt": "2026-12-26T12:27:22Z",
+            "completedAt": "2026-12-26T13:17:42Z",
+            "diagnostic": {
+              "id": "160612046613",
+              "run": 51942244451,
+              "event": "push",
+              "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
+              "name": "unix (macos-latest, Release)",
+              "conclusion": "cancelled",
+              "attempt": 2,
+              "completedAt": "2026-12-26T13:17:42Z",
+              "status": "completed",
+              "infrastructure": true,
+              "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+              ]
+            }
           }
         ]
       },
@@ -2941,8 +3194,8 @@
         "head": "12a48bf696fe89e7713c3e79a37333f278a934c9",
         "branch": "feat/guardian-moderation",
         "created": "2026-12-26T11:38:08Z",
-        "status": "queued",
-        "conclusion": "",
+        "status": "completed",
+        "conclusion": "success",
         "attempt": 2,
         "jobs": [
           {
@@ -2967,10 +3220,10 @@
             "id": "160623552685",
             "name": "mdbx (macos-latest, Debug)",
             "attempt": 2,
-            "status": "queued",
-            "conclusion": "",
-            "startedAt": "2026-12-26T13:00:42Z",
-            "completedAt": ""
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:24:43Z",
+            "completedAt": "2026-12-26T13:29:26Z"
           },
           {
             "id": "160623553827",
@@ -3139,100 +3392,165 @@
         "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
         "branch": "feat/guardian-bot",
         "created": "2026-12-26T11:40:57Z",
-        "status": "queued",
-        "conclusion": "",
-        "attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "attempt": 2,
         "jobs": [
           {
-            "id": "160596149945",
+            "id": "160630158995",
             "name": "documentation",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:47:55Z",
             "completedAt": "2026-12-26T11:48:17Z"
           },
           {
-            "id": "160596150126",
+            "id": "160630111556",
             "name": "mdbx (ubuntu-latest, Debug)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:48:52Z",
             "completedAt": "2026-12-26T11:51:20Z"
           },
           {
-            "id": "160596150135",
+            "id": "160630153418",
             "name": "mdbx (windows-latest, Debug)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:58:12Z",
             "completedAt": "2026-12-26T12:04:39Z"
           },
           {
-            "id": "160596150173",
+            "id": "160630162035",
             "name": "sanitizers",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:14:16Z",
             "completedAt": "2026-12-26T12:20:49Z"
           },
           {
-            "id": "160596150216",
+            "id": "160630112457",
             "name": "mdbx (windows-latest, Release)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:10:06Z",
             "completedAt": "2026-12-26T12:18:32Z"
           },
           {
-            "id": "160596150223",
+            "id": "160630163326",
             "name": "core-only",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T11:57:06Z",
             "completedAt": "2026-12-26T11:58:10Z"
           },
           {
-            "id": "160596150244",
+            "id": "160630111058",
             "name": "combined (Debug)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:16:31Z",
             "completedAt": "2026-12-26T12:20:33Z"
           },
           {
-            "id": "160596150245",
+            "id": "160630112283",
             "name": "mdbx (macos-latest, Debug)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:10:15Z",
             "completedAt": "2026-12-26T12:14:53Z"
           },
           {
-            "id": "160596150251",
+            "id": "160630112013",
             "name": "build (ubuntu-latest, Release)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:16:48Z",
             "completedAt": "2026-12-26T12:19:49Z"
           },
           {
-            "id": "160596150268",
+            "id": "160630152835",
             "name": "build (ubuntu-latest, Debug)",
-            "attempt": 1,
+            "attempt": 2,
             "status": "completed",
             "conclusion": "success",
             "startedAt": "2026-12-26T12:16:31Z",
             "completedAt": "2026-12-26T12:18:04Z"
           },
+          {
+            "id": "160630110734",
+            "name": "mdbx (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:39:59Z",
+            "completedAt": "2026-12-26T13:44:50Z"
+          },
+          {
+            "id": "160630151862",
+            "name": "mdbx (ubuntu-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:14:18Z",
+            "completedAt": "2026-12-26T12:18:59Z"
+          },
+          {
+            "id": "160630112145",
+            "name": "build (macos-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:01:48Z",
+            "completedAt": "2026-12-26T12:05:10Z"
+          },
+          {
+            "id": "160630157929",
+            "name": "combined (Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:14:54Z",
+            "completedAt": "2026-12-26T12:20:23Z"
+          },
+          {
+            "id": "160630157401",
+            "name": "build (windows-latest, Release)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:16:34Z",
+            "completedAt": "2026-12-26T12:21:42Z"
+          },
+          {
+            "id": "160630111663",
+            "name": "build (macos-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:16:07Z",
+            "completedAt": "2026-12-26T13:18:43Z"
+          },
+          {
+            "id": "160630151317",
+            "name": "build (windows-latest, Debug)",
+            "attempt": 2,
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T12:13:00Z",
+            "completedAt": "2026-12-26T12:16:42Z"
+          }
+        ],
+        "earlierNonSuccess": [
           {
             "id": "160596150282",
             "name": "mdbx (macos-latest, Release)",
@@ -3250,72 +3568,16 @@
               "conclusion": "cancelled",
               "attempt": 1,
               "completedAt": "2026-12-26T13:12:41Z",
-              "runner": "",
               "status": "completed",
-              "stepCount": 0,
               "infrastructure": true,
               "annotations": [
+                "The job was not acquired by Runner of type hosted even after multiple attempts",
                 "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
-                "The job was not acquired by Runner of type hosted even after multiple attempts"
+                "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
               ]
             }
-          },
-          {
-            "id": "160596150309",
-            "name": "mdbx (ubuntu-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:14:18Z",
-            "completedAt": "2026-12-26T12:18:59Z"
-          },
-          {
-            "id": "160596150341",
-            "name": "build (macos-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:01:48Z",
-            "completedAt": "2026-12-26T12:05:10Z"
-          },
-          {
-            "id": "160596150366",
-            "name": "combined (Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:14:54Z",
-            "completedAt": "2026-12-26T12:20:23Z"
-          },
-          {
-            "id": "160596150381",
-            "name": "build (windows-latest, Release)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:16:34Z",
-            "completedAt": "2026-12-26T12:21:42Z"
-          },
-          {
-            "id": "160596150408",
-            "name": "build (macos-latest, Debug)",
-            "attempt": 1,
-            "status": "queued",
-            "conclusion": "",
-            "startedAt": "2026-12-26T11:40:57Z",
-            "completedAt": ""
-          },
-          {
-            "id": "160596150432",
-            "name": "build (windows-latest, Debug)",
-            "attempt": 1,
-            "status": "completed",
-            "conclusion": "success",
-            "startedAt": "2026-12-26T12:13:00Z",
-            "completedAt": "2026-12-26T12:16:42Z"
           }
-        ],
-        "earlierNonSuccess": []
+        ]
       },
       {
         "id": 51942545689,
@@ -3481,8 +3743,8 @@
         "head": "1457c9e82404e6b05c0c195fac8e0b46b0386f6b",
         "branch": "feat/guardian-bot",
         "created": "2026-12-26T11:40:53Z",
-        "status": "queued",
-        "conclusion": "",
+        "status": "completed",
+        "conclusion": "success",
         "attempt": 2,
         "jobs": [
           {
@@ -3516,10 +3778,10 @@
             "id": "160626846055",
             "name": "mdbx (macos-latest, Release)",
             "attempt": 2,
-            "status": "queued",
-            "conclusion": "",
-            "startedAt": "2026-12-26T13:09:59Z",
-            "completedAt": ""
+            "status": "completed",
+            "conclusion": "success",
+            "startedAt": "2026-12-26T13:29:09Z",
+            "completedAt": "2026-12-26T13:34:06Z"
           },
           {
             "id": "160626902089",
@@ -4438,7 +4700,7 @@
     "sha256": "e388ed2ddae0bee25778890d38376eed234b81e585a7465ee198d4ace20fb7f3",
     "bytes": 130115,
     "count": 82,
-    "manifest": "stage/SHA256SUMS"
+    "manifest": "SHA256SUMS"
   },
   "historicalPR": {
     "closed_at": "2026-12-26T12:54:47Z",
@@ -4507,9 +4769,9 @@
   "snapshotUTC": "2026-12-26 14:31:00 UTC",
   "snapshotKind": "final",
   "archiveRetrieval": {
-    "download_url": "https://raw.githubusercontent.com/LimiNode/imtg/a37a8b60f9c23db0dd85c2928be0328cf6d7d279/docs/research/guardian-integration-2026-12-26.zip",
+    "download_url": "https://raw.githubusercontent.com/LimiNode/imtg/821cc68f72e92ec6c2ee69e66a2e9d828df5f680/docs/research/guardian-integration-2026-12-26.zip",
     "name": "guardian-integration-2026-12-26.zip",
-    "sha": "53d1c9408a09b1771f1cbd259c88e00aed844068",
+    "sha": "a6d52340535cba877567ca322fad7fe67c866b24",
     "size": 130115,
     "sha256": "e388ed2ddae0bee25778890d38376eed234b81e585a7465ee198d4ace20fb7f3",
     "commit": "821cc68f72e92ec6c2ee69e66a2e9d828df5f680"
