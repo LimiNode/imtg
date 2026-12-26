@@ -730,19 +730,36 @@ std::vector<ModerationJournalRecord> Database::journal(std::uint64_t after, std:
     return result;
 }
 
-// Returned rows are bounded; the storage contract does not budget tombstones.
-// The cursor is exclusive and is advanced even if the first page is all live.
+// The physical budget belongs to the whole transaction. Save the exclusive
+// cursor even on tombstone-only pages, and rotate the first kind on a stop.
 void Database::prune(std::int64_t now, std::size_t limit)
 {
-    for (const std::string kind : {"challenge:", "window:", "trust:"}) {
+    constexpr std::array<std::string_view, 3> kinds{"challenge:", "window:", "trust:"};
+    const auto turn = read("prune:next");
+    const auto first = turn ? std::find(kinds.begin(), kinds.end(), turn->value) : kinds.begin();
+    verify(first != kinds.end());
+    const auto index = static_cast<std::size_t>(first - kinds.begin());
+    const auto rotate = [&](std::size_t offset) {
+        const auto next = kinds[(index + offset) % kinds.size()];
+        if (next != *first) put("prune:next", std::string(next), turn ? turn->revision : 0);
+    };
+    for (std::size_t offset = 0; offset < kinds.size(); ++offset) {
+        const std::string kind(kinds[(index + offset) % kinds.size()]);
         const auto key = "prune:" + kind;
         const auto cursor = read(key);
         const auto prefix = m_prefix + kind;
         const auto start = cursor ? cursor->value : prefix;
         verify(start.compare(0, prefix.size(), prefix) == 0 && start.size() <= prefix.size() + 24);
-        const auto page = take(m_tx.scan("event_journal", start, limit));
+        auto scanned = m_tx.scan_page("event_journal", start, limit);
+        if (!scanned && offset && scanned.error().code == ErrorCode::StorageReadLimitExceeded) {
+            // Retry this kind with a fresh budget. No progress on the first
+            // kind is a real configuration/record error, never end of range.
+            rotate(offset);
+            return;
+        }
+        const auto page = take(std::move(scanned));
         std::string next = prefix;
-        for (const auto& entry : page) {
+        for (const auto& entry : page.entries) {
             if (entry.key.compare(0, prefix.size(), prefix) != 0) {
                 next = prefix;
                 break;
@@ -780,8 +797,19 @@ void Database::prune(std::int64_t now, std::size_t limit)
             const auto removed = m_tx.erase("event_journal", entry.key, entry.record.revision);
             if (!removed) throw Failure{removed.error()};
         }
-        if (page.size() < limit) next = prefix;
+        if (page.resume_after) {
+            const auto& last = *page.resume_after;
+            verify(last > start);
+            next = last.compare(0, prefix.size(), prefix) == 0 ? last : prefix;
+            verify(next.size() <= prefix.size() + 24);
+        } else if (page.entries.size() < limit) {
+            next = prefix;
+        }
         if (next != start) put(key, next, cursor ? cursor->revision : 0);
+        if (page.resume_after) {
+            rotate(offset + 1);
+            return;
+        }
     }
 }
 

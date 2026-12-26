@@ -63,7 +63,7 @@ contact chat is a separate signed value, never the moderation namespace.
 | event_journal | window / user | Fixed-window admission counter, paired notice fence after observed request acceptance |
 | event_journal | replay, group / slot | GR1 big-endian ledger: high ID, activity, epoch, 2048 primary subjects (zero = gap); additional subjects for the same ID in a bounded slot |
 | event_journal | journal / slot | Last 4096 sequence-numbered events; actor, challenge, operation and operator evidence reference, never chat history |
-| event_journal | counters, queue / kind, prune / kind | Saturating totals, round-robin auxiliary slots and exclusive retention cursors |
+| event_journal | counters, queue / kind, prune / kind, prune:next | Saturating totals, round-robin auxiliary slots, exclusive retention cursors and next kind after a budget stop |
 | outbox | work / id | One challenge-owned operation, with revision, lifecycle, attempt, token, lease and next due time |
 | outbox | slot / kind / index | 256 reusable answer slots and 256 cleanup slots; full admission increments a loss counter |
 
@@ -116,9 +116,14 @@ A turn examines at most eight returned rows each for terminal history, trust
 and admission windows (or the smaller caller limit). Terminal challenges and
 their work are collectible after one day, never while active, admitted,
 uncertain, under review or referenced by cleanup. Expired grants, revocations
-and elapsed admission windows are collectible. Physical tombstones survive:
-a bound on returned rows is not a bound on native I/O, file size or elapsed
-time. Track storage and export the audit trail before rollover.
+and elapsed admission windows are collectible. MDBX charges physical records
+(including tombstones), bytes and probes across the entire transaction.
+On a physical stop, persist the last examined key in scope even when no
+record was returned. Start the next turn with the next kind. If the remaining
+budget cannot start a later kind, resume that kind first next time. Refusal
+on the first kind without cursor progress is an error, never end of range.
+This does not bound file size or elapsed time. Track storage and export the
+audit trail before rollover.
 
 ## Offline recovery
 

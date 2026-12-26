@@ -1,6 +1,9 @@
 #include <imtg/storage/mdbx_storage.hpp>
 #include "test_support.hpp"
 #include "mdbx_repository_workload.hpp"
+#ifdef IMTG_TEST_MODERATION
+#include "guardian_fixture.hpp"
+#endif
 
 #include <mdbx_containers/KeyValueTable.hpp>
 
@@ -191,6 +194,22 @@ void lifecycle()
     CHECK(counts.prepared_once() && counts.transactions == 12);
     const auto earlier = counts.transactions.load();
     exercise(*opened.value(), earlier);
+#ifdef IMTG_TEST_MODERATION
+    const auto before_guardian = counts.transactions.load();
+    {
+        guardian_test::Fixture fixture(*opened.value());
+        const auto id = fixture.begin();
+        fixture.solve();
+        fixture.confirm(fixture.admit(id));
+        fixture.confirm(fixture.admit("#" + id));
+        CHECK(!guardian_test::get(fixture.repo.active(guardian_test::user)));
+    }
+    CHECK(counts.prepared_once() && counts.transactions > before_guardian);
+    std::cout << "guardian transactions=" << counts.transactions - before_guardian << '\n';
+#endif
+    std::cout << "connections=" << counts.connections << " bootstraps=" << counts.bootstraps
+              << " creations=" << counts.creations << " attachments=" << counts.attachments
+              << " validations=" << counts.validations << " transactions=" << counts.transactions << '\n';
     CHECK(opened.value()->close());
 
     const auto prior = counts.attachments;
