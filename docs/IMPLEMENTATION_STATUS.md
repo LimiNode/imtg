@@ -117,7 +117,7 @@ The poller can surface a permanent application barrier at the first unconfirmed
 identity without treating a transient handler error as authorization to skip.
 There is no general payment decoder, durable polling cursor or live acceptance.
 
-The dependent Draft shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
+Draft #54 shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
 without importing sessions into the headless service. It adds
 [optional newcomer verification](contracts/GUARDIAN_MODERATION.md),
 including transactional moderation, authenticated keyboards and a fenced
@@ -134,6 +134,22 @@ retirement. Arrival generations are local
 observations only; a remote conditional ban or approval is not available.
 The GM1 application records remain an unreleased draft; old incomplete tuples
 are rejected, not migrated. See [retention and operator requirements](contracts/GUARDIAN_MODERATION.md).
+
+Draft #55, the [guardian-bot example](../examples/guardian-bot/README.md), combines
+the merged protocol with moderation, Kurlyk and source-built MDBX. It bounds lookup and delivery
+starts, processes departures, records intentional skips, handles explicit
+polling barriers, and includes a scoped offline inspection and resolution CLI.
+Direct Ban rechecks the original subject snapshot. Maintenance distinguishes
+local yields from external failures, with extra time only for compensation.
+The first-poll recovery permit covers explicit replay-horizon barriers.
+The experimental D2 composition uses physical scan continuations for all
+three retention classes and checks a single environment across repository,
+concurrent reader/writer and Guardian workloads. The optional Guardian map
+ceiling is a creation profile, not a resize command. This branch is not
+evidence of a merge or of qualification against a released dependency.
+The [verification plan](GUARDIAN_VERIFICATION_PLAN.md) separates synthetic
+HTTP, local operator checks, integrated storage, and the still unauthorized
+live Telegram trial. There is no hard callback latency guarantee.
 
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.
@@ -203,8 +219,8 @@ accepted hybrid profile in [ADR 0011](adr/0011-hybrid-public-header-profile.md).
 The main domains expose root-level umbrellas, with Telegram modules remaining optional.
 All old installed leaf paths remain; the nested umbrellas forward to the root
 entry points. The explicit manifest contains 29 core-package, seven optional
-commerce, two optional Telegram, two generic Bot API transport and one
-standalone kurlyk adapter entry points. Core does not include
+commerce, five optional Telegram, three generic Bot API transport, five
+moderation and one standalone Kurlyk adapter entry points. Core does not include
 optional adapters, commerce, or Telegram. Installed-header tests check each
 enabled package inventory and every supported header as a first include.
 
@@ -222,10 +238,10 @@ package export and transport remain planned for later milestones.
 
 M1 acceptance gates are complete: deterministic rendering, typed/versioned actions, stale-handle rejection, per-conversation ordering, bounded admission and shutdown, observable worker failure, and dispatcher quiescence are covered by the offline test suite and the Debug/Release plus sanitizer CI matrix. M2a adds snapshot/optimistic transaction semantics, schema metadata, commit outcomes, and reusable conformance tests. M2b adds typed sessions, deterministic FSM transitions, processed-update deduplication, and atomic minimal render-intent publication. M2c-a claims/fencing and the M2c-b reconciliation/outbox slice are implemented; canonical `LT1` target scoping, applied-target desired-revision fencing, bounded physical identities, mandatory TX2 context/fencing, fail-closed staging, injected-repository recovery, and deterministic Unknown/interleaving tests are now covered. M2c-c adds the merged storage-only acknowledgement baseline, target reservations, a finite claim budget, typed `UnknownOutcome` success resolution, desired-state fencing at delivery admission, monotonic lease renewal, and deterministic late-success/TX1→TX2→TX1 regressions. Durable adapters and complete cross-backend recovery conformance remain open.
 
-The Telegram application profile work remains staged planning beyond M3a.
+Beyond the scoped guardian Draft, Telegram application profiles remain planned.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
-commerce runtime, broader moderation, durable jobs and the three reference applications
+commerce runtime, broader moderation, durable jobs and the full M5 reference applications
 are not implemented; they are dependency-gated M3–M6 work described in the
 research profiles and roadmap. The optional `imtg_commerce` target now contains
 only the provider-neutral payment contract baseline; it does not process live
@@ -253,7 +269,8 @@ audit contract must be accepted before a separate GUI target is implemented.
 | FSM and sessions | `implemented` | [SESSIONS_AND_FSM.md](contracts/SESSIONS_AND_FSM.md); `src/imtg/sessions/`; `imtg_session_tests` covers encoding, transitions, deduplication, conflicts, and atomic TX1 |
 | Storage protocol and in-memory backend | `implemented` | [STORAGE.md](contracts/STORAGE.md); `src/imtg/storage/storage.hpp`; fixture-based `imtg_storage_tests` conformance suite with revision, ABA, schema-gate, ownership, and commit-outcome coverage |
 | Durable repositories and MDBX backend | `partial` | M2d-a optional source-build `imtg_mdbx` target, pinned `mdbx-containers`/`libmdbx`, six-DBI profile, shared conformance and persistence/reopen tests; package export and crash proof remain M2d-b/M2e |
-| Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter over released Kurlyk `v1.2.0`; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. Worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
+| Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter over released Kurlyk `v1.2.0`; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. General worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
+| Newcomer verification | `partial` | [Guardian](GUARDIAN_VERIFICATION_PLAN.md): bounded polling merged; scoped moderation, authenticated keyboards, domain outbox, MDBX reopen, local recovery and a source-only application under review. No live acceptance or crash guarantee. |
 | Payment provider contracts and capability audit | `partial` | [PAYMENTS.md](contracts/PAYMENTS.md), [PAYMENT_PROVIDER_CAPABILITY_AUDIT.md](research/PAYMENT_PROVIDER_CAPABILITY_AUDIT.md), optional `imtg_commerce` identities, account-scoped eligibility, exact asset-scale validation, evidence binding, shared `CommitResult` payment transactions, explicit refund policies and `imtg_payment_contract_tests`; provider adapters, durable persistence, webhooks and onboarding remain future work |
 | Render intents, reconciliation, and outbox | `partial` | M2c-a claims/fencing, M2c-b canonical `LT1` target scoping, and M2c-c bounded delivery claims, dispatch admission, fenced acknowledgements, monotonic applied-target evidence, retry/Unknown policy, and supersession are merged; durable adapters and full cross-backend recovery remain future work |
 | Localization | `planned` | M4 catalog, fallback, and pluralization tests |

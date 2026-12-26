@@ -69,13 +69,19 @@ that implicit package lookup cannot override explicit/pinned sources, and that
 absent providers fail before a download-capable fallback is entered. These
 source-build fixtures do not establish the M2d-b installed adapter contract.
 
-`json` is a private MIT-licensed parser for `imtg::telegram_transport` only.
-Without a parent-owned `nlohmann_json::nlohmann_json` target, that option requires
+`json` is the private MIT-licensed parser for `imtg::telegram_transport` and
+the GM1 storage codec in `imtg::moderation`. Neither exposes a JSON DOM.
+Without a parent-owned `nlohmann_json::nlohmann_json` target, either option requires
 explicit non-recursive initialization of `external/json`;
 normal configuration performs no download. Its headers are compiled privately
 without invoking upstream CMake installation, tests or downloads. The optional
 installed package includes its MIT notice but neither JSON headers nor a JSON
-package dependency. The same pin can later be reused by a kurlyk adapter.
+package dependency. Both use the same direct pin.
+
+The [guardian example](../examples/guardian-bot/README.md) also uses
+`OpenSSL::Crypto` for the moderation component. The component can be built
+without Kurlyk, libcurl or MDBX; its [dependency contract](../docs/guides/dependencies.md)
+applies both in-tree and after installation.
 
 `IMTG_BUILD_TELEGRAM_KURLYK=ON` adds the optional concrete
 `imtg::telegram_kurlyk` adapter. Its source provider requires CMake 3.21 or
@@ -87,7 +93,13 @@ On MinGW the pinned binary siblings are a fallback; other platforms require
 system CURL/OpenSSL packages. Standalone Asio and Simple-WebSocket-Server use
 the direct sibling providers when parent targets are absent. No nested kurlyk
 gitlink is initialized or used. The Simple-Web-Server sibling is needed only
-for deterministic loopback tests, not for the installed adapter.
+for deterministic loopback tests, not for the installed adapter. Do not use
+this test fixture as an inbound HTTP provider. Kurlyk v1.2.0 qualifies its
+optional server against [a different revision](https://github.com/LimiNode/Simple-Web-Server/commit/eff07fe0231add191e8433af38775153b958e426).
+Its Windows fallback also uses curl 8.24.0, whereas imtg supplies a parent
+target (8.22.0 for the pinned MinGW fallback). Verify the loaded DLL against
+its own headers; the upstream exact-fallback check is specific to 8.24.0.
+See [Guardian provider qualification](../docs/guides/dependencies.md#qualifying-the-guardian-providers).
 
 Initialize this profile without recursion:
 

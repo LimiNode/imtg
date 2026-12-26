@@ -43,7 +43,8 @@ changed. Do not mix earlier headers with newly built objects. Before switching
 to a tag, verify the resolved commit, native gitlink, API, CI and compatibility
 suite again; no automatic tracking of an upstream branch.
 
-The optional `IMTG_BUILD_TELEGRAM_TRANSPORT` slice uses nlohmann/json privately
+The optional `IMTG_BUILD_TELEGRAM_TRANSPORT` and `IMTG_BUILD_MODERATION`
+targets use nlohmann/json privately for the wire and GM1 storage codecs
 at `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee`, the JSON gitlink used by
 Kurlyk `v1.2.0`. It is a flat
 `external/json` submodule, initialized explicitly and non-recursively. Its MIT
@@ -51,13 +52,23 @@ notice is installed with the optional adapter, while its headers and package
 lookup do not enter imtg's installed public contract. Core-only and the base
 Telegram router require neither this parser nor kurlyk.
 
-When a parent supplies `nlohmann_json::nlohmann_json`, the transport consumes
+When a parent supplies `nlohmann_json::nlohmann_json`, either target consumes
 that existing target before inspecting its own JSON provider path and preserves
 the parent's configuration. Otherwise `IMTG_JSON_SOURCE_DIR` selects the pinned
 private source provider. JSON usage is build-only: the installed imtg package
 does not require a JSON package lookup. A parent-owned provider also owns its
 license distribution; imtg installs the MIT notice only for its own source
 provider.
+
+`IMTG_BUILD_MODERATION=ON` requires the typed Telegram data module and
+`OpenSSL::Crypto` for secure randomness and authenticated callbacks. It
+reuses the parent target or resolves the system Crypto component, with
+the pinned x64 Windows sibling as a build fallback. The installed static
+component requests Crypto only with `find_package(imtg CONFIG REQUIRED
+COMPONENTS moderation)`. Keep the compatible runtime library available.
+Neither the signing key nor an OpenSSL type enters the installed package.
+The [guardian application](../../examples/guardian-bot/README.md) additionally
+requires the concrete transport and MDBX, and is never installed.
 
 `IMTG_BUILD_TELEGRAM_KURLYK=ON` optionally supplies the concrete HTTP adapter.
 It requires the generic transport option and Kurlyk `v1.2.0`, whose released
@@ -71,3 +82,22 @@ static target resolves the kurlyk package only when the `telegram_kurlyk`
 component is requested. See [the direct dependency inventory](../../external/README.md)
 for exact pins, platform packages, installation ownership and initialization
 commands. No core or transport-neutral header exposes a kurlyk type.
+
+### Qualifying the Guardian providers
+
+The adapter submits directly to `HttpRequestManager` with a distinct group
+per call. A limit set on an unrelated `HttpClient` does not apply. The
+application owns pending-queue admission, caller concurrency and worker
+shutdown. A free network slot does not imply completed callbacks. The
+adapter always caps response **body** bytes; it does not set the separate
+receive staging budget. An owner that needs a shared budget can configure
+`kurlyk::set_max_total_receive_memory_bytes` before the first request and
+check its return value. Allow for headers, fragmentation and delivery.
+See the [receive contract](https://github.com/LimiNode/kurlyk/blob/509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d/docs/http-receive-memory.md).
+
+On a release change, resolve the exact commit and update one provider at a
+time. Run the flat dependency audit, isolated adapter, installed client and
+parent-target tests, then rebuild the combined polling, moderation and MDBX
+profile. Include cancellation during delivery, callback completion, 429,
+receive limits and shutdown. Test a future listener separately; outbound
+loopback success does not qualify a server or a webhook.
