@@ -27,8 +27,15 @@ enum class PollOutcome {
     Blocked, ///< Operator decision required; no further reads until resolved.
 };
 
+/// \brief Application decision for a single verified update identity.
+enum class UpdateDecision {
+    Retry, ///< No durable result yet. Retry the unconfirmed suffix with backoff.
+    Committed, ///< Work or a deliberate no-op has been committed.
+    Blocked, ///< Operator intervention is required before this update can advance.
+};
+
 /// \brief Evidence available at an unacknowledged polling barrier.
-enum class BlockedReason { Unsupported, Malformed, ResponseTooLarge };
+enum class BlockedReason { Unsupported, Malformed, ResponseTooLarge, Application };
 
 /// \brief A polling barrier without untrusted body data or inferred identifiers.
 struct BlockedUpdate {
@@ -58,12 +65,23 @@ public:
     /// \brief Concurrent across chats. Return true only on committed work or deliberate skip.
     using Handler = std::function<bool(const telegram::data::Update&)>;
 
+    /// \brief Concurrent across chats. Distinguishes transient gaps from permanent barriers.
+    using DecisionHandler = std::function<UpdateDecision(const telegram::data::Update&)>;
+
     /// \brief Creates a polling cursor for a trusted bot identity.
     /// \param bot Identity verified by getMe, never taken from an update.
     /// \param api Borrowed bounded HTTP client.
     /// \param runtime Borrowed scheduler used for all application callbacks.
     /// \param handler Owned callback; must be bounded, replay-safe and never join this poller.
     /// \param options Initial offset, batch size and long-poll timeout.
+    LongPoller(BotId bot, TelegramBotApi& api, ReferenceRuntime& runtime, DecisionHandler handler,
+               telegram::data::GetUpdates options = {});
+    /// \brief Boolean handler variant: true commits and false retries. Cannot declare a barrier.
+    /// \param bot Verified bot identity.
+    /// \param api Borrowed HTTP client.
+    /// \param runtime Borrowed scheduler.
+    /// \param handler Bounded replay-safe callback.
+    /// \param options Initial polling parameters.
     LongPoller(BotId bot, TelegramBotApi& api, ReferenceRuntime& runtime, Handler handler,
                telegram::data::GetUpdates options = {});
     LongPoller(const LongPoller&) = delete;
@@ -90,7 +108,7 @@ private:
     BotId m_bot;
     TelegramBotApi& m_api;
     ReferenceRuntime& m_runtime;
-    Handler m_handler;
+    DecisionHandler m_handler;
     telegram::data::GetUpdates m_options;
     std::optional<BlockedUpdate> m_blocked;
     CancellationSource m_stop;

@@ -104,6 +104,8 @@ in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
 Its F-08 corrective isolates unsupported or malformed records without implicit
 ACK, halves oversized batches down to one and requires explicit owner recovery.
 Topic selection, departure messages and finite ban timestamps are supported.
+The poller can surface a permanent application barrier at the first unconfirmed
+identity without treating a transient handler error as authorization to skip.
 There is no general payment decoder, durable polling cursor or live acceptance.
 
 The dependent Draft shares [delivery lease eligibility](adr/0016-guardian-domain-outbox.md)
