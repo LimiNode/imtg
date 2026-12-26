@@ -96,6 +96,11 @@ screenshots or live acceptance are implied by any offline result.
   including mutable authorization denials and saturation.
 - M membership_generations and C new_generation: recognize paired notices,
   manual acceptance, replacement, departure, rejoin and stale controls.
+- M own_approval, delayed_completion and scheduler_yield: zero-TTL admission,
+  live ownership after retirement, fenced lease renewal and attempt accounting.
+- C direct_ban_override, repeated_yield and domain_barrier: direct ban preflight,
+  compensation under slow successful lookups, and one-shot scoped recovery
+  for an unprovable old update. A local permit does not prove a Telegram ACK.
 - M delayed_display, reset_and_expiry and C slow_network, coordinator_budget:
   no deadline renewal on reset, no decline on missing display, a direct
   callback answer attempt, five HTTP starts at most per maintenance turn,

@@ -1,4 +1,4 @@
-add_library(imtg_guardian_application STATIC Application.cpp Configuration.cpp)
+add_library(imtg_guardian_application STATIC Application.cpp configuration.cpp)
 target_link_libraries(imtg_guardian_application PUBLIC imtg::moderation imtg::telegram_transport)
 target_compile_features(imtg_guardian_application PUBLIC cxx_std_17)
 

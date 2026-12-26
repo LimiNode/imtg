@@ -12,6 +12,14 @@
 namespace guardian {
 namespace {
 
+template<typename T>
+UpdateDecision intake_result(const imtg::Result<T>& result)
+{
+    if (result) return UpdateDecision::Committed;
+    return result.error().code == imtg::ErrorCode::ExpiredAction
+        ? UpdateDecision::Blocked : UpdateDecision::Retry;
+}
+
 bool equal_ascii(std::string_view left, std::string_view right)
 {
     const auto lower = [](char value) {
@@ -81,7 +89,11 @@ struct Application::Budget {
             duration_cast<milliseconds>(clock.now().time_since_epoch()) - initial);
     }
 
-    bool available() const { return starts < limit && elapsed() < std::chrono::seconds(2); }
+    bool compensation{};
+    bool available() const
+    {
+        return starts < limit && elapsed() < std::chrono::milliseconds(compensation ? 4250 : 2000);
+    }
 };
 
 Application::Application(transport::TelegramBotApi& api, imtg::IClock& clock,
@@ -144,11 +156,11 @@ transport::TelegramResult Application::member(imtg::UserId user, Budget& budget)
     return call(data::GetChatMember{m_repository.scope().chat, user}, budget);
 }
 
-bool Application::command(const data::Update& update, const data::Message& message)
+UpdateDecision Application::command(const data::Update& update, const data::Message& message)
 {
     using std::string_view;
     if (!message.from || message.from->is_bot || message.text.compare(0, 10, "/guardian_") != 0) {
-        return true;
+        return UpdateDecision::Committed;
     }
     const string_view text = message.text;
     const auto space = text.find(' ');
@@ -157,28 +169,27 @@ bool Application::command(const data::Update& update, const data::Message& messa
     const auto at = name.find('@');
     if (at != string_view::npos) {
         if (m_bot.username.empty() || !equal_ascii(name.substr(at + 1), m_bot.username)) {
-            return true;
+            return UpdateDecision::Committed;
         }
         name = name.substr(0, at);
     }
     const auto processed = m_repository.processed(update.update_id, {}, now());
-    if (!processed || processed.value()) return static_cast<bool>(processed);
+    if (!processed || processed.value()) return intake_result(processed);
     Budget budget{m_clock, 2};
     const auto notify = [&](const std::string& text) {
         if (!call(data::SendMessage{m_repository.scope().chat, text, {}}, budget).succeeded()) {
             std::cerr << "guardian.command_reply_unconfirmed\n";
         }
-        return true;
     };
     const auto skip = [&](const std::string& response = {}) {
         const auto decision = m_service.skip(update.update_id, {}, now());
-        return decision && (decision.value().disposition == mod::Disposition::Duplicate
-            || response.empty() || notify(response));
+        if (decision && decision.value().disposition != mod::Disposition::Duplicate && !response.empty()) notify(response);
+        return intake_result(decision);
     };
     const auto lookup = member(message.from->id, budget);
     const auto& sender = lookup.member;
     if (!sender) {
-        return skip_denied_lookup(lookup) && skip();
+        return skip_denied_lookup(lookup) ? skip() : UpdateDecision::Retry;
     }
     if (!(sender->user.id == message.from->id) || !sender->is_admin() || sender->user.is_bot || !sender->can_invite_users
         || !sender->can_restrict_members) {
@@ -186,7 +197,7 @@ bool Application::command(const data::Update& update, const data::Message& messa
     }
     auto current = m_repository.policy();
     if (!current || !current.value()) {
-        return false;
+        return UpdateDecision::Retry;
     }
     auto& policy = *current.value();
     const mod::Administrator admin{update.update_id, policy.scope, *sender};
@@ -205,9 +216,10 @@ bool Application::command(const data::Update& update, const data::Message& messa
             if (decision.error().code == imtg::ErrorCode::StorageStaleClaim) {
                 return skip("Action in flight or uncertain. Inspect the journal first.");
             }
-            return false;
+            return intake_result(decision);
         }
-        return decision.value().disposition == mod::Disposition::Duplicate || notify("Trust updated.");
+        if (decision.value().disposition != mod::Disposition::Duplicate) notify("Trust updated.");
+        return UpdateDecision::Committed;
     }
     if (name == "/guardian_enable" && arg.empty()) {
         policy.enabled = true;
@@ -219,27 +231,27 @@ bool Application::command(const data::Update& update, const data::Message& messa
         return skip();
     }
     const auto decision = m_service.configure(policy, admin, now());
-    return decision && (decision.value().disposition == mod::Disposition::Duplicate || notify("Policy updated."));
+    if (decision && decision.value().disposition != mod::Disposition::Duplicate) notify("Policy updated.");
+    return intake_result(decision);
 }
 
-bool Application::arrival(std::int64_t id, const data::Chat& chat, const data::User& subject,
+UpdateDecision Application::arrival(std::int64_t id, const data::Chat& chat, const data::User& subject,
                           std::int64_t date, std::optional<imtg::ChatId> contact, Budget& budget)
 {
     if (!(chat.id == m_repository.scope().chat) || subject.id == m_bot.id
         || (chat.type != data::ChatType::Group && chat.type != data::ChatType::Supergroup)
         || (!contact && chat.type != data::ChatType::Supergroup)) {
-        return true;
+        return UpdateDecision::Committed;
     }
-    if (m_cancel.token().is_cancelled()) return false;
+    if (m_cancel.token().is_cancelled()) return UpdateDecision::Retry;
     const auto processed = m_repository.processed(id, subject.id, now());
     if (!processed) {
-        std::cerr << "guardian.replay_check_failed\n";
-        return false;
+        return intake_result(processed);
     }
-    if (processed.value()) return true;
-    if (date > now()) return static_cast<bool>(m_service.skip(id, subject.id, now()));
+    if (processed.value()) return UpdateDecision::Committed;
+    if (date > now()) return intake_result(m_service.skip(id, subject.id, now()));
     const auto policy = m_repository.policy();
-    if (!policy || !policy.value()) return false;
+    if (!policy || !policy.value()) return UpdateDecision::Retry;
     const auto& rules = *policy.value();
     mod::Arrival event;
     event.update_id = id;
@@ -257,7 +269,7 @@ bool Application::arrival(std::int64_t id, const data::Chat& chat, const data::U
     } else if (enabled) {
         auto lookup = member(m_bot.id, budget);
         if (!lookup.member) {
-            if (!skip_denied_lookup(lookup)) return false;
+            if (!skip_denied_lookup(lookup)) return UpdateDecision::Retry;
         } else {
             event.bot = std::move(*lookup.member);
             if (event.bot.is_admin() && (contact ? event.bot.can_invite_users : event.bot.can_restrict_members)) {
@@ -270,16 +282,14 @@ bool Application::arrival(std::int64_t id, const data::Chat& chat, const data::U
                     } else if (skip_denied_lookup(applicant)) {
                         event.bot = {}; // No authority: still fence an older observed generation.
                     } else {
-                        return false;
+                        return UpdateDecision::Retry;
                     }
                 }
             }
         }
     }
     const auto result = m_service.arrive(event, now());
-    if (!result) {
-        return false;
-    }
+    if (!result) return intake_result(result);
     if (result.value().disposition == mod::Disposition::AtCapacity
         || result.value().disposition == mod::Disposition::RateLimited) {
         if (!budget.reported_overload) {
@@ -289,27 +299,25 @@ bool Application::arrival(std::int64_t id, const data::Chat& chat, const data::U
     } else if (result.value().disposition == mod::Disposition::MissingRights) {
         std::cerr << "guardian.missing_rights\n";
     }
-    return true;
+    return UpdateDecision::Committed;
 }
 
-bool Application::process(const data::Update& update)
+UpdateDecision Application::process(const data::Update& update)
 {
     if (m_cancel.token().is_cancelled()) {
-        return false;
+        return UpdateDecision::Retry;
     }
     if (const auto* query = std::get_if<data::CallbackQuery>(&update.payload)) {
         Budget urgent{m_clock, 1};
         const auto result = m_service.callback(update.update_id, *query, now());
-        if (!result) {
-            return false;
-        }
+        if (!result) return intake_result(result);
         if (!result.value().answer_id.empty()) dispatch(result.value().answer_id, urgent);
         m_answer_ms.store(urgent.elapsed().count());
         if (!urgent.starts || urgent.elapsed() >= std::chrono::seconds(2)) {
             std::cerr << "guardian.callback_turn_ms " << m_answer_ms.load()
                       << " starts " << urgent.starts << '\n';
         }
-        return true;
+        return UpdateDecision::Committed;
     }
     Budget intake{m_clock, 2};
     if (const auto* request = std::get_if<data::ChatJoinRequest>(&update.payload)) {
@@ -317,36 +325,35 @@ bool Application::process(const data::Update& update)
                        request->user_chat_id, intake);
     }
     if (const auto* transition = std::get_if<data::ChatMemberUpdated>(&update.payload)) {
-        if (!(transition->chat.id == m_repository.scope().chat)) return true;
+        if (!(transition->chat.id == m_repository.scope().chat)) return UpdateDecision::Committed;
         const auto& current = transition->new_chat_member;
         if (!transition->old_chat_member.is_member && current.is_member) {
             return arrival(update.update_id, transition->chat, current.user, transition->date, {}, intake);
         }
         if (!current.is_member && (transition->old_chat_member.is_member
             || current.status == data::MemberStatus::Kicked || current.status == data::MemberStatus::Left)) {
-            return static_cast<bool>(m_service.depart(update.update_id, transition->chat.id, current,
+            return intake_result(m_service.depart(update.update_id, transition->chat.id, current,
                 transition->from.id, transition->date, now()));
         }
     }
     if (const auto* message = std::get_if<data::Message>(&update.payload)) {
         if (!(message->chat.id == m_repository.scope().chat)
             || (message->chat.type != data::ChatType::Group && message->chat.type != data::ChatType::Supergroup)) {
-            return true;
+            return UpdateDecision::Committed;
         }
         if (message->left_chat_member) {
             data::ChatMember left;
             left.user = *message->left_chat_member;
             left.status = data::MemberStatus::Left;
-            return static_cast<bool>(m_service.depart(update.update_id, message->chat.id, left, {}, message->date, now()));
+            return intake_result(m_service.depart(update.update_id, message->chat.id, left, {}, message->date, now()));
         }
         for (const auto& subject : message->new_chat_members) {
-            if (!arrival(update.update_id, message->chat, subject, message->date, {}, intake)) {
-                return false;
-            }
+            const auto decision = arrival(update.update_id, message->chat, subject, message->date, {}, intake);
+            if (decision != UpdateDecision::Committed) return decision;
         }
-        return !message->new_chat_members.empty() || command(update, *message);
+        return message->new_chat_members.empty() ? command(update, *message) : UpdateDecision::Committed;
     }
-    return true;
+    return UpdateDecision::Committed;
 }
 
 Application::Preflight Application::preflight(const mod::DeliveryTicket& ticket, Budget& budget)
@@ -360,15 +367,24 @@ Application::Preflight Application::preflight(const mod::DeliveryTicket& ticket,
         return Preflight::Defer;
     }
     const auto& record = *stored.value();
-    const auto bot = member(m_bot.id, budget).member;
+    auto lookup = [&](imtg::UserId id, Preflight& unavailable) {
+        const auto started = budget.starts;
+        auto result = member(id, budget);
+        if (budget.starts == started || result.outcome == transport::TelegramOutcome::Cancelled) {
+            unavailable = Preflight::Yield;
+        }
+        return std::move(result.member);
+    };
+    auto unavailable = Preflight::Defer;
+    const auto bot = lookup(m_bot.id, unavailable);
     const bool request = record.source == mod::SourceKind::JoinRequest;
     if (!bot || !(bot->user.id == m_bot.id) || !bot->user.is_bot || !bot->is_admin()
         || !(request ? bot->can_invite_users : bot->can_restrict_members)) {
-        return Preflight::Defer;
+        return unavailable;
     }
-    const auto subject = member(record.user, budget).member;
+    const auto subject = lookup(record.user, unavailable);
     if (!subject || !(subject->user.id == record.user)) {
-        return Preflight::Defer;
+        return unavailable;
     }
     if (subject->is_admin()) {
         return Preflight::Overridden;
@@ -392,7 +408,10 @@ Application::Preflight Application::preflight(const mod::DeliveryTicket& ticket,
             || !same_permissions(subject->permissions, {})) {
             return Preflight::Overridden;
         }
-    } else if (ticket.operation == Operation::Restrict) {
+    } else if (ticket.operation == Operation::Restrict || ticket.operation == Operation::Ban) {
+        const auto expected = record.prior_restriction
+            ? data::MemberStatus::Restricted : data::MemberStatus::Member;
+        if (subject->status != expected) return Preflight::Overridden;
         const auto permissions = subject->status == data::MemberStatus::Restricted
             ? subject->permissions : data::ChatPermissions::unrestricted();
         if (!same_permissions(permissions, record.previous_permissions)
@@ -417,6 +436,9 @@ void Application::dispatch(const std::string& id, Budget& budget)
         return;
     }
     const auto& ticket = *claim.value();
+    // Reserve room for two fresh lookups on required compensation only.
+    // The global five-start ceiling is unchanged. No old snapshots carry over.
+    budget.compensation = ticket.operation == mod::Operation::Restore || ticket.operation == mod::Operation::Unban;
     const auto check = preflight(ticket, budget);
     if (check == Preflight::Overridden) {
         if (!m_service.supersede(ticket, now())) {
@@ -424,8 +446,7 @@ void Application::dispatch(const std::string& id, Budget& budget)
         }
         return;
     }
-    if (check == Preflight::Defer || !budget.available() || m_cancel.token().is_cancelled()) {
-        if (ticket.operation == mod::Operation::Answer || ticket.operation == mod::Operation::Delete) return;
+    if (check == Preflight::Defer) {
         const auto time = now();
         const auto delay = static_cast<std::uint32_t>(std::clamp<std::int64_t>(
             retry_at() - time, 0, (std::numeric_limits<std::uint32_t>::max)()));
@@ -434,12 +455,19 @@ void Application::dispatch(const std::string& id, Budget& budget)
             ? "guardian.preflight_deferred\n" : "guardian.preflight_failed\n");
         return;
     }
+    if (check == Preflight::Yield || !budget.available() || m_cancel.token().is_cancelled() || now() < retry_at()) {
+        if (!m_service.yield_claim(ticket, now())) std::cerr << "guardian.yield_stale\n";
+        return;
+    }
     const auto effect = m_service.admit(ticket, now());
     if (!effect) {
         std::cerr << "guardian.admission_failed\n";
         return;
     }
-    const auto result = evidence(call(effect.value().request, budget));
+    const auto started = budget.starts;
+    const auto response = call(effect.value().request, budget);
+    const auto result = started == budget.starts
+        ? mod::DeliveryEvidence{mod::DeliveryOutcome::NotStarted} : evidence(response);
     const auto recorded = m_service.complete(effect.value().ticket, result, now());
     if (!recorded || recorded.value() == imtg::OutboxEffectState::UnknownOutcome) {
         std::cerr << "guardian.delivery_unconfirmed\n";
@@ -455,6 +483,7 @@ bool Application::recover_poll(transport::LongPoller& poller, const transport::P
     if (report.outcome != transport::PollOutcome::Blocked || !report.blocked) return false;
     const auto& barrier = *report.blocked;
     const auto reason = barrier.reason == transport::BlockedReason::ResponseTooLarge ? "oversize"
+        : barrier.reason == transport::BlockedReason::Application ? "replay_horizon"
         : barrier.reason == transport::BlockedReason::Unsupported ? "unsupported" : "malformed";
     std::cerr << "guardian.poll_blocked " << reason << " update=" << barrier.update_id.value_or(0) << '\n';
     if (!once || once->bot.value != m_bot.id.value || !(once->chat == m_repository.scope().chat)
@@ -498,7 +527,9 @@ bool Application::maintain(bool allow_delivery)
             const auto group = (m_first + n) % next.size();
             if (!next[group]) continue;
             m_after[group] = *next[group];
-            dispatch(m_after[group], budget);
+            auto attempt = budget;
+            dispatch(m_after[group], attempt);
+            budget.starts = attempt.starts; // Only the start count carries to the next class.
         }
         m_first = (m_first + 1) % next.size();
     }

@@ -1,7 +1,7 @@
 #ifndef IMTG_GUARDIAN_APPLICATION_HPP
 #define IMTG_GUARDIAN_APPLICATION_HPP
 
-#include "Configuration.hpp"
+#include "configuration.hpp"
 
 #include <imtg/telegram_transport.hpp>
 
@@ -18,6 +18,7 @@ namespace guardian {
 namespace mod = imtg::moderation;
 namespace data = imtg::telegram::data;
 namespace transport = imtg::telegram_transport;
+using transport::UpdateDecision;
 
 /// \brief One configured scope. Storage revisions order overlapping keyed callbacks.
 class Application {
@@ -25,8 +26,8 @@ public:
     Application(transport::TelegramBotApi& api, imtg::IClock& clock, imtg::IStorageBackend& backend,
                 const data::User& identity, const Configuration& config, mod::IRandomSource& random);
 
-    /// \brief Returns true for handled updates or deliberate skips, never for mere admission.
-    bool process(const data::Update& update);
+    /// \brief Commits, retries, or blocks at missing durable replay evidence.
+    UpdateDecision process(const data::Update& update);
     /// \brief Checks local expiry and optionally attempts bounded delivery on the coordinator.
     bool maintain(bool allow_delivery = true);
     /// \brief Consumes one permit; never infers an update ID from a polling offset.
@@ -49,9 +50,9 @@ public:
 
 private:
     struct Budget;
-    enum class Preflight { Ready, Defer, Overridden };
-    bool command(const data::Update& update, const data::Message& message);
-    bool arrival(std::int64_t id, const data::Chat& chat, const data::User& subject,
+    enum class Preflight { Ready, Defer, Yield, Overridden };
+    UpdateDecision command(const data::Update& update, const data::Message& message);
+    UpdateDecision arrival(std::int64_t id, const data::Chat& chat, const data::User& subject,
                  std::int64_t date, std::optional<imtg::ChatId> contact, Budget& budget);
     transport::TelegramResult member(imtg::UserId user, Budget& budget);
     transport::TelegramResult call(const data::Request& request, Budget& budget);

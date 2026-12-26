@@ -130,6 +130,9 @@ The [guardian-bot example](../examples/guardian-bot/README.md) composes
 these Drafts with Kurlyk and source-built MDBX. It bounds lookup and delivery
 starts, processes departures, records intentional skips, handles explicit
 polling barriers, and includes a scoped offline inspection and resolution CLI.
+Direct Ban rechecks the original subject snapshot. Maintenance distinguishes
+local yields from external failures, with extra time only for compensation.
+The first-poll recovery permit covers explicit replay-horizon barriers.
 The [verification plan](GUARDIAN_VERIFICATION_PLAN.md) separates synthetic
 HTTP, local operator checks, integrated storage, and the still unauthorized
 live Telegram trial. There is no hard callback latency guarantee.

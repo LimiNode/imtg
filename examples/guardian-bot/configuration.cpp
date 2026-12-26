@@ -1,4 +1,4 @@
-#include "Configuration.hpp"
+#include "configuration.hpp"
 
 #include <algorithm>
 #include <charconv>

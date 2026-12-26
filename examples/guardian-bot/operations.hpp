@@ -1,7 +1,7 @@
 #ifndef IMTG_GUARDIAN_OPERATIONS_HPP
 #define IMTG_GUARDIAN_OPERATIONS_HPP
 
-#include "Configuration.hpp"
+#include "configuration.hpp"
 
 #include <cstdint>
 #include <iosfwd>

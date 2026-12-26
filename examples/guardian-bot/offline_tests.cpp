@@ -42,6 +42,7 @@ public:
     bool invite = true;
     bool restrict_right = true;
     bool joined{};
+    bool bot_subject{};
     bool changed{};
     bool restricted{};
     bool banned{};
@@ -92,6 +93,7 @@ public:
             return value;
         };
         invalid = invalid || !request.max_response_bytes || request.timeout.count() <= 0;
+        const auto person = bot_subject ? R"({"id":8,"first_name":"Other","is_bot":true})" : human;
         std::string payload = "true";
         if (method == "getMe") {
             payload = bot;
@@ -115,14 +117,14 @@ public:
             } else if (body.find("user_id=70") != std::string::npos) {
                 payload = R"({"user":)" + owner + (admin ? R"(,"status":"creator"})" : R"(,"status":"member"})");
             } else if (banned) {
-                payload = R"({"user":)" + human + R"(,"status":"kicked","until_date":)"
+                payload = R"({"user":)" + person + R"(,"status":"kicked","until_date":)"
                     + std::to_string(ban_until) + "}";
             } else if (restricted) {
-                payload = R"({"user":)" + human + R"(,"status":"restricted","is_member":true,"until_date":)"
+                payload = R"({"user":)" + person + R"(,"status":"restricted","is_member":true,"until_date":)"
                     + std::to_string(changed ? start + 9999 : restriction_until) + ","
                     + R"("can_send_messages":false,"can_send_audios":false,"can_send_documents":false,"can_send_photos":false,"can_send_videos":false,"can_send_video_notes":false,"can_send_voice_notes":false,"can_send_polls":false,"can_send_other_messages":false,"can_add_web_page_previews":false,"can_react_to_messages":false,"can_edit_tag":false,"can_change_info":false,"can_invite_users":false,"can_pin_messages":false,"can_manage_topics":false})";
             } else {
-                payload = R"({"user":)" + human + (joined ? R"(,"status":"member"})" : R"(,"status":"left"})");
+                payload = R"({"user":)" + person + (joined ? R"(,"status":"member"})" : R"(,"status":"left"})");
             }
         } else if (method == "sendMessage" || method == "editMessageText") {
             if (method == "editMessageText" && fail_edit) {
@@ -183,8 +185,8 @@ struct Scenario {
 
     void enable()
     {
-        CHECK(app.process(command(1, "/guardian_enable@ExampleBot")));
-        CHECK(app.process(command(2, "/guardian_dry_run off")));
+        CHECK(app.process(command(1, "/guardian_enable@ExampleBot")) == transport::UpdateDecision::Committed);
+        CHECK(app.process(command(2, "/guardian_dry_run off")) == transport::UpdateDecision::Committed);
         const auto policy = app.repository().policy().value().value();
         CHECK(policy.enabled && !policy.dry_run);
     }
@@ -257,34 +259,34 @@ void commands()
     Scenario s;
     CHECK(!s.app.repository().policy().value()->enabled);
     s.http.admin = false;
-    CHECK(s.app.process(command(100, "/guardian_enable")));
+    CHECK(s.app.process(command(100, "/guardian_enable")) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().policy().value()->enabled);
     s.http.admin = true;
-    CHECK(s.app.process(command(101, "/guardian_enable@anotherbot")));
+    CHECK(s.app.process(command(101, "/guardian_enable@anotherbot")) == transport::UpdateDecision::Committed);
     auto other = command(102, "/guardian_enable");
     std::get<data::Message>(other.payload).chat.id = {-99};
-    CHECK(s.app.process(other));
+    CHECK(s.app.process(other) == transport::UpdateDecision::Committed);
     auto channel = command(109, "/guardian_enable");
     std::get<data::Message>(channel.payload).chat.type = data::ChatType::Channel;
-    CHECK(s.app.process(channel));
+    CHECK(s.app.process(channel) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().policy().value()->enabled);
     s.enable();
-    CHECK(s.app.process(command(103, "/guardian_status")));
+    CHECK(s.app.process(command(103, "/guardian_status")) == transport::UpdateDecision::Committed);
     CHECK(s.http.bodies.back().find("revision") != std::string::npos);
-    CHECK(s.app.process(command(104, "/guardian_trust @displayname")));
+    CHECK(s.app.process(command(104, "/guardian_trust @displayname")) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().trust(subject).value());
-    CHECK(s.app.process(command(105, "/guardian_trust 8")));
+    CHECK(s.app.process(command(105, "/guardian_trust 8")) == transport::UpdateDecision::Committed);
     CHECK(s.app.repository().trust(subject).value()->trusted);
-    CHECK(s.app.process(command(106, "/guardian_revoke_trust 8")));
+    CHECK(s.app.process(command(106, "/guardian_revoke_trust 8")) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().trust(subject).value()->trusted);
-    CHECK(s.app.process(command(105, "/guardian_trust 8")));
+    CHECK(s.app.process(command(105, "/guardian_trust 8")) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().trust(subject).value()->trusted);
-    CHECK(s.app.process(command(107, "/guardian_disable")));
+    CHECK(s.app.process(command(107, "/guardian_disable")) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().policy().value()->enabled);
     guardian::Application restarted(s.api, s.clock, s.backend, s.identity, s.config, s.random);
     CHECK(!restarted.repository().policy().value()->dry_run);
     s.app.stop();
-    CHECK(!s.app.process(command(108, "/guardian_enable")));
+    CHECK(s.app.process(command(108, "/guardian_enable")) == transport::UpdateDecision::Retry);
     s.poller.request_stop();
     CHECK(s.poller.poll_once().outcome == transport::PollOutcome::Stopped);
     CHECK(s.runtime.shutdown());
@@ -465,7 +467,7 @@ void negative_controls()
         s.enable();
         const auto count = s.http.calls.size();
         CHECK(s.app.process({10, data::ChatJoinRequest{
-            {group, data::ChatType::Channel}, {subject, false, "Ada"}, contact, start}}));
+            {group, data::ChatType::Channel}, {subject, false, "Ada"}, contact, start}}) == transport::UpdateDecision::Committed);
         CHECK(!s.app.repository().active(subject).value() && s.http.calls.size() == count);
     }
     {
@@ -498,7 +500,7 @@ void negative_controls()
     }
     {
         Scenario s;
-        CHECK(s.app.process(command(1, "/guardian_enable")));
+        CHECK(s.app.process(command(1, "/guardian_enable")) == transport::UpdateDecision::Committed);
         s.poll(join);
         CHECK(!s.app.repository().active(subject).value());
         CHECK(s.app.maintain() && !s.http.count("approveChatJoinRequest"));
@@ -535,9 +537,9 @@ void negative_controls()
         s.http.rate_limit = true;
         const data::Update update{10, data::ChatJoinRequest{
             {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}};
-        CHECK(!s.app.process(update) && s.app.retry_at() == start + 7);
+        CHECK(s.app.process(update) == transport::UpdateDecision::Retry && s.app.retry_at() == start + 7);
         const auto calls = s.http.calls.size();
-        CHECK(!s.app.process(update) && s.http.calls.size() == calls);
+        CHECK(s.app.process(update) == transport::UpdateDecision::Retry && s.http.calls.size() == calls);
         CHECK(!s.app.repository().active(subject).value());
         s.clock.advance(std::chrono::seconds(7));
         s.poll(join);
@@ -666,6 +668,104 @@ void blocked_poll()
     CHECK(s.http.count("getUpdates") == 1);
 }
 
+void direct_ban_override()
+{
+    for (auto action : {mod::FailureAction::Ban, mod::FailureAction::Remove}) {
+        for (const bool changed : {true, false}) {
+            Scenario s;
+            s.enable();
+            auto rules = s.app.repository().policy().value().value();
+            rules.bot_account_policy = mod::BotAccountPolicy::Reject;
+            rules.failure_action = action;
+            mod::VerificationRepository repo(s.backend, rules.scope);
+            mod::ChallengeRenderer renderer(s.config.key);
+            mod::NewcomerVerificationService service(repo, s.random, renderer);
+            data::ChatMember admin;
+            admin.user.id = {70};
+            admin.status = data::MemberStatus::Creator;
+            admin.is_member = true;
+            admin.can_restrict_members = admin.can_invite_users = true;
+            CHECK(service.configure(rules, {3, rules.scope, admin}, start));
+            s.http.joined = true;
+            s.http.bot_subject = true;
+            data::Message members;
+            members.chat = {group, data::ChatType::Supergroup};
+            members.date = start;
+            members.new_chat_members = {{subject, true, "Other"}};
+            CHECK(s.app.process({10, members}) == transport::UpdateDecision::Committed);
+            auto pending = s.active();
+            CHECK(pending.status == mod::ChallengeStatus::SanctionPlanned && !pending.restricted);
+            s.http.restricted = changed; // Another administrator acted after planning.
+            s.http.restriction_until = start + 500;
+            CHECK(s.app.maintain());
+            CHECK(s.http.count("banChatMember") == (changed ? 0 : 1));
+            if (changed) {
+                CHECK(!s.http.banned && s.http.restricted);
+                CHECK(s.app.repository().challenge(pending.id).value()->status == mod::ChallengeStatus::Overridden);
+            }
+        }
+    }
+}
+
+void repeated_yield()
+{
+    using namespace std::chrono_literals;
+    {
+        Scenario s;
+        s.enable();
+        s.poll(join);
+        const auto initial = s.http.count("sendMessage");
+        s.http.latency["getChatMember"] = 1100ms;
+        for (int i = 0; i < 7; ++i) {
+            CHECK(s.app.maintain());
+            CHECK(s.active().status == mod::ChallengeStatus::ChallengePlanned);
+            CHECK(s.app.last_turn().http_starts == 2 && s.http.count("sendMessage") == initial);
+            CHECK(s.app.maintain() && !s.app.last_turn().http_starts);
+            s.clock.advance(1s);
+        }
+        s.http.latency["getChatMember"] = 700ms;
+        CHECK(s.app.maintain() && s.http.count("sendMessage") == initial + 1);
+    }
+    for (const bool remove : {false, true}) {
+        Scenario s;
+        s.enable();
+        s.http.joined = true;
+        s.poll(service);
+        CHECK(s.app.maintain() && s.http.restricted);
+        if (remove) {
+            CHECK(s.app.maintain() && s.app.maintain());
+            s.clock.advance(30s);
+            CHECK(s.app.maintain() && s.http.banned);
+            s.poll(removal(s.http.ban_until));
+        }
+        CHECK(s.app.process(command(400, "/guardian_disable")) == transport::UpdateDecision::Committed);
+        const auto action = remove ? "unbanChatMember" : "restrictChatMember";
+        const auto initial = s.http.count(action);
+        s.http.latency["getChatMember"] = 1900ms;
+        CHECK(s.app.maintain());
+        CHECK(s.http.count(action) == initial + 1 && s.app.last_turn().http_starts <= 5);
+        CHECK(!s.app.repository().active(subject).value() && !s.http.restricted && !s.http.banned);
+    }
+}
+
+void domain_barrier()
+{
+    Scenario s;
+    CHECK(s.app.process(command(4100, "/guardian_status")) == transport::UpdateDecision::Committed);
+    s.http.batch = join;
+    const auto report = s.poller.poll_once();
+    CHECK(report.outcome == transport::PollOutcome::Blocked);
+    CHECK(report.blocked && report.blocked->update_id == 10 && !report.next_offset);
+    CHECK(report.blocked->reason == transport::BlockedReason::Application);
+    CHECK(s.poller.poll_once().outcome == transport::PollOutcome::Blocked && s.http.count("getUpdates") == 1);
+    std::optional<guardian::SkipPermit> once = guardian::SkipPermit{{91}, group, {70}, 10, 43};
+    CHECK(s.app.recover_poll(s.poller, report, once) && !once);
+    CHECK(s.http.count("getUpdates") == 1); // No remote ACK on local authorization.
+    s.http.batch.clear();
+    CHECK(s.poller.poll_once().outcome == transport::PollOutcome::Completed);
+    CHECK(s.http.bodies.back().find("offset=11&") == 0);
+}
+
 void slow_network()
 {
     using namespace std::chrono_literals;
@@ -680,7 +780,7 @@ void slow_network()
         CHECK(!s.app.repository().active(subject).value());
         s.http.latency.clear();
         CHECK(s.app.process({10, data::ChatJoinRequest{
-            {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}}));
+            {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}}) == transport::UpdateDecision::Committed);
         CHECK(s.http.calls.size() == calls + 2);
     }
     {
@@ -800,15 +900,15 @@ void intake_saturation()
     }
     const data::Update update{12, members};
     const auto calls = s.http.calls.size();
-    CHECK(s.app.process(update));
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed);
     CHECK(s.http.calls.size() == calls + 2 && s.active().status == mod::ChallengeStatus::RestrictionPlanned);
     const auto counts = s.app.repository().counters().value();
     CHECK(counts.unprotected == 99 && counts.at_capacity == 99);
     s.http.rate_limit = true;
-    CHECK(s.app.process(update) && s.http.calls.size() == calls + 2);
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed && s.http.calls.size() == calls + 2);
     CHECK(s.http.rate_limit && s.app.repository().counters().value().unprotected == 99);
     members.new_chat_members = {s.identity};
-    CHECK(s.app.process({13, members}) && s.http.rate_limit && s.http.calls.size() == calls + 2);
+    CHECK(s.app.process({13, members}) == transport::UpdateDecision::Committed && s.http.rate_limit && s.http.calls.size() == calls + 2);
     CHECK(!s.app.repository().active(s.identity.id).value());
 }
 
@@ -821,7 +921,7 @@ void compensation()
         s.http.joined = true;
         s.poll(service);
         CHECK(s.app.maintain() && s.http.restricted);
-        CHECK(s.app.process(command(12, disabled ? "/guardian_disable" : "/guardian_dry_run on")));
+        CHECK(s.app.process(command(12, disabled ? "/guardian_disable" : "/guardian_dry_run on")) == transport::UpdateDecision::Committed);
         s.http.restrict_right = false;
         CHECK(s.app.maintain() && s.http.restricted);
         CHECK(s.active().status == mod::ChallengeStatus::ReleasePlanned);
@@ -861,9 +961,9 @@ void coordinator_budget()
         s.enable();
         s.poll(join);
         CHECK(s.app.maintain());
-        CHECK(s.app.process(command(12, "/guardian_revoke_trust 8")));
+        CHECK(s.app.process(command(12, "/guardian_revoke_trust 8")) == transport::UpdateDecision::Committed);
         CHECK(s.app.process({13, data::ChatJoinRequest{
-            {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}}));
+            {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}}) == transport::UpdateDecision::Committed);
         mod::VerificationRepository repo(s.backend, s.app.repository().scope());
         mod::ChallengeRenderer renderer(s.config.key);
         mod::NewcomerVerificationService service(repo, s.random, renderer);
@@ -935,9 +1035,9 @@ void replay_disabled()
     Scenario s;
     const data::Update update{10, data::ChatJoinRequest{
         {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}};
-    CHECK(s.app.process(update));
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed);
     s.enable();
-    CHECK(s.app.process(update));
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().active(subject).value());
 }
 
@@ -948,9 +1048,9 @@ void replay_denied()
     const data::Update update{10, data::ChatJoinRequest{
         {group, data::ChatType::Supergroup}, {subject, false, "Ada"}, contact, start}};
     s.http.denied = true;
-    CHECK(s.app.process(update));
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed);
     s.http.denied = false;
-    CHECK(s.app.process(update));
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().active(subject).value());
 }
 
@@ -959,9 +1059,9 @@ void replay_command()
     Scenario s;
     auto update = command(99, "/guardian_enable");
     s.http.admin = false;
-    CHECK(s.app.process(update));
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed);
     s.http.admin = true;
-    CHECK(s.app.process(update));
+    CHECK(s.app.process(update) == transport::UpdateDecision::Committed);
     CHECK(!s.app.repository().policy().value()->enabled);
 }
 
@@ -1002,7 +1102,7 @@ int main(int argc, char** argv)
 #endif
     CHECK(argc == 1);
     int failures{};
-    for (auto scenario : {replay_disabled, replay_denied, replay_command, no_keyboard_no_decline, late_keyboard}) {
+    for (auto scenario : {direct_ban_override, repeated_yield, domain_barrier, replay_disabled, replay_denied, replay_command, no_keyboard_no_decline, late_keyboard}) {
         try {
             scenario();
         } catch (const std::exception& failure) {

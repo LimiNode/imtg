@@ -4,6 +4,18 @@ if(NOT DEFINED IMTG_SOURCE_DIR)
 endif()
 get_filename_component(IMTG_SOURCE_DIR "${IMTG_SOURCE_DIR}" ABSOLUTE)
 set(source_root "${IMTG_SOURCE_DIR}/src/imtg")
+# Examples are not installed. Declare primary types explicitly; all other
+# implementation groups and local headers use the collective convention.
+set(example_primary guardian-bot/Application)
+file(GLOB_RECURSE example_sources RELATIVE "${IMTG_SOURCE_DIR}/examples"
+    "${IMTG_SOURCE_DIR}/examples/*.hpp" "${IMTG_SOURCE_DIR}/examples/*.cpp")
+foreach(file IN LISTS example_sources)
+    string(REGEX REPLACE "[.](hpp|cpp)$" "" relative_stem "${file}")
+    get_filename_component(stem "${relative_stem}" NAME)
+    if(NOT relative_stem IN_LIST example_primary AND NOT stem MATCHES "^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
+        message(FATAL_ERROR "Collective example file must use snake_case: ${file}")
+    endif()
+endforeach()
 include("${IMTG_SOURCE_DIR}/cmake/ImtgPublicHeaders.cmake")
 set(public_headers ${IMTG_CORE_PUBLIC_HEADERS} ${IMTG_COMMERCE_PUBLIC_HEADERS}
     ${IMTG_TELEGRAM_PUBLIC_HEADERS} ${IMTG_TELEGRAM_TRANSPORT_PUBLIC_HEADERS}

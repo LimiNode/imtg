@@ -115,14 +115,22 @@ This profile deliberately favors bounded work over enforcement throughput.
 Each maintenance pass examines up to 256 active reservations and at most
 256 slots per auxiliary class. It rotates classes and identities, starting at
 most one answer, one guarded operation (two reads and one effect) and one
-message deletion. Five HTTP starts at most; no new start after two seconds,
-measured against both a monotonic and an injectable clock. A late start can
-still take the per-call timeout, so budget up to roughly four seconds of
-network work in one such turn plus storage, runtime and OS delays. Neither
+message deletion. Five HTTP starts at most. Normally no new start after two
+seconds measured against both a monotonic and an injectable clock. Only a
+claimed Restore or verified Unban gets a 4.25 s start window from the same
+turn origin: two successful two-second reads must not permanently starve
+cleanup. The next class does not inherit that window. A late start can take
+another two seconds, so plan for roughly four seconds of network work
+(6.25 s for compensation), plus storage, runtime and OS delays. Neither
 this nor the direct one-call callback path bounds Telegram queueing, network
 delivery or time before the poll. Hidden tombstones can add storage work.
 During 429 pauses the coordinator still checks local expiry without sending.
 Never keep a transaction open across a lookup or a delivery call.
+Yielding before a network attempt delays the slot by one second without
+charging a retry. Preflight failure and actual 429 responses retain backoff.
+An expired lease needs a fresh claim. No network snapshot survives a yield.
+Even direct bot-account bans check original membership and permissions.
+This does not make a Telegram mutation conditional on remote state.
 
 Watch `guardian.maintenance_ms` (expiration or overrun), `guardian.callback_turn_ms`
 (deferred or slow attempt, not confirmation), `guardian.admission_limit`,
@@ -176,7 +184,10 @@ guardian-bot resolve BOT CHAT ACTOR EVIDENCE USER ID REV WORK TOKEN OPERATION AC
 
 ## Polling barrier
 
-A blocked record stops the process. Capture the reason and numeric ID
+A blocked record stops the process. `replay_horizon` means the retained
+identity ledger cannot establish a decision. Inspect the scoped journal and
+the gap before any restart. No disposition is reconstructed and no automatic
+retry, range skip or remote acknowledgement is attempted. Capture the reason and numeric ID
 (`0` means unidentifiable, **not** a skip target). Restart normally after
 repair to reread; Telegram retains updates for at most 24 hours. An oversized
 or unframed single response without a verified ID needs diagnosis and a
@@ -196,7 +207,8 @@ This is not an offline command. It resumes normal operation, including
 maintenance. It requires the authenticated bot and configured group,
 a positive numeric ID and audit reference, and the same observed barrier on
 the first poll. The permit is consumed once. Capture the flushed
-`guardian.skip_authorized` diagnostic in a protected audit sink. Actual
+`guardian.skip_authorized` diagnostic in a protected audit sink. It documents
+local authorization only, never successful delivery or an external ACK. Actual
 acknowledgement depends on a subsequent request to Telegram; a crash before
 that request can expose the same barrier. Never persist a skip argument in
 a service restart policy.
