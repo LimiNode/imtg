@@ -324,6 +324,14 @@ void Database::flush()
     }
 }
 
+static Json encode_window(const Window& record)
+{
+    auto encoded = Json::array({record.start, record.count, record.expires,
+                                record.joined_at, record.join_update});
+    if (record.approved_at) encoded.push_back(record.approved_at);
+    return encoded;
+}
+
 Window Database::window(UserId user)
 {
     const auto row = read("window:" + std::to_string(user.value));
@@ -333,22 +341,22 @@ Window Database::window(UserId user)
     return decode<Window>(*row, [&row](const Json& value) {
         Window result{value.at(0).get<std::int64_t>(), value.at(1).get<std::uint32_t>(), row->revision,
                       value.at(2).get<std::int64_t>(), value.at(3).get<std::int64_t>(),
-                      value.at(4).get<std::int64_t>()};
+                      value.at(4).get<std::int64_t>(), value.size() == 6 ? value.at(5).get<std::int64_t>() : 0};
         verify(result.start > 0 && result.start <= 253402300799LL
                && result.expires > result.start && result.expires <= result.start + 86400
                && result.count > 0 && result.count <= 100
                && result.joined_at >= 0 && result.joined_at <= 253402300799LL
                && result.join_update >= 0 && ((result.joined_at == 0) == (result.join_update == 0))
-               && Json::array({result.start, result.count, result.expires,
-                               result.joined_at, result.join_update}).dump() == value.dump());
+               && (!result.approved_at || (result.joined_at && result.approved_at >= result.joined_at
+                   && result.approved_at <= 253402300799LL))
+               && encode_window(result).dump() == value.dump());
         return result;
     });
 }
 
 void Database::save(UserId user, const Window& record)
 {
-    put("window:" + std::to_string(user.value), Json::array({record.start, record.count,
-        record.expires, record.joined_at, record.join_update}).dump(), record.revision);
+    put("window:" + std::to_string(user.value), encode_window(record).dump(), record.revision);
 }
 
 std::optional<NewcomerTrustRecord> Database::trust(UserId user)
@@ -762,7 +770,8 @@ void Database::prune(std::int64_t now, std::size_t limit)
                 if (kind == "window:") {
                     const auto admission = window(UserId{user});
                     if (admission.expires > now || active().users.count(user)
-                        || (admission.joined_at && admission.joined_at + 240 > now)) continue;
+                        || (admission.joined_at && (std::max)(admission.joined_at, admission.approved_at)
+                            + 240 > now)) continue;
                 } else {
                     const auto grant = trust(UserId{user});
                     if (!grant || grant->expires_at > now) continue;

@@ -39,7 +39,8 @@ bool eligible_for_expiry(ChallengeStatus status)
 
 NewcomerVerificationService::NewcomerVerificationService(
     VerificationRepository& repository, IRandomSource& random, const ChallengeRenderer& renderer)
-    : m_backend(repository.m_backend), m_scope(repository.m_scope), m_random(random), m_renderer(renderer)
+    : m_repository(repository), m_backend(repository.m_backend), m_scope(repository.m_scope),
+      m_random(random), m_renderer(renderer)
 {
 }
 
@@ -81,11 +82,24 @@ Result<Decision> NewcomerVerificationService::arrive(const Arrival& arrival, std
                     && (request ? arrival.contact.value > 0 : arrival.contact == m_scope.chat));
             if (!db.consume(arrival.update_id, user, now)) return Decision{Disposition::Duplicate};
 
-            // A second signal can arrive after manual acceptance retired the request.
-            // Reuse its window rather than creating a row for each rejected subject.
-            auto window = request ? detail::Window{} : db.window(user);
+            // A confirmed approval covers one entry, never a reusable trust grant.
+            // The first notice replaces the request fence with the observed join.
+            auto window = db.window(user);
             auto& active = db.active();
             const auto prior = active.users.find(user.value);
+            if (window.approved_at) {
+                if (arrival.date < window.joined_at
+                    || (arrival.date == window.joined_at && arrival.update_id <= window.join_update)) {
+                    return Decision{Disposition::Stale};
+                }
+                const bool paired = !request && arrival.date <= window.approved_at + 240;
+                window.approved_at = 0;
+                window.joined_at = paired ? arrival.date : 0;
+                window.join_update = paired ? arrival.update_id : 0;
+                db.save(user, window);
+                if (paired) return Decision{Disposition::Duplicate};
+                window = db.window(user);
+            }
             if (!request && prior == active.users.end() && window.joined_at >= arrival.date) {
                 return Decision{window.joined_at == arrival.date ? Disposition::Duplicate : Disposition::Stale};
             }
@@ -163,7 +177,6 @@ Result<Decision> NewcomerVerificationService::arrive(const Arrival& arrival, std
                 return Decision{Disposition::Trusted};
             }
             if (active.users.size() >= policy.max_active_challenges) return overloaded(Disposition::AtCapacity);
-            if (request) window = db.window(user);
             if (!window.start || now >= window.expires) {
                 window.start = now;
                 window.expires = now + policy.window_seconds;
@@ -233,7 +246,7 @@ Result<Decision> NewcomerVerificationService::depart(std::int64_t update_id, Cha
         auto window = db.window(user);
         if (window.joined_at && (date > window.joined_at
             || (date == window.joined_at && update_id > window.join_update))) {
-            window.joined_at = window.join_update = 0;
+            window.joined_at = window.join_update = window.approved_at = 0;
             db.save(user, window);
         }
         const auto& active = db.active().users;
@@ -275,7 +288,7 @@ Result<Decision> NewcomerVerificationService::resolve(
     std::uint64_t evidence, std::int64_t now)
 {
     const auto scope = repository.scope();
-    return detail::transaction<Decision>(repository.m_backend, scope, [=, &expected](Database& db) {
+    return detail::transaction<Decision>(repository.m_backend, scope, [=, &expected, &repository](Database& db) {
         detail::check_time(now);
         require(operator_id.value && evidence && detail::same(expected.challenge.policy.scope, scope),
                 ErrorCode::StoragePermissionDenied);
@@ -288,6 +301,10 @@ Result<Decision> NewcomerVerificationService::resolve(
                 || record.status == ChallengeStatus::ReleasePlanned || record.status == ChallengeStatus::UnbanPlanned),
             ErrorCode::StorageStaleClaim);
         db.validate_recovery(record, *work);
+        {
+            std::lock_guard<std::mutex> lock(repository.m_dispatch_mutex);
+            require(!repository.m_dispatches.count(record.id), ErrorCode::StorageStaleClaim);
+        }
         const bool obsolete = action == RecoveryAction::VerifiedObsolete;
         work->state = OutboxEffectState::Superseded;
         db.save(*work);

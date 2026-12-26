@@ -87,7 +87,7 @@ struct Maintenance {
 /// source. A conflict requires a fresh read. Unknown commit never authorizes dispatch.
 class NewcomerVerificationService {
 public:
-    /// \brief Borrows dependencies that must outlive all calls.
+    /// \brief Borrows dependencies that must outlive the service and its dispatches.
     /// \param repository Scoped storage authority.
     /// \param random Production entropy or a deterministic test substitute.
     /// \param renderer Immutable renderer with an application-owned signing secret.
@@ -127,6 +127,9 @@ public:
         UserId actor, std::int64_t date, std::int64_t now);
 
     /// \brief Applies a trusted offline operator's verified conclusion with two exact row fences.
+    /// \pre Stop and drain the scope owner, including all HTTP requests. A
+    /// same-repository live dispatch also fences recovery after local retirement.
+    /// The local fence does not coordinate independent processes.
     /// \param repository Scoped storage authority. No signing key or renderer is needed offline.
     /// \param expected Earlier recovery snapshot; never a source of policy or permission values.
     /// \param action External fact just verified. No generic retry is available.
@@ -199,6 +202,8 @@ public:
     [[nodiscard]] Result<Decision> supersede(const DeliveryTicket& ticket, std::int64_t now);
 
     /// \brief Fences delivery evidence and advances state or preserves uncertainty.
+    /// \pre Call only after transport completion, even for cancelled or stale
+    /// admissions. The exact ticket releases local ownership even on stale CAS.
     /// \param ticket Exact dispatch admission evidence.
     /// \param evidence Authoritative result, never derived from HTTP status alone.
     /// \param now Current time.
@@ -207,6 +212,7 @@ public:
                                                     DeliveryEvidence evidence, std::int64_t now);
 
 private:
+    VerificationRepository& m_repository;
     IStorageBackend& m_backend;
     Scope m_scope;
     IRandomSource& m_random;

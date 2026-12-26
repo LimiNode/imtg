@@ -116,7 +116,9 @@ The moderation corrective records bounded replay evidence, distinguishes
 undelivered prompts from human timeouts, requires finite Remove and preserves
 uncertain work for audited offline resolution without bot credentials.
 Read-only replay probes precede lookups; intake-budget overflow is a durable
-per-subject overload decision. Arrival generations are local
+per-subject overload decision. Confirmed approval pairs one join independently
+of trust TTL. Live dispatch ownership fences offline resolution after local
+retirement. Arrival generations are local
 observations only; a remote conditional ban or approval is not available.
 The GM1 application records remain an unreleased draft; old incomplete tuples
 are rejected, not migrated. See [retention and operator requirements](contracts/GUARDIAN_MODERATION.md).

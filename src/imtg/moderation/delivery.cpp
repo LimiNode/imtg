@@ -140,6 +140,14 @@ void confirmed(Database& db, NewcomerChallengeRecord& record, Operation operatio
         if (passed && record.policy.trust_ttl) {
             detail::grant(db, record.policy, record.user, now, true, false, record.puzzle.type);
         }
+        if (operation == Operation::Approve) {
+            auto window = db.window(record.user);
+            require(window.start && record.arrival_at <= now, ErrorCode::StorageSerializationFailure);
+            window.joined_at = record.arrival_at;
+            window.join_update = record.source_update_id;
+            window.approved_at = now;
+            db.save(record.user, window);
+        }
         detail::finish(db, record, operation == Operation::Approve
             ? ChallengeStatus::Approved : (passed ? ChallengeStatus::Trusted : ChallengeStatus::Restored), now);
         break;
@@ -265,7 +273,8 @@ Result<OutboxEffectState> NewcomerVerificationService::defer(
 
 Result<AdmittedEffect> NewcomerVerificationService::admit(const DeliveryTicket& ticket, std::int64_t now)
 {
-    return detail::transaction<AdmittedEffect>(m_backend, m_scope, [this, &ticket, now](Database& db) {
+    bool reserved = false;
+    auto prepare = [this, &ticket, now, &reserved](Database& db) {
         auto work = fenced(db, m_scope, ticket, OutboxEffectState::ClaimedBeforeDispatch, now);
         require(!work.deadline || work.deadline > now, ErrorCode::ExpiredAction);
         data::Request request;
@@ -285,8 +294,29 @@ Result<AdmittedEffect> NewcomerVerificationService::admit(const DeliveryTicket& 
         work.state = OutboxEffectState::DispatchAdmitted;
         work.lease = now + lease_seconds;
         db.save(work);
+        if (!auxiliary(work)) {
+            // Register before publishing the admission. No local mutex spans
+            // writer acquisition, storage commit, HTTP or user code.
+            std::lock_guard<std::mutex> lock(m_repository.m_dispatch_mutex);
+            reserved = m_repository.m_dispatches.emplace(work.id, VerificationRepository::Admission{
+                work.token, work.revision, work.operation}).second;
+            require(reserved, ErrorCode::StorageStaleClaim);
+        }
         return AdmittedEffect{{work.id, work.token, work.revision, m_scope, work.operation}, std::move(request)};
-    });
+    };
+    auto cancel = [&] {
+        if (!reserved) return;
+        std::lock_guard<std::mutex> lock(m_repository.m_dispatch_mutex);
+        m_repository.m_dispatches.erase(ticket.id);
+    };
+    try {
+        auto result = detail::transaction<AdmittedEffect>(m_backend, m_scope, prepare);
+        if (!result) cancel(); // no authorized external call, including an unknown commit
+        return result;
+    } catch (...) {
+        cancel();
+        throw;
+    }
 }
 
 Result<Decision> NewcomerVerificationService::supersede(const DeliveryTicket& ticket, std::int64_t now)
@@ -306,6 +336,17 @@ Result<Decision> NewcomerVerificationService::supersede(const DeliveryTicket& ti
 Result<OutboxEffectState> NewcomerVerificationService::complete(
     const DeliveryTicket& ticket, DeliveryEvidence evidence, std::int64_t now)
 {
+    // Transport has returned, even if an intervening retirement invalidated
+    // the durable ticket. Never release a different generation's dispatch.
+    if (detail::same(ticket.scope, m_scope)) {
+        std::lock_guard<std::mutex> lock(m_repository.m_dispatch_mutex);
+        auto& pending = m_repository.m_dispatches;
+        const auto it = pending.find(ticket.id);
+        if (it != pending.end() && it->second.token == ticket.token
+            && it->second.revision == ticket.revision && it->second.operation == ticket.operation) {
+            pending.erase(it);
+        }
+    }
     return detail::transaction<OutboxEffectState>(m_backend, m_scope, [this, &ticket, evidence, now](Database& db) {
         auto work = fenced(db, m_scope, ticket, OutboxEffectState::DispatchAdmitted, now);
         if (evidence.outcome == DeliveryOutcome::Retryable) {
