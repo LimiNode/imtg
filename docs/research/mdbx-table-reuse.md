@@ -1,5 +1,28 @@
 # D2: using the existing MDBX tables
 
+## Revised provider qualification
+
+The experimental gitlink is `b0c5aa0baab5291cef8fbe67cc7e47f93b316033`.
+The pinned native provider is unchanged (`5315e9905b525a0a183b76fc787317c51076f944`).
+The following inventory distinguishes this snapshot from the original D2 below.
+
+| API (under `include/mdbx_containers`) | Scope and constraint |
+| --- | --- |
+| `common/Connection.ipp`: inspect_environment, inspect_table | Inspect catalog, flags, effective limits and geometry in a local transaction. Flag equality alone is not comparator evidence. |
+| `detail/KeyValueAccess.ipp`: create_only, open_existing | Seed IMS1 in a single setup writer; attach committed tables with a separate reader. Strict-first bindings need no ordinary constructor or sync capture. |
+| Same: with_bytes, store_bytes | The encoded string key is already available. Prefer physical access to find_bounded (owning decode) or with_value_view (typed serialization); do not retain mapped bytes. |
+| Same: scan_prefix, scan_from; `detail/bounded_read.hpp` | Share a physical budget within the operation; exclusive suffix seeks need an explicit namespace check. LimitExceeded is not EOF. |
+| `guides/table-api-guide.md`, sharing a committed table | Concurrent strict string access is qualified for the above byte operations, not general erase. Use separate thread-bound guards. Retire wrappers before disconnect. |
+
+This follows the single-environment ownership in
+[agent-memory-cpp](https://github.com/LimiNode/agent-memory-cpp/tree/1682c0be6d183244401bb4eb4c32e19796cb8b0d/src/agent_memory/infrastructure/mdbx):
+its content store and importer share a context, and its registry routes
+placements. imtg already has an owner in the backend; repositories borrow
+its transactions. No workspace registry, second connection or new context API
+is needed here.
+
+## Historical D2 at 1694fbf (superseded provider)
+
 Baseline: `src/imtg/storage/mdbx_storage.cpp` at
 `14db35ab78f936de97519841d1586bd26afd1722`. Dependency paths below are
 under `external/mdbx-containers/include/mdbx_containers` at

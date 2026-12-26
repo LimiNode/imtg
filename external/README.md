@@ -5,7 +5,7 @@ Only direct, pinned Git submodules are managed by imtg here:
 | Path | Upstream | Pin |
 | --- | --- | --- |
 | `libmdbx` | erthink/libmdbx | `5315e9905b525a0a183b76fc787317c51076f944` (v0.13.12) |
-| `mdbx-containers` | LimiNode/mdbx-containers | `4ab32b5eab3cdfce95d1a6c0f05f566019793ec4` |
+| `mdbx-containers` | LimiNode/mdbx-containers | `b0c5aa0baab5291cef8fbe67cc7e47f93b316033` (D2 qualification snapshot, not a release) |
 | `json` | nlohmann/json | `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee` (same pin used by Kurlyk `v1.2.0`) |
 | `log-it-cpp` | LimiNode/log-it-cpp | `659c38eef86cb3cbab448fb76852641830a89430` (v1.0.2) |
 | `time-shield-cpp` | LimiNode/time-shield-cpp | `d5f1203f24341e4146af35d5bb36e762056d181f` (v2.0.0) |

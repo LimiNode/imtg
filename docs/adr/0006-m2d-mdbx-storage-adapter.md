@@ -8,7 +8,7 @@
 M2d-a adds `imtg_mdbx` behind `IMTG_BUILD_MDBX`. The public header
 `imtg/storage/mdbx_storage.hpp` contains no MDBX types. The implementation uses
 the pinned `LimiNode/mdbx-containers` submodule at
-`4ab32b5eab3cdfce95d1a6c0f05f566019793ec4` and its flat sibling
+`b0c5aa0baab5291cef8fbe67cc7e47f93b316033` (qualification snapshot) and its flat sibling
 `erthink/libmdbx` at `5315e9905b525a0a183b76fc787317c51076f944` (libmdbx
 v0.13.12, Apache-2.0). The dependency is provided as a CMake target; no
 configure-time FetchContent download is allowed.
