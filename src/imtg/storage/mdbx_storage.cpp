@@ -525,7 +525,10 @@ public:
                 IMTG_MDBX_CHECKPOINT("empty");
                 const auto created = create_profile(schema_id);
                 if (!created) return created.error();
-                reader = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
+                // commit() reset this guard, retaining its native thread slot.
+                // Renew it before strict attachment; do not start a second
+                // reader and then release the old slot via move assignment.
+                reader.begin();
             }
             const auto attached = attach_profile(schema_id, reader);
             if (!attached) return attached.error();

@@ -381,7 +381,11 @@ void test_allocation_failure_rolls_back_staging()
         "erase_stored", "erase_created", "erase_recreated"};
     // Even undoing an uncommitted create must reach a recoverable allocation.
     // Short keys and mapped IMR1 reads can now avoid allocating altogether.
-    const std::string target_key(96, 'k');
+    std::string target_key(96, 'k');
+#if defined(_MSC_VER)
+    // Keep the historical unfiltered MSVC probe on the original short key.
+    if (allocation_diagnostic::enabled) target_key = "target";
+#endif
     const std::string payload(1024, 'x');
     for (const auto operation : {Operation::CreateAbsent, Operation::CreateTombstone,
                                 Operation::WriteStored, Operation::WritePending,

@@ -239,14 +239,14 @@ void geometry()
     Config config;
     config.path = location + "-geometry";
     constexpr std::uint64_t mib = 1024 * 1024;
-    imtg::MdbxGeometry small;
-    small.size_upper = 64 * mib;
-    small.growth_step = 4 * mib;
-    config.geometry = small;
+    imtg::MdbxGeometry bounded_profile;
+    bounded_profile.size_upper = 64 * mib;
+    bounded_profile.growth_step = 4 * mib;
+    config.geometry = bounded_profile;
     auto opened = Backend::open(config);
     CHECK(opened);
     const auto initial = opened.value()->opening_geometry();
-    CHECK(initial.size_upper == small.size_upper && initial.page_size == small.page_size);
+    CHECK(initial.size_upper == bounded_profile.size_upper && initial.page_size == bounded_profile.page_size);
     auto work = begin(*opened.value(), Mode::ReadWrite);
     CHECK(work.transaction()->create_if_absent("sessions", "large", std::string(6 * mib, 'v')));
     CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
@@ -261,7 +261,7 @@ void geometry()
     CHECK(actual.size_upper == initial.size_upper && actual.size_now > initial.size_now);
     CHECK(actual.growth_step == initial.growth_step && actual.shrink_threshold == initial.shrink_threshold);
     CHECK(grown.value()->close());
-    config.geometry = small;
+    config.geometry = bounded_profile;
     config.read_only = true;
     auto read = Backend::open(config);
     CHECK(read && read.value()->opening_geometry().size_now == actual.size_now);
@@ -271,7 +271,7 @@ void geometry()
     config.read_only = false;
     config.geometry->size_now = 128 * mib;
     CHECK(!Backend::open(config));
-    config.geometry = small;
+    config.geometry = bounded_profile;
     config.geometry->page_size = 10000;
     CHECK(!Backend::open(config));
     CHECK(!std::filesystem::exists(config.path));
