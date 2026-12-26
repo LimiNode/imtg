@@ -70,7 +70,7 @@ The internal schema key is `01 00 || "imtg/schema/v1"` in `meta`, and public met
 keys always use `01 01`. Public `scan("meta")` therefore never decodes an `IMS1`
 record, even if the public key is also `imtg/schema/v1`.
 
-New environments use 16 KiB pages explicitly. The pinned wrapper passes a zero
+New environments default to explicit 16 KiB pages. The pinned wrapper passes a zero
 page size to native geometry as the minimum 256 bytes, not the OS default;
 that would reject ordinary outbox effect identities. The adapter queries the
 actual native maximum key size and rejects logical keys exceeding that maximum
@@ -78,6 +78,23 @@ minus two prefix bytes with `StorageRecordTooLarge` before native access.
 No existing environment is resized silently. Stores from the earlier unprefixed
 unreleased draft are rejected with `StorageSchemaFailure`; there is no automatic
 migration or claim of compatibility with that draft format.
+
+A deployment can supply an aligned `MdbxGeometry` with 16, 32 or 64 KiB pages.
+Creation passes the six byte parameters to `mdbxc::Config`. The current size is
+a creation hint, not a limit on an already grown file. An explicit profile
+must match the effective fixed parameters. An unset profile retains existing
+settings; it does not impose a new 512 MiB ceiling.
+
+The pinned Connection always calls set_geometry **before** opening. A sole
+writable opener may thereby change a file before inspect_environment can
+observe it (libmdbx 0.13.12, mdbx.c:20280). For an existing writable path
+only, use the native read-only `mdbx_preopen_snapinfoT` metadata probe first
+and pass the saved settings back. This is not a second connection or DBI
+bootstrap. A short header during concurrent file creation gets eight bounded
+rechecks before failure, never permission to reinitialize. Provision all
+initializers with the same sizing and exclude file replacement and geometry
+changes during startup. Use a single environment owner per file per process.
+The post-open report comes from Connection inspection, not requested sizes.
 
 ### Scan limits
 
@@ -163,8 +180,12 @@ the source-only adapter target and header are absent.
 
 ### Lifecycle audit
 
-The pinned `Connection::cleanup()` rejects close with outstanding native handles;
-the adapter preserves that error and remains open. Read-only native commit
+An active transaction prevents retirement and leaves the adapter open.
+Otherwise retire intake and destroy the wrappers before disconnecting.
+Native busy with a live handle permits another disconnect, not new work.
+A final sync error after handle release is terminal: a second close cannot
+turn the original error into success. Only a fresh backend can reopen.
+Read-only native commit
 resets a handle and the wrapper destructor frees it; writable commit consumes
 the native handle, including terminal native errors. The adapter drops the
 wrapper and conservatively reports `Unknown` for a thrown commit acknowledgement.
@@ -174,7 +195,8 @@ than silently invoking native cleanup on the wrong thread. Close and backend
 destruction require external worker quiescence and must not race new transactions.
 Tests cover close rejection, owner-thread rollback after foreign-thread access
 rejection, read-only admission, snapshot readers and a joined writer, then reopen.
-Native I/O commit-error injection and process interruption remain unverified here.
+The lifecycle fixture injects commit and final flush errors and tests abrupt
+process exit around commit. It does not simulate disk or power failure.
 
 ## Rejected alternatives
 

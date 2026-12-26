@@ -34,13 +34,15 @@ struct Counts {
 
     bool prepared_once() const
     {
-        return connections == 1 && bootstraps == 1 && creations == 5
+        return connections == 1 && bootstraps == 1 && creations == 6
             && attachments == 6 && validations == 1;
     }
 };
 
 Counts counts;
 unsigned interrupt_at_creation = 0;
+bool fail_final_flush = false;
+bool busy_disconnect = false;
 std::string participant;
 std::string location;
 
@@ -63,6 +65,9 @@ void mdbx_test_checkpoint(const char* step)
 {
     const std::string_view event(step);
     if (event == "connected") ++counts.connections;
+    else if (event == "disconnect" && busy_disconnect) {
+        throw mdbxc::MdbxException("busy test handle", MDBX_BUSY);
+    }
     else if (event == "empty" && !participant.empty()) rendezvous();
     else if (event == "bootstrap") ++counts.bootstraps;
     else if (event == "created") {
@@ -79,7 +84,7 @@ namespace mdbxc::detail {
 
 void before_binding_publication_for_test() noexcept {}
 void before_binding_wait_for_test() noexcept {}
-int after_environment_close_for_test() noexcept { return MDBX_SUCCESS; }
+int after_environment_close_for_test() noexcept { return fail_final_flush ? MDBX_EIO : MDBX_SUCCESS; }
 
 } // namespace mdbxc::detail
 
@@ -98,6 +103,7 @@ void run_child(const std::string& command)
     config.path = location;
     if (command == ".a" || command == ".b") participant = command;
     auto opened = Backend::open(config);
+    if (!opened) std::cerr << command << ": " << opened.error().message << '\n';
     CHECK(opened);
     auto& backend = *opened.value();
     if (!participant.empty()) {
@@ -203,6 +209,78 @@ void lifecycle()
     std::filesystem::remove(location);
 }
 
+void geometry()
+{
+    Config config;
+    config.path = location + "-geometry";
+    constexpr std::uint64_t mib = 1024 * 1024;
+    imtg::MdbxGeometry small;
+    small.size_upper = 64 * mib;
+    small.growth_step = 4 * mib;
+    config.geometry = small;
+    auto opened = Backend::open(config);
+    CHECK(opened);
+    const auto initial = opened.value()->opening_geometry();
+    CHECK(initial.size_upper == small.size_upper && initial.page_size == small.page_size);
+    auto work = begin(*opened.value(), Mode::ReadWrite);
+    CHECK(work.transaction()->create_if_absent("sessions", "large", std::string(6 * mib, 'v')));
+    CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
+    CHECK(opened.value()->close());
+
+    config.geometry->size_upper = 32 * mib;
+    CHECK(!Backend::open(config));
+    config.geometry.reset();
+    auto grown = Backend::open(config);
+    CHECK(grown);
+    const auto actual = grown.value()->opening_geometry();
+    CHECK(actual.size_upper == initial.size_upper && actual.size_now > initial.size_now);
+    CHECK(actual.growth_step == initial.growth_step && actual.shrink_threshold == initial.shrink_threshold);
+    CHECK(grown.value()->close());
+    config.geometry = small;
+    config.read_only = true;
+    auto read = Backend::open(config);
+    CHECK(read && read.value()->opening_geometry().size_now == actual.size_now);
+    CHECK(read.value()->close());
+    std::filesystem::remove(config.path);
+
+    config.read_only = false;
+    config.geometry->size_now = 128 * mib;
+    CHECK(!Backend::open(config));
+    config.geometry = small;
+    config.geometry->page_size = 10000;
+    CHECK(!Backend::open(config));
+    CHECK(!std::filesystem::exists(config.path));
+    config.geometry.reset();
+    std::ofstream(config.path).put('x');
+    CHECK(!Backend::open(config));
+    CHECK(std::filesystem::file_size(config.path) == 1);
+    std::filesystem::remove(config.path);
+}
+
+void terminal_close()
+{
+    Config config;
+    config.path = location + "-terminal";
+    auto opened = Backend::open(config);
+    CHECK(opened);
+    auto& backend = *opened.value();
+    fail_final_flush = true;
+    const auto closed = backend.close();
+    fail_final_flush = false;
+    CHECK(!closed && !backend.is_open());
+    CHECK(!backend.begin_transaction(Mode::ReadOnly));
+    const auto again = backend.close();
+    CHECK(!again && again.error().code == closed.error().code);
+    auto reopened = Backend::open(config);
+    CHECK(reopened);
+    busy_disconnect = true;
+    CHECK(!reopened.value()->close() && !reopened.value()->is_open());
+    CHECK(!reopened.value()->begin_transaction(Mode::ReadWrite));
+    busy_disconnect = false;
+    CHECK(reopened.value()->close() && reopened.value()->close());
+    std::filesystem::remove(config.path);
+}
+
 void stale_binding()
 {
     mdbxc::Config config;
@@ -276,6 +354,8 @@ int main(int argc, char** argv)
             lifecycle();
             interrupted_setup();
             stale_binding();
+            terminal_close();
+            geometry();
         }
         return 0;
     } catch (const std::exception& error) {

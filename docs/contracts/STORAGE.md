@@ -251,6 +251,18 @@ inspectable but cannot admit transactions. The lifecycle test counts opens,
 table setup and transactions over 10,000 reads and concurrent snapshots.
 The process test coordinates two would-be creators, then checks abrupt exit
 before and after publication. This does not model power loss.
+
+The optional `MdbxStorageConfig::geometry` sets byte-aligned creation parameters
+and requires matching fixed parameters on reopen (not the initial size).
+`opening_geometry()` reports the effective startup snapshot. Do not change
+the file or its profile concurrently. No application may use a second
+environment owner for that file in the same process.
+
+Quiesce workers before closing. An active transaction refuses close without
+retiring the backend. After retirement, `is_open()` stays false even on
+disconnect failure. A busy native handle can be closed again after drain;
+failure after release is terminal. A successful close is idempotent.
+
 MDBX uses preopened KeyValueTable wrappers, one explicit native transaction
 and native read-your-writes. A watch validates the current transaction view;
 writer exclusion protects the original generation through publication. No

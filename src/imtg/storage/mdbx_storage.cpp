@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <exception>
+#include <filesystem>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -151,6 +153,76 @@ Error map_mdbx_error(int rc, const char* context)
     }
     return storage_error(code, std::string(context) + ": (" + std::to_string(rc)
                              + ") " + mdbx_strerror(rc));
+}
+
+bool same_profile(const MdbxGeometry& expected, const MdbxGeometry& actual) noexcept
+{
+    // size_now is a creation hint. A grown database must be reopenable.
+    return expected.size_lower == actual.size_lower && expected.size_upper == actual.size_upper
+        && expected.growth_step == actual.growth_step && expected.shrink_threshold == actual.shrink_threshold
+        && expected.page_size == actual.page_size;
+}
+
+bool valid_geometry(const MdbxGeometry& g) noexcept
+{
+    if (g.page_size < 16384 || g.page_size > 65536 || (g.page_size & (g.page_size - 1))) return false;
+    for (const auto bytes : {g.size_lower, g.size_now, g.size_upper, g.growth_step, g.shrink_threshold}) {
+        if (bytes >= static_cast<std::uint64_t>(INTPTR_MAX) || bytes % g.page_size) return false;
+    }
+    return g.size_lower >= 1024 * 1024 && g.size_lower <= g.size_now && g.size_now <= g.size_upper
+        && g.growth_step > 0 && g.growth_step <= g.size_upper && g.shrink_threshold <= g.size_upper;
+}
+
+Result<void> configure_geometry(const MdbxStorageConfig& config, mdbxc::Config& native)
+{
+    native.page_size = 16384; // Config's zero requests the native minimum (256).
+    auto profile = config.geometry;
+    if (profile && !valid_geometry(*profile)) {
+        return storage_error(ErrorCode::InvalidArgument, "invalid MDBX sizing profile");
+    }
+    if (config.read_only) return {};
+
+    // Connection always sets geometry before open. A sole writable opener
+    // could otherwise replace persistent sizing even with provider defaults.
+    // inspect_environment needs an open environment and would be too late.
+#if defined(__cpp_char8_t)
+    const std::filesystem::path path(std::u8string(config.path.begin(), config.path.end()));
+#else
+    const auto path = std::filesystem::u8path(config.path);
+#endif
+    if (std::filesystem::exists(path)) {
+        MDBX_envinfo snapshot{};
+        int rc = mdbx_preopen_snapinfoT(path.c_str(), &snapshot, sizeof(snapshot));
+        // A concurrent first opener can have created the file but not yet
+        // written its metadata. Never treat a short header as a new database.
+        for (int delay = 1; rc == MDBX_ENODATA && delay <= 128; delay *= 2) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+            rc = mdbx_preopen_snapinfoT(path.c_str(), &snapshot, sizeof(snapshot));
+        }
+        if (rc == MDBX_SUCCESS) {
+            const auto& g = snapshot.mi_geo;
+            const MdbxGeometry saved{g.lower, g.current, g.upper, g.grow, g.shrink, snapshot.mi_dxb_pagesize};
+            if (profile && !same_profile(*profile, saved)) {
+                return storage_error(ErrorCode::StorageSchemaFailure,
+                                     "requested MDBX geometry differs from the stored profile");
+            }
+            profile = saved;
+        } else if (rc != MDBX_ENOFILE || !std::filesystem::is_directory(path)) {
+            return map_mdbx_error(rc, "inspecting existing MDBX geometry");
+        }
+    }
+    if (profile) {
+        if (profile->size_upper >= static_cast<std::uint64_t>(INTPTR_MAX)) {
+            return storage_error(ErrorCode::StorageUnavailable, "MDBX map is not representable");
+        }
+        native.size_lower = static_cast<std::int64_t>(profile->size_lower);
+        native.size_now = static_cast<std::int64_t>(profile->size_now);
+        native.size_upper = static_cast<std::int64_t>(profile->size_upper);
+        native.growth_step = static_cast<std::int64_t>(profile->growth_step);
+        native.shrink_threshold = static_cast<std::int64_t>(profile->shrink_threshold);
+        native.page_size = profile->page_size;
+    }
+    return {};
 }
 
 Error map_exception(const std::exception& exception)
@@ -366,6 +438,7 @@ public:
         if (connection->inspect_environment(writer).catalog_entries != 0) return {};
         IMTG_MDBX_CHECKPOINT("bootstrap");
         Table::create_only(connection, physical_names.front(), writer, {{key, schema.value()}});
+        IMTG_MDBX_CHECKPOINT("created");
         for (std::size_t i = 1; i < physical_names.size(); ++i) {
             Table::create_only(connection, physical_names[i], writer);
             IMTG_MDBX_CHECKPOINT("created");
@@ -380,6 +453,7 @@ public:
         if (info.max_key_bytes <= key_prefix_size) {
             return storage_error(ErrorCode::StorageUnavailable, "invalid MDBX key-size limit");
         }
+        observed.size_now = info.current;
         max_logical_key_size = info.max_key_bytes - key_prefix_size;
         point_limits.max_key_bytes = info.max_key_bytes;
         point_limits.max_value_bytes = info.max_value_bytes;
@@ -432,13 +506,21 @@ public:
             native_config.read_only = config.read_only;
             native_config.no_subdir = config.no_subdir;
             native_config.sync_durable = config.sync_durable;
-            // Config's zero page size selects MDBX's minimum (256), not its OS default.
-            native_config.page_size = 16384;
+            const auto sizing = configure_geometry(config, native_config);
+            if (!sizing) return sizing.error();
+            if (!native_config.validate() || config.max_dbs > std::numeric_limits<std::uint32_t>::max()) {
+                return storage_error(ErrorCode::InvalidArgument, "invalid MDBX environment configuration");
+            }
             connection = mdbxc::Connection::create(native_config);
             IMTG_MDBX_CHECKPOINT("connected");
             const auto schema_id = encode_physical_key(internal_schema_namespace, schema_key);
             auto reader = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
-            if (!config.read_only && connection->inspect_environment(reader).catalog_entries == 0) {
+            const auto info = connection->inspect_environment(reader);
+            observed = {info.lower, info.current, info.upper, info.growth, info.shrink, info.page_size};
+            if (config.geometry && !same_profile(*config.geometry, observed)) {
+                return storage_error(ErrorCode::StorageSchemaFailure, "unexpected effective MDBX geometry");
+            }
+            if (!config.read_only && info.catalog_entries == 0) {
                 reader.commit();
                 IMTG_MDBX_CHECKPOINT("empty");
                 const auto created = create_profile(schema_id);
@@ -461,6 +543,9 @@ public:
 
     Result<void> close()
     {
+        if (terminal_close_error) {
+            return storage_error(ErrorCode::StorageUnavailable, "MDBX disconnect failed after release");
+        }
         if (!connection) {
             open = false;
             return Result<void>();
@@ -471,12 +556,15 @@ public:
         try {
             open = false;
             for (auto& table : tables) table.rows.reset();
+            IMTG_MDBX_CHECKPOINT("disconnect");
             connection->disconnect();
             connection.reset();
             return Result<void>();
         } catch (const std::exception& exception) {
+            terminal_close_error = !connection->is_connected();
             return map_exception(exception);
         } catch (...) {
+            terminal_close_error = !connection->is_connected();
             return storage_error(ErrorCode::StorageUnavailable,
                                  "MDBX environment close failed");
         }
@@ -491,6 +579,8 @@ public:
     StorageSchema stored_schema;
     std::size_t max_logical_key_size{};
     bool open = false;
+    bool terminal_close_error = false;
+    MdbxGeometry observed;
 };
 
 class MdbxStorageBackend::Impl::Transaction final : public ITransaction {
@@ -883,6 +973,11 @@ Result<void> MdbxStorageBackend::close()
 bool MdbxStorageBackend::is_open() const noexcept
 {
     return m_impl != nullptr && m_impl->open;
+}
+
+MdbxGeometry MdbxStorageBackend::opening_geometry() const noexcept
+{
+    return m_impl->observed;
 }
 
 Result<std::unique_ptr<ITransaction>> MdbxStorageBackend::begin_transaction(
