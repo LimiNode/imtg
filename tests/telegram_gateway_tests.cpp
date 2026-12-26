@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <stdexcept>
@@ -109,6 +110,75 @@ struct FakeTransport {
     }
 };
 
+struct CloseRouter {
+    CloseRouter(imtg::telegram::UpdateRouter& router, bool& released)
+        : router(router), released(released) {}
+    ~CloseRouter()
+    {
+        router.close();
+        released = true;
+    }
+    imtg::telegram::UpdateRouter& router;
+    bool& released;
+};
+
+struct MiddlewareProbe {
+    MiddlewareProbe(imtg::telegram::UpdateRouter& router, bool& armed, bool on_copy)
+        : router(router), armed(armed), on_copy(on_copy) {}
+    MiddlewareProbe(const MiddlewareProbe& other)
+        : router(other.router), armed(other.armed), on_copy(other.on_copy)
+    {
+        if (armed && on_copy) router.close();
+    }
+    ~MiddlewareProbe()
+    {
+        if (armed && !on_copy) router.close();
+    }
+    imtg::Result<void> operator()(const imtg::telegram::UpdateContext&) const { return {}; }
+    imtg::telegram::UpdateRouter& router;
+    bool& armed;
+    bool on_copy;
+};
+
+void registration_reentry(imtg::ActionRegistry& actions, std::string_view mode)
+{
+    bool armed = false;
+    bool released = false;
+    imtg::ReferenceRuntime runtime(actions, {}, {}, {}, test_runtime_config());
+    imtg::telegram::UpdateRouter router(runtime);
+    imtg::telegram::Route ordinary;
+    ordinary.handler = [](const auto&) { return imtg::Result<void>(); };
+    if (mode == "route_growth") {
+        // Grow past the tiny debug iterator-proxy size class on MSVC.
+        CHECK(router.add_route(ordinary));
+        CHECK(router.add_route(ordinary));
+        const auto prepare = [&router, &released] {
+            imtg::telegram::Route route;
+            route.handler = [owner = std::make_shared<CloseRouter>(router, released)](
+                                const auto&) { return imtg::Result<void>(); };
+            g_fail_allocation_after = 1; // Route allocation succeeds; vector growth fails.
+            return route;
+        };
+        bool caught = false;
+        try {
+            (void)router.add_route(prepare());
+        } catch (const std::bad_alloc&) {
+            caught = true;
+        }
+        g_fail_allocation_after = -1;
+        CHECK(caught && g_allocation_failed && released);
+        CHECK(!router.add_route(ordinary));
+    } else {
+        CHECK(mode == "middleware_copy" || mode == "middleware_destroy");
+        CHECK(router.add_middleware(MiddlewareProbe(router, armed, mode == "middleware_copy")));
+        armed = true;
+        CHECK(router.add_middleware(ordinary.handler));
+        armed = false;
+        CHECK(router.add_route(ordinary));
+    }
+    CHECK(runtime.shutdown());
+}
+
 void test_diagnostic_allocation_failure(imtg::ActionRegistry& actions)
 {
     std::mutex mutex;
@@ -169,6 +239,10 @@ int main(int argc, char** argv)
     imtg::ManualClock clock(imtg::ClockTime{std::chrono::seconds{1}});
     imtg::PlainTokenCodec codec;
     imtg::ActionRegistry actions(codec, clock);
+    if (argc == 2 && std::string_view(argv[1]) != "--diagnose-allocations") {
+        registration_reentry(actions, argv[1]);
+        return 0;
+    }
     std::mutex mutex;
     std::condition_variable condition;
     std::size_t handled = 0;

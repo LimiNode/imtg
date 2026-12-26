@@ -46,6 +46,7 @@ struct RuntimeConfig {
     std::size_t fail_worker_start_after = static_cast<std::size_t>(-1); ///< Test-only start failure.
     std::size_t fail_queue_insertion_on_submit = static_cast<std::size_t>(-1); ///< Test-only admission failure.
     bool fail_ready_requeue = false; ///< Test-only worker requeue failure.
+    std::size_t fail_ready_on_submit = static_cast<std::size_t>(-1); ///< Test-only ready publication failure.
 };
 
 /// \brief Telegram-free deterministic fake reconciler for reference-runtime tests.
@@ -213,6 +214,8 @@ public:
     /// \brief Submits an owned callback for FIFO processing under its conversation key.
     /// \param key Conversation serialization key.
     /// \param callback Callback whose captures own every value needed until execution.
+    /// \note User targets are retired outside the mailbox lock. A discarded
+    ///     task retires on a worker before the external shutdown join returns.
     /// \return Success or a bounded-admission, shutdown or runtime failure.
     [[nodiscard]] Result<void> submit_callback(ConversationKey key, CallbackTask callback);
     /// \brief Stops admission and requests workers to drain accepted tasks.
@@ -236,7 +239,8 @@ private:
     struct Task {
         ConversationKey key;
         std::string token;
-        CallbackTask callback;
+        // Moving a std::function can run user code and need not empty the source.
+        std::unique_ptr<CallbackTask> callback;
     };
     struct Mailbox {
         std::deque<Task> queue;
@@ -246,7 +250,6 @@ private:
     [[nodiscard]] Result<void> submit_task(Task task);
     void execute(Task task) noexcept;
     void report(const ConversationKey& key, const Error& error) const noexcept;
-    [[nodiscard]] bool is_worker_thread() const noexcept;
     void worker_loop() noexcept;
 
     ActionRegistry& m_actions;

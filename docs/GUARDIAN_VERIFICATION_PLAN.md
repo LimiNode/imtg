@@ -7,6 +7,12 @@ Post-merge [general](https://github.com/LimiNode/imtg/actions/runs/50616964053)
 and [adapter](https://github.com/LimiNode/imtg/actions/runs/50616964267)
 workflows passed 17/17 and 7/7 respectively. These runs cover the base only.
 
+The runtime prerequisite [#56](https://github.com/LimiNode/imtg/pull/56)
+merged at [d9d85436](https://github.com/LimiNode/imtg/commit/d9d854367ea41f66b6883d3bde33868698b99e82).
+Its post-merge [general](https://github.com/LimiNode/imtg/actions/runs/51935019090)
+and [adapter](https://github.com/LimiNode/imtg/actions/runs/51935019017)
+checks passed 17/17 and 7/7. This does not cover the polling changes.
+
 ## Delivery order
 
 1. **A — protocol and polling.** Typed, owned Telegram data, private bounded
