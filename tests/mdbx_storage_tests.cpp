@@ -2,8 +2,10 @@
 #include "imtg/reconciliation/outbox.hpp"
 
 #include "test_support.hpp"
+#include "mdbx_repository_workload.hpp"
 
 #include <mdbx.h>
+#include <mdbx_containers/KeyValueTable.hpp>
 
 #include <atomic>
 #include <array>
@@ -28,6 +30,9 @@ namespace allocation_failure {
 
 thread_local std::size_t remaining = (std::numeric_limits<std::size_t>::max)();
 thread_local bool triggered = false;
+thread_local bool measuring = false;
+thread_local std::size_t allocations = 0;
+thread_local std::size_t bytes = 0;
 
 bool fail_now(std::size_t size) noexcept
 {
@@ -54,6 +59,10 @@ bool fail_now(std::size_t size) noexcept
 
 void* operator new(std::size_t size)
 {
+    if (allocation_failure::measuring) {
+        ++allocation_failure::allocations;
+        allocation_failure::bytes += size;
+    }
     if (allocation_failure::fail_now(size)) {
 #if defined(_MSC_VER)
         if (allocation_diagnostic::enabled) {
@@ -139,6 +148,113 @@ imtg::UnitOfWork begin(imtg::IStorageBackend& backend,
     auto work = imtg::UnitOfWork::begin(backend, mode);
     CHECK(work);
     return std::move(work).value();
+}
+
+// Optional, non-gating comparison. Counts only C++ allocations on this thread.
+void measure_table_operations()
+{
+    const auto path = test_path("measure");
+    auto backend = open_backend(path);
+    const std::string payload(8192, 'v');
+    std::vector<std::string> keys;
+    for (unsigned i = 0; i != 256; ++i) keys.push_back("sample-" + std::to_string(i));
+    for (unsigned pass = 0; pass < 6; ++pass) {
+        auto work = begin(*backend);
+        auto& transaction = *work.transaction();
+        allocation_failure::allocations = allocation_failure::bytes = 0;
+        const auto start = std::chrono::steady_clock::now();
+        allocation_failure::measuring = true;
+        for (const auto& key : keys) {
+            CHECK(transaction.create_if_absent("sessions", key, payload));
+            CHECK(transaction.write("sessions", key, payload, 1));
+            CHECK(transaction.watch("sessions", key, 1));
+            const auto row = transaction.read("sessions", key);
+            CHECK(row && row.value() && row.value()->value == payload);
+        }
+        allocation_failure::measuring = false;
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        std::cout << "pass=" << pass << " us="
+                  << std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count()
+                  << " allocations=" << allocation_failure::allocations
+                  << " requested=" << allocation_failure::bytes << '\n';
+        work.rollback();
+    }
+    CHECK(backend->close());
+    std::filesystem::remove(path);
+}
+
+void test_table_bytes()
+{
+    const auto path = test_path("table-bytes");
+    const imtg::StorageSchema schema{0x01020304, {}};
+    const std::string key("a\0\xff", 3);
+    const std::string value("\xff\0b", 3);
+    const std::string prefix("\x01\x01", 2);
+    const std::string live("IMR1\x01\0\0\0\0\0\0\0\x01", 13);
+    {
+        auto backend = open_backend(path, schema);
+        auto work = begin(*backend);
+        CHECK(work.transaction()->create_if_absent("sessions", key, value));
+        CHECK(work.transaction()->create_if_absent("sessions", "gone", value));
+        CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
+        auto remove = begin(*backend);
+        CHECK(remove.transaction()->erase("sessions", "gone", 1));
+        CHECK(remove.commit().outcome == imtg::CommitOutcome::Committed);
+        CHECK(backend->close());
+    }
+    {
+        mdbxc::Config config;
+        config.pathname = path.string();
+        config.no_subdir = true;
+        config.page_size = 16384;
+        auto connection = mdbxc::Connection::create(config);
+        {
+            using Table = mdbxc::KeyValueTable<std::string, std::string>;
+            Table meta(connection, "meta", MDBX_DB_DEFAULTS);
+            Table sessions(connection, "sessions", MDBX_DB_DEFAULTS);
+            auto txn = connection->transaction(mdbxc::TransactionMode::WRITABLE);
+            CHECK(meta.find(std::string("\x01\0", 2) + "imtg/schema/v1", txn)
+                == std::string("IMS1\x01\x02\x03\x04\0\0\0\0\0", 13));
+            CHECK(sessions.find(prefix + key, txn) == live + value);
+            CHECK(sessions.find(prefix + "gone", txn)
+                == std::string("IMR1\0\0\0\0\0\0\0\0\x02", 13));
+            sessions.insert_or_assign(prefix + key + '\0', live + key, txn);
+            std::vector<std::string> keys;
+            CHECK(sessions.for_each_range(prefix + key, prefix + key + '\0',
+                [&keys](const std::string& entry, const std::string&) {
+                    keys.push_back(entry);
+                    return true;
+                }, txn));
+            CHECK(keys.size() == 2 && keys.front() == prefix + key && keys.back() == prefix + key + '\0');
+            sessions.insert_or_assign(prefix + "zz", std::string("IMR1\0\0\0\0\0\0\0\0\x02!", 14), txn);
+            txn.commit();
+        }
+        connection->disconnect();
+    }
+    {
+        auto backend = open_backend(path, schema, true);
+        CHECK(backend->validate_schema(schema));
+        auto work = begin(*backend, imtg::TransactionMode::ReadOnly);
+        const auto page = work.transaction()->scan("sessions", key, 1);
+        CHECK(page && page.value().size() == 1 && page.value()[0].key == key + '\0');
+        CHECK(page.value()[0].record.value == key && page.value()[0].record.revision == 1);
+        const auto corrupt = work.transaction()->scan("sessions", page.value()[0].key, 1);
+        CHECK(!corrupt && corrupt.error().code == imtg::ErrorCode::StorageSerializationFailure);
+        CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
+        CHECK(backend->close());
+    }
+    {
+        auto backend = open_backend(path, schema);
+        auto work = begin(*backend);
+        CHECK(work.transaction()->create_if_absent("outbox", "guard", "pending"));
+        CHECK(!work.transaction()->create_if_absent("sessions", "zz", "replacement"));
+        CHECK(work.transaction()->state() == imtg::TransactionState::RolledBack);
+        auto fresh = begin(*backend);
+        CHECK(!fresh.transaction()->read("outbox", "guard").value());
+        fresh.rollback();
+        CHECK(backend->close());
+    }
+    std::filesystem::remove(path);
 }
 
 void test_persistence_and_read_your_writes()
@@ -263,6 +379,9 @@ void test_allocation_failure_rolls_back_staging()
     const char* const operation_names[] = {
         "create_absent", "create_tombstone", "write_stored", "write_pending",
         "erase_stored", "erase_created", "erase_recreated"};
+    // Even undoing an uncommitted create must reach a recoverable allocation.
+    // Short keys and mapped IMR1 reads can now avoid allocating altogether.
+    const std::string target_key(96, 'k');
     const std::string payload(1024, 'x');
     for (const auto operation : {Operation::CreateAbsent, Operation::CreateTombstone,
                                 Operation::WriteStored, Operation::WritePending,
@@ -278,12 +397,12 @@ void test_allocation_failure_rolls_back_staging()
             || operation == Operation::EraseRecreated;
         if (stored || tombstone) {
             auto seed = begin(*backend);
-            CHECK(seed.transaction()->create_if_absent("sessions", "target", "original"));
+            CHECK(seed.transaction()->create_if_absent("sessions", target_key, "original"));
             CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
         }
         if (tombstone) {
             auto seed = begin(*backend);
-            CHECK(seed.transaction()->erase("sessions", "target", 1));
+            CHECK(seed.transaction()->erase("sessions", target_key, 1));
             CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
         }
         bool reached_success = false;
@@ -299,12 +418,12 @@ void test_allocation_failure_rolls_back_staging()
             CHECK(work.transaction()->create_if_absent("outbox", "must-rollback", "staged"));
             imtg::StorageRevision visible_revision = 1;
             if (operation == Operation::WritePending) {
-                CHECK(work.transaction()->write("sessions", "target", payload, 1));
+                CHECK(work.transaction()->write("sessions", target_key, payload, 1));
                 visible_revision = 2;
             } else if (operation == Operation::EraseCreated
                        || operation == Operation::EraseRecreated) {
                 const auto created = work.transaction()->create_if_absent(
-                    "sessions", "target", payload);
+                    "sessions", target_key, payload);
                 CHECK(created);
                 visible_revision = created.value();
             }
@@ -319,16 +438,16 @@ void test_allocation_failure_rolls_back_staging()
                     case Operation::CreateAbsent:
                     case Operation::CreateTombstone:
                         succeeded = static_cast<bool>(work.transaction()->create_if_absent(
-                            "sessions", "target", payload));
+                            "sessions", target_key, payload));
                         break;
                     case Operation::WriteStored:
                     case Operation::WritePending:
                         succeeded = static_cast<bool>(work.transaction()->write(
-                            "sessions", "target", payload, visible_revision));
+                            "sessions", target_key, payload, visible_revision));
                         break;
                     default:
                         succeeded = static_cast<bool>(work.transaction()->erase(
-                            "sessions", "target", visible_revision));
+                            "sessions", target_key, visible_revision));
                         break;
                     }
                 } catch (const std::bad_alloc&) {
@@ -345,19 +464,19 @@ void test_allocation_failure_rolls_back_staging()
             }
             CHECK(caught);
             CHECK(work.transaction()->state() == imtg::TransactionState::RolledBack);
-            const auto point = work.transaction()->read("sessions", "target");
+            const auto point = work.transaction()->read("sessions", target_key);
             CHECK(!point && point.error().code == imtg::ErrorCode::InvalidState);
             const auto page = work.transaction()->scan("sessions", {}, 10);
             CHECK(!page && page.error().code == imtg::ErrorCode::InvalidState);
             CHECK(work.commit().outcome == imtg::CommitOutcome::Failed);
             allocation_progress(operation_name, index, "verify");
             auto verify = begin(*backend, imtg::TransactionMode::ReadOnly);
-            const auto target = verify.transaction()->read("sessions", "target");
+            const auto target = verify.transaction()->read("sessions", target_key);
             CHECK(target && static_cast<bool>(target.value()) == stored);
             if (stored) {
                 CHECK(target.value()->value == "original" && target.value()->revision == 1);
             }
-            CHECK(verify.transaction()->watch("sessions", "target", stored ? 1 : tombstone ? 2 : 0));
+            CHECK(verify.transaction()->watch("sessions", target_key, stored ? 1 : tombstone ? 2 : 0));
             const auto prior = verify.transaction()->read("outbox", "must-rollback");
             CHECK(prior && !prior.value());
             const auto visible = verify.transaction()->scan("sessions", {}, 10);
@@ -495,6 +614,99 @@ void test_namespace_isolation_and_binary_pagination()
     std::filesystem::remove(path);
 }
 
+void test_physical_scan_budget()
+{
+    const auto path = test_path("physical");
+    imtg::MdbxStorageConfig config;
+    config.path = path.string();
+    config.scan_limits.max_records = 2;
+    {
+        auto opened = imtg::MdbxStorageBackend::open(config);
+        CHECK(opened);
+        auto& backend = *opened.value();
+        auto seed = begin(backend);
+        for (const auto* key : {"a", "b", "c", "d", "e"}) {
+            CHECK(seed.transaction()->create_if_absent("meta", key, "row"));
+        }
+        CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
+        auto remove = begin(backend);
+        for (const auto* key : {"a", "b", "d"}) CHECK(remove.transaction()->erase("meta", key, 1));
+        CHECK(remove.commit().outcome == imtg::CommitOutcome::Committed);
+
+        auto first = begin(backend);
+        const auto empty = first.transaction()->scan_page("meta", {}, 5);
+        CHECK(empty && empty.value().entries.empty() && empty.value().resume_after == "b");
+        const auto exhausted = first.transaction()->scan_page("meta", "b", 1);
+        CHECK(!exhausted && exhausted.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+        CHECK(first.transaction()->create_if_absent("sessions", "progress", *empty.value().resume_after));
+        CHECK(first.commit().outcome == imtg::CommitOutcome::Committed);
+
+        auto second = begin(backend);
+        const auto mixed = second.transaction()->scan_page("meta", "b", 5);
+        CHECK(mixed && mixed.value().entries.size() == 1 && mixed.value().entries.at(0).key == "c");
+        CHECK(mixed.value().resume_after == "d");
+        second.rollback();
+        auto third = begin(backend);
+        const auto last = third.transaction()->scan_page("meta", "d", 5);
+        CHECK(last && !last.value().resume_after && last.value().entries.at(0).key == "e");
+        third.rollback();
+        auto strict = begin(backend);
+        const auto truncated = strict.transaction()->scan("meta", "b", 5);
+        CHECK(!truncated && truncated.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+        strict.rollback();
+
+        auto cumulative = begin(backend);
+        CHECK(cumulative.transaction()->scan("meta", "b", 1).value().size() == 1);
+        CHECK(!cumulative.transaction()->scan("meta", "c", 1));
+        cumulative.rollback();
+
+        auto create = begin(backend);
+        for (const auto* space : {"render_intents", "outbox_effects"}) {
+            for (const auto* key : {"a", "b", "c"}) CHECK(create.transaction()->create_if_absent(space, key, "x"));
+        }
+        CHECK(create.commit().outcome == imtg::CommitOutcome::Committed);
+        auto erase = begin(backend);
+        for (const auto* space : {"render_intents", "outbox_effects"}) {
+            for (const auto* key : {"a", "b", "c"}) CHECK(erase.transaction()->erase(space, key, 1));
+        }
+        CHECK(erase.commit().outcome == imtg::CommitOutcome::Committed);
+        std::string intent_cursor;
+        std::string effect_cursor;
+        for (unsigned pass = 0; pass < 2; ++pass) {
+            auto intent_tx = begin(backend);
+            const auto intents = imtg::RenderIntentClaimRepository{}.claim_render_intents(
+                1, {}, std::chrono::seconds(1), intent_cursor, *intent_tx.transaction());
+            CHECK(intents && intents.value().claims.empty());
+            CHECK(intents.value().continuation.has_value() == (pass == 0));
+            intent_cursor = intents.value().continuation.value_or("");
+            intent_tx.rollback();
+            auto effect_tx = begin(backend);
+            const auto effects = imtg::OutboxRepository{}.claim_outbox_effects(
+                1, {}, std::chrono::seconds(1), effect_cursor, *effect_tx.transaction());
+            CHECK(effects && effects.value().effects.empty());
+            CHECK(effects.value().continuation.has_value() == (pass == 0));
+            effect_cursor = effects.value().continuation.value_or("");
+            effect_tx.rollback();
+        }
+        CHECK(backend.close());
+    }
+    for (unsigned i = 0; i < 4; ++i) {
+        config.scan_limits = {};
+        if (i == 0) config.scan_limits.max_probes = 1;
+        if (i == 1) config.scan_limits.max_bytes = 16;
+        if (i == 2) config.scan_limits.max_value_bytes = 13;
+        if (i == 3) config.scan_limits.max_key_bytes = 3;
+        auto opened = imtg::MdbxStorageBackend::open(config);
+        CHECK(opened);
+        auto read = begin(*opened.value());
+        const auto page = read.transaction()->scan("meta", i == 3 ? "aa" : "", 1);
+        CHECK(!page && page.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+        read.rollback();
+        CHECK(opened.value()->close());
+    }
+    std::filesystem::remove(path);
+}
+
 void test_public_meta_and_sparse_scans()
 {
     const auto path = test_path("meta-sparse");
@@ -528,8 +740,54 @@ void test_public_meta_and_sparse_scans()
         CHECK(backend->close());
         if (pass == 0) backend = open_backend(path);
     }
+    mdbxc::Config config;
+    config.pathname = path.string();
+    config.no_subdir = true;
+    config.read_only = true;
+    auto connection = mdbxc::Connection::create(config);
+    {
+        mdbxc::KeyValueTable<std::string, std::string> meta(connection, "meta", MDBX_DB_DEFAULTS);
+        auto txn = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
+        unsigned visited = 0;
+        CHECK(!meta.for_each_range("\x01\x01", "\x01\x02",
+            [&visited](const std::string&, const std::string& value) {
+                ++visited;
+                return value.at(4) == '\0';
+            }, txn));
+        CHECK(visited == 257); // 256 physical tombstones for a one-result scan.
+        txn.commit();
+    }
+    connection->disconnect();
     std::filesystem::remove(path);
 }
+
+#if defined(MDBXC_TEST_INJECT_TRANSACTION_COMMIT_FAILURE)
+// Enable the upstream seam for the entire test build, never for a single TU.
+void test_native_commit_error()
+{
+    const auto path = test_path("commit-error");
+    auto backend = open_backend(path);
+    auto result = backend->begin_transaction(imtg::TransactionMode::ReadWrite);
+    CHECK(result);
+    auto transaction = std::move(result).value();
+    CHECK(transaction->create_if_absent("sessions", "subject", "session"));
+    CHECK(transaction->create_if_absent("outbox", "action", "effect"));
+    mdbxc::detail::fail_next_transaction_commit_for_test(MDBX_MAP_FULL);
+    CHECK(transaction->commit().outcome == imtg::CommitOutcome::Unknown);
+    CHECK(transaction->state() == imtg::TransactionState::Unknown);
+    transaction->rollback();
+    CHECK(transaction->commit().outcome == imtg::CommitOutcome::Unknown);
+    CHECK(!transaction->read("sessions", "subject"));
+    auto fresh = begin(*backend);
+    // The test seam aborts before returning a native error. The caller must
+    // still inspect fresh state rather than treating a real error as rollback.
+    CHECK(!fresh.transaction()->read("sessions", "subject").value());
+    CHECK(!fresh.transaction()->read("outbox", "action").value());
+    fresh.rollback();
+    CHECK(backend->close());
+    std::filesystem::remove(path);
+}
+#endif
 
 void test_close_with_live_transactions()
 {
@@ -547,6 +805,35 @@ void test_close_with_live_transactions()
     CHECK(absent && !absent.value());
     CHECK(read.commit().outcome == imtg::CommitOutcome::Committed);
     CHECK(backend->close());
+    std::filesystem::remove(path);
+}
+
+void test_missing_meta_does_not_adopt_orphan_tables()
+{
+    const auto path = test_path("partial");
+    mdbxc::Config config;
+    config.pathname = path.string();
+    config.no_subdir = true;
+    config.page_size = 16384;
+    auto connection = mdbxc::Connection::create(config);
+    {
+        mdbxc::KeyValueTable<std::string, std::string> sessions(connection, "sessions", MDBX_CREATE);
+        sessions.insert_or_assign("orphan", "untouched");
+    }
+    connection->disconnect();
+    imtg::MdbxStorageConfig settings;
+    settings.path = path.string();
+    settings.schema = stable_schema();
+    for (int attempt = 0; attempt != 2; ++attempt) {
+        const auto rejected = imtg::MdbxStorageBackend::open(settings);
+        CHECK(!rejected && rejected.error().code == imtg::ErrorCode::StorageSchemaFailure);
+    }
+    connection = mdbxc::Connection::create(config);
+    {
+        mdbxc::KeyValueTable<std::string, std::string> sessions(connection, "sessions", MDBX_DB_DEFAULTS);
+        CHECK(sessions.find("orphan") == "untouched");
+    }
+    connection->disconnect();
     std::filesystem::remove(path);
 }
 
@@ -579,154 +866,12 @@ void test_repositories_tx1_tx2_delivery_and_reopen()
 {
     const auto path = test_path("repositories");
     auto backend = open_backend(path);
-    const imtg::ConversationKey conversation{imtg::BotId{7}, imtg::ChatId{42}, imtg::Chat{}};
-    const imtg::UpdateIdentity update{conversation.bot_id, 19};
-    const imtg::ClockTime now{std::chrono::seconds(100)};
-    imtg::SessionRepository sessions;
-    imtg::ProcessedUpdateRepository processed;
-    imtg::RenderIntentRepository intents;
-    imtg::RenderIntentClaimRepository claims;
-    imtg::DesiredGenerationRepository generations;
-    imtg::OutboxRepository outbox;
-    imtg::AppliedTargetRepository applied;
-    imtg::Fsm fsm;
-    CHECK(fsm.add_transition({"start", 1}, {"begin", 1}, {"ready", 1}));
-    imtg::SessionRecord initial;
-    initial.conversation = conversation;
-    initial.state = {"start", 1};
-    initial.screen = {"start", 1};
-    initial.created_at = now;
-    initial.last_transition_at = now;
-    {
-        imtg::AtomicUpdateProcessor processor(*backend, sessions, processed, intents);
-        const auto failed = processor.process(update, conversation, fsm,
-            imtg::FsmEvent{{"missing", 1}}, now, initial);
-        CHECK(failed.outcome == imtg::UpdateProcessOutcome::Failed);
-        auto read = begin(*backend, imtg::TransactionMode::ReadOnly);
-        const auto absent_session = sessions.load(conversation, *read.transaction());
-        const auto absent_marker = read.transaction()->read("processed_updates", update.encode());
-        const auto absent_intents = read.transaction()->scan("render_intents", {}, 10);
-        CHECK(absent_session && !absent_session.value());
-        CHECK(absent_marker && !absent_marker.value());
-        CHECK(absent_intents && absent_intents.value().empty());
-        CHECK(read.commit().outcome == imtg::CommitOutcome::Committed);
-    }
-    imtg::UpdateProcessResult tx1;
-    {
-        imtg::AtomicUpdateProcessor processor(*backend, sessions, processed, intents);
-        tx1 = processor.process(update, conversation, fsm,
-            imtg::FsmEvent{{"begin", 1}}, now, initial);
-        CHECK(tx1.outcome == imtg::UpdateProcessOutcome::Committed);
-        CHECK(tx1.session && tx1.render_intent);
-        CHECK(processor.process(update, conversation, fsm,
-            imtg::FsmEvent{{"begin", 1}}, now).outcome == imtg::UpdateProcessOutcome::Duplicate);
-    }
-    imtg::RenderIntentClaim intent_claim;
-    imtg::DesiredGeneration generation;
-    {
-        auto work = begin(*backend);
-        const auto marker = generations.ensure(conversation.encode(), *work.transaction());
-        const auto claimed = claims.claim_render_intents(
-            1, now, std::chrono::hours(1), {}, *work.transaction());
-        CHECK(marker && claimed && claimed.value().claims.size() == 1);
-        generation = marker.value();
-        intent_claim = claimed.value().claims.front();
-        CHECK(intent_claim.id == *tx1.render_intent);
-        CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
-    }
-    const auto target = imtg::make_logical_target_identity(conversation, "body");
-    CHECK(target);
-    imtg::ReconciliationInput input{*tx1.render_intent, target.value(), imtg::EffectKind::Edit,
-        "body", tx1.session->revision, 0, imtg::RenderPolicy::OnChange, 1, "ready payload"};
-    input.conversation = conversation;
-    input.session_revision = tx1.session->revision;
-    input.desired_generation = generation.value;
-    input.desired_generation_row_revision = generation.row_revision;
-    input.context = imtg::ReconciliationContext{
-        *tx1.render_intent, conversation, tx1.session->revision, tx1.session->revision,
-        generation.value, generation.row_revision, target.value(), imtg::EffectKind::Edit,
-        "body", 0, 0, imtg::RenderPolicy::OnChange,
-        intent_claim.claim_token, intent_claim.row_revision};
-    const auto plan = imtg::ReconciliationPlanner{}.build(input);
-    CHECK(plan && !plan.value().no_op);
-    {
-        imtg::AtomicReconciliation publisher(*backend, claims, outbox);
-        auto work = begin(*backend);
-        CHECK(publisher.stage(plan.value(), *tx1.render_intent, intent_claim.claim_token,
-                              intent_claim.row_revision, now, *work.transaction()));
-        work.rollback();
-        auto read = begin(*backend, imtg::TransactionMode::ReadOnly);
-        const auto absent = outbox.load(plan.value().effect.id, *read.transaction());
-        const auto unchanged = claims.inspect(*tx1.render_intent, now, *read.transaction());
-        CHECK(absent && !absent.value());
-        CHECK(unchanged && unchanged.value()
-              && unchanged.value()->state == imtg::RenderIntentLifecycleState::Claimed
-              && unchanged.value()->row_revision == intent_claim.row_revision);
-        CHECK(read.commit().outcome == imtg::CommitOutcome::Committed);
-        const auto published = publisher.publish(plan.value(), *tx1.render_intent,
-            intent_claim.claim_token, intent_claim.row_revision, now);
-        CHECK(published.outcome == imtg::ReconciliationOutcome::Planned && published.effect);
-    }
-    imtg::OutboxEffect admitted;
-    {
-        auto work = begin(*backend);
-        const auto claimed = outbox.claim_outbox_effects(
-            1, now, std::chrono::hours(1), {}, *work.transaction());
-        CHECK(claimed && claimed.value().effects.size() == 1);
-        const auto claim = claimed.value().effects.front();
-        CHECK(work.commit().outcome == imtg::CommitOutcome::Committed);
-        auto admission = begin(*backend);
-        const auto result = outbox.mark_dispatch_admitted(claim.id, claim.claim_token,
-            claim.revision, now, *admission.transaction());
-        CHECK(result);
-        admitted = result.value();
-        CHECK(admission.commit().outcome == imtg::CommitOutcome::Committed);
-    }
-    CHECK(backend->close());
-    backend = open_backend(path);
-    {
-        auto read = begin(*backend);
-        const auto session = sessions.load(conversation, *read.transaction());
-        const auto intent = intents.load(*tx1.render_intent, *read.transaction());
-        const auto claim = claims.inspect(*tx1.render_intent, now, *read.transaction());
-        const auto marker = generations.load(conversation.encode(), *read.transaction());
-        const auto effect = outbox.load(admitted.id, *read.transaction());
-        const auto owner = read.transaction()->read("outbox_dispatch_targets", target.value());
-        CHECK(session && session.value() && session.value()->state.name == "ready"
-              && session.value()->revision == tx1.session->revision);
-        CHECK(intent && intent.value() && intent.value()->id == *tx1.render_intent);
-        CHECK(claim && claim.value() && claim.value()->state == imtg::RenderIntentLifecycleState::Planned
-              && claim.value()->claim_token == intent_claim.claim_token);
-        CHECK(marker && marker.value().value == generation.value
-              && marker.value().row_revision == generation.row_revision);
-        CHECK(effect && effect.value() && effect.value()->state == imtg::OutboxEffectState::DispatchAdmitted
-              && effect.value()->payload == "ready payload"
-              && effect.value()->revision == admitted.revision);
-        CHECK(owner && owner.value() && owner.value()->value.substr(0, 3) == "DT1");
-        CHECK(owner.value()->value.find(admitted.id.value) != std::string::npos);
-        const auto duplicate = processed.record_if_new(update, *read.transaction());
-        CHECK(duplicate && !duplicate.value());
-        const auto acknowledged = outbox.acknowledge_success(admitted.id, admitted.claim_token,
-            admitted.revision, now, "telegram-message-42", applied, *read.transaction());
-        CHECK(acknowledged && acknowledged.value().state == imtg::OutboxEffectState::Succeeded);
-        CHECK(read.commit().outcome == imtg::CommitOutcome::Committed);
-    }
-    CHECK(backend->close());
-    backend = open_backend(path);
-    {
-        auto read = begin(*backend, imtg::TransactionMode::ReadOnly);
-        const auto effect = outbox.load(admitted.id, *read.transaction());
-        const auto confirmed = applied.load(target.value(), *read.transaction());
-        const auto owner = read.transaction()->read("outbox_dispatch_targets", target.value());
-        CHECK(effect && effect.value() && effect.value()->state == imtg::OutboxEffectState::Succeeded);
-        CHECK(confirmed && confirmed.value()
-              && confirmed.value()->confirmed_applied_revision == tx1.session->revision
-              && confirmed.value()->physical_identity == "telegram-message-42"
-              && confirmed.value()->last_confirmed_effect == admitted.id);
-        CHECK(owner && owner.value() && owner.value()->revision == 2);
-        CHECK(owner.value()->value == std::string("DT1") + std::string(16, '\0'));
-        CHECK(read.commit().outcome == imtg::CommitOutcome::Committed);
-    }
+    mdbx_repository_workload(backend,
+        [](auto& db, auto... args) { return begin(db, args...); },
+        [&] {
+            CHECK(backend->close());
+            backend = open_backend(path);
+        });
     CHECK(backend->close());
     std::filesystem::remove(path);
 }
@@ -755,6 +900,14 @@ int main(int argc, char** argv)
     (void)argv;
 #endif
     try {
+        if (argc == 2 && std::string_view(argv[1]) == "--measure") {
+            measure_table_operations();
+            return 0;
+        }
+        run_test("table_bytes", test_table_bytes);
+#if defined(MDBXC_TEST_INJECT_TRANSACTION_COMMIT_FAILURE)
+        run_test("native_commit_error", test_native_commit_error);
+#endif
         run_test("persistence_and_read_your_writes", test_persistence_and_read_your_writes);
         run_test("snapshot_and_atomic_records", test_snapshot_and_atomic_records);
         run_test("tombstones_cas_and_scans", test_tombstones_cas_and_scans);
@@ -762,8 +915,10 @@ int main(int argc, char** argv)
         run_test("schema_gate_and_read_only", test_schema_gate_and_read_only);
         run_test("thread_ownership", test_thread_ownership);
         run_test("namespace_isolation_and_binary_pagination", test_namespace_isolation_and_binary_pagination);
+        run_test("physical_scan_budget", test_physical_scan_budget);
         run_test("public_meta_and_sparse_scans", test_public_meta_and_sparse_scans);
         run_test("close_with_live_transactions", test_close_with_live_transactions);
+        run_test("missing_meta", test_missing_meta_does_not_adopt_orphan_tables);
         run_test("unprefixed_draft_is_rejected", test_unprefixed_draft_is_rejected);
         run_test("repositories_tx1_tx2_delivery_and_reopen", test_repositories_tx1_tx2_delivery_and_reopen);
         return 0;

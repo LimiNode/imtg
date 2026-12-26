@@ -3,21 +3,49 @@
 
 #include "storage.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace imtg {
 
+/// \brief Physical budget shared across all scans in one MDBX transaction.
+/// All bounds are positive. Byte sizes include physical prefixes and IMR1 headers.
+/// Point reads are independent, so a caller can persist a maintenance cursor.
+struct MdbxScanLimits {
+    std::size_t max_key_bytes = 65536; ///< Maximum encoded key size, also subject to the DB limit.
+    std::size_t max_value_bytes = 64 * 1024 * 1024; ///< Maximum encoded value size.
+    std::size_t max_records = 16384; ///< Physical rows including tombstones.
+    std::size_t max_bytes = 128 * 1024 * 1024; ///< Total admitted key and value bytes.
+    std::size_t max_probes = 32768; ///< Cursor steps including misses and end checks.
+};
+
+/// \brief Creation geometry in bytes, or effective geometry reported at open.
+/// For an explicit profile set size_upper to a positive bound. All sizes must
+/// be page aligned. An existing database retains its geometry: size_now is a
+/// creation hint, and incompatible fixed parameters reject the open.
+struct MdbxGeometry {
+    std::uint64_t size_lower = 1024 * 1024; ///< Lower bound for the database file.
+    std::uint64_t size_now = 1024 * 1024; ///< Initial size or observed current size.
+    std::uint64_t size_upper = 0; ///< Required mapping ceiling for an explicit profile.
+    std::uint64_t growth_step = 16 * 1024 * 1024; ///< File growth increment.
+    std::uint64_t shrink_threshold = 0; ///< Zero disables automatic shrinking for new stores.
+    std::uint32_t page_size = 16384; ///< Explicit data page size for the imtg profile.
+};
+
 /// \brief Configuration used when opening the optional MDBX storage adapter.
 struct MdbxStorageConfig {
     std::string path; ///< MDBX file or directory path.
-    StorageSchema schema{1, {}}; ///< Schema written when the store is created.
+    StorageSchema schema{1, {}}; ///< Exact expected IMS1 profile, also seeded on first creation.
     std::int64_t max_dbs = 8; ///< Named-DBI capacity, including reserved headroom.
     std::int64_t max_readers = 0; ///< MDBX reader slots; zero selects the MDBX default.
     bool read_only = false; ///< Opens an existing environment without writes.
     bool no_subdir = true; ///< Stores the environment in one file when true.
     bool sync_durable = true; ///< Requests durable MDBX commits when true.
+    MdbxScanLimits scan_limits; ///< Cumulative physical limits per transaction.
+    std::optional<MdbxGeometry> geometry; ///< Unset preserves existing sizing or uses the native default.
 };
 
 /// \brief Persistent MDBX implementation of the backend-neutral storage protocol.
@@ -28,9 +56,10 @@ struct MdbxStorageConfig {
 /// The six physical DBIs are `meta`, `sessions`, `processed_updates`,
 /// `render_intents`, `outbox`, and `event_journal`. Logical dispatch-target and
 /// applied-target records share the bounded `outbox` DBI through key prefixes.
-/// Public keys are prefixed by format/namespace bytes. New stores use 16 KiB
+/// Public keys are prefixed by format/namespace bytes. New stores default to 16 KiB
 /// pages; oversized keys return `StorageRecordTooLarge` before a native lookup.
-/// Scan limits bound returned records, not physical tombstone examination.
+/// scan() never returns partial results on physical exhaustion. Use scan_page()
+/// to advance across a budget stop, including pages containing only tombstones.
 /// An exception from `create_if_absent`, `write`, or `erase` after writable-state
 /// admission rolls back the entire transaction before propagating. Subsequent
 /// reads, scans and commit reject it.
@@ -42,7 +71,9 @@ struct MdbxStorageConfig {
 /// workers and must not race transaction creation or backend observations.
 class MdbxStorageBackend final : public IStorageBackend {
 public:
-    /// \brief Opens or creates an MDBX environment.
+    /// \brief Prepares the environment and all six tables once before intake.
+    /// Only an empty catalog may be initialized. A partial profile, incompatible
+    /// table or mismatched schema fails without attempting repair.
     /// \param config Environment path, schema and MDBX lifecycle settings.
     /// \return An opened backend or a typed storage error.
     [[nodiscard]] static Result<std::unique_ptr<MdbxStorageBackend>> open(
@@ -56,12 +87,19 @@ public:
     MdbxStorageBackend& operator=(MdbxStorageBackend&&) = delete;
 
     /// \brief Closes the environment after all transactions have ended.
-    /// \return Success, or `StorageUnavailable` when MDBX still has handles.
+    /// \return Active transactions refuse close without changing intake. Once
+    /// retirement starts, intake stays closed. Retry a busy disconnect after
+    /// drain. A final flush error remains observable on every subsequent close;
+    /// success is idempotent. Reopen through open() with fresh bindings.
     [[nodiscard]] Result<void> close();
 
-    /// \brief Reports whether the MDBX environment is open.
-    /// \return `true` until `close()` succeeds.
+    /// \brief Reports whether the backend still has a prepared table set.
+    /// \return False once retirement begins, even if disconnect fails.
     [[nodiscard]] bool is_open() const noexcept;
+
+    /// \brief Returns the effective snapshot at startup, not current live file usage.
+    /// \return Native byte limits and page size observed before intake.
+    [[nodiscard]] MdbxGeometry opening_geometry() const noexcept;
 
     /// \copydoc IStorageBackend::begin_transaction
     [[nodiscard]] Result<std::unique_ptr<ITransaction>> begin_transaction(

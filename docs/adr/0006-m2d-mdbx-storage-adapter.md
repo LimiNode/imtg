@@ -8,7 +8,7 @@
 M2d-a adds `imtg_mdbx` behind `IMTG_BUILD_MDBX`. The public header
 `imtg/storage/mdbx_storage.hpp` contains no MDBX types. The implementation uses
 the pinned `LimiNode/mdbx-containers` submodule at
-`4ab32b5eab3cdfce95d1a6c0f05f566019793ec4` and its flat sibling
+`b0c5aa0baab5291cef8fbe67cc7e47f93b316033` (qualification snapshot) and its flat sibling
 `erthink/libmdbx` at `5315e9905b525a0a183b76fc787317c51076f944` (libmdbx
 v0.13.12, Apache-2.0). The dependency is provided as a CMake target; no
 configure-time FetchContent download is allowed.
@@ -70,7 +70,7 @@ The internal schema key is `01 00 || "imtg/schema/v1"` in `meta`, and public met
 keys always use `01 01`. Public `scan("meta")` therefore never decodes an `IMS1`
 record, even if the public key is also `imtg/schema/v1`.
 
-New environments use 16 KiB pages explicitly. The pinned wrapper passes a zero
+New environments default to explicit 16 KiB pages. The pinned wrapper passes a zero
 page size to native geometry as the minimum 256 bytes, not the OS default;
 that would reject ordinary outbox effect identities. The adapter queries the
 actual native maximum key size and rejects logical keys exceeding that maximum
@@ -79,18 +79,35 @@ No existing environment is resized silently. Stores from the earlier unprefixed
 unreleased draft are rejected with `StorageSchemaFailure`; there is no automatic
 migration or claim of compatibility with that draft format.
 
+A deployment can supply an aligned `MdbxGeometry` with 16, 32 or 64 KiB pages.
+Creation passes the six byte parameters to `mdbxc::Config`. The current size is
+a creation hint, not a limit on an already grown file. An explicit profile
+must match the effective fixed parameters. An unset profile retains existing
+settings; it does not impose a new 512 MiB ceiling.
+
+The pinned Connection always calls set_geometry **before** opening. A sole
+writable opener may thereby change a file before inspect_environment can
+observe it (libmdbx 0.13.12, mdbx.c:20280). For an existing writable path
+only, use the native read-only `mdbx_preopen_snapinfoT` metadata probe first
+and pass the saved settings back. This is not a second connection or DBI
+bootstrap. A short header during concurrent file creation gets eight bounded
+rechecks before failure, never permission to reinitialize. Provision all
+initializers with the same sizing and exclude file replacement and geometry
+changes during startup. Use a single environment owner per file per process.
+The post-open report comes from Connection inspection, not requested sizes.
+
 ### Scan limits
 
 Scans seek to the requested namespace prefix plus the exclusive logical
 continuation, stop at the namespace boundary and return unprefixed logical keys.
-They return at most 4096 visible records per call. Tombstones retain their
-namespace-scoped revisions and are skipped, but **physical cursor examinations
-are not bounded** by the result limit. The sparse regression exercises 256
-committed tombstones followed by one visible row. Returning an empty page early
-would incorrectly signal exhaustion to current callers. M2d-b/M2e must first
-extend the cursor contract with a separate physical-progress continuation and
-exhaustion indicator before imposing a physical examination budget. No due-index
-or compaction framework is added here.
+They return at most 4096 visible records per call. One upstream ReadBudget
+per transaction bounds all scans, including tombstone rows and end probes.
+Use scan_prefix for the first page and exclusive scan_from afterwards;
+a continuation seek can charge the first adjacent namespace row but must
+not return it. For progress across sparse ranges use the explicit
+[scan_page contract](../contracts/STORAGE.md). No hidden page loop resets
+a physical limit. A strict scan fails instead of reporting premature EOF.
+The budgets bound physical traversal, not file growth or history retention.
 
 ## Record and transaction mapping
 
@@ -114,6 +131,37 @@ transaction before publication can be inferred, so they map conservatively to
 `Unknown` and are never retried blindly. Crash injection and post-reopen
 Unknown classification remain M2e work.
 
+## D2: table ownership and staging
+
+The pinned KeyValueTable string specialization preserves byte spans, not
+length-prefixed strings. Keep one wrapper per physical table and one short
+reader/writer lock per wrapper. Strict string with_bytes, scan_prefix,
+scan_from and store_bytes may overlap under a shared lock; undoing a virgin
+create uses erase under an exclusive lock. Writer admission occurs outside
+these locks. The mapped callbacks only inspect IMR1 or copy requested bytes;
+they do not call user code, reenter the provider or retain views. Construct
+before intake and release before disconnect.
+An active native transaction prevents close, including after an unsuccessful
+close attempt. No application callback or commit runs under the table mutex.
+
+Use one connection per logical environment, not one per repository. Only an
+empty catalog permits setup. Recheck that precondition in the writer, then
+use `create_only` to seed IMS1 and create all tables in the same commit.
+If another process won, do not create or repair anything. In one reader,
+inspect flags, use `open_existing` to verify built-in order and attach each
+table, and compare the decoded schema against the configured profile. No
+ordinary first bind or sync capture is used, so strict-first evidence suffices.
+Hold no transaction while awaiting external work. Never publish an incomplete
+table set or reuse one after disconnect.
+
+MDBX serializes writers before their first read. A watch compares against the
+current native view including staged mutations; a second writer cannot alter
+the watched baseline before commit. A read-only watch checks its stable snapshot.
+No deferred dependency map is required. The only per-mutated-key metadata is
+the original generation and whether it was visible. The current candidate is
+already in IMR1. Create followed by erase restores the original tombstone or
+removes the virgin key, so another create still advances only once.
+
 ## Consequences
 
 Core builds and installs without MDBX. The optional adapter and its header are
@@ -132,8 +180,12 @@ the source-only adapter target and header are absent.
 
 ### Lifecycle audit
 
-The pinned `Connection::cleanup()` rejects close with outstanding native handles;
-the adapter preserves that error and remains open. Read-only native commit
+An active transaction prevents retirement and leaves the adapter open.
+Otherwise retire intake and destroy the wrappers before disconnecting.
+Native busy with a live handle permits another disconnect, not new work.
+A final sync error after handle release is terminal: a second close cannot
+turn the original error into success. Only a fresh backend can reopen.
+Read-only native commit
 resets a handle and the wrapper destructor frees it; writable commit consumes
 the native handle, including terminal native errors. The adapter drops the
 wrapper and conservatively reports `Unknown` for a thrown commit acknowledgement.
@@ -143,7 +195,8 @@ than silently invoking native cleanup on the wrong thread. Close and backend
 destruction require external worker quiescence and must not race new transactions.
 Tests cover close rejection, owner-thread rollback after foreign-thread access
 rejection, read-only admission, snapshot readers and a joined writer, then reopen.
-Native I/O commit-error injection and process interruption remain unverified here.
+The lifecycle fixture injects commit and final flush errors and tests abrupt
+process exit around commit. It does not simulate disk or power failure.
 
 ## Rejected alternatives
 

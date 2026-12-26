@@ -35,6 +35,14 @@ existing-target reuse.
 The optional adapter is tested with a local persistence/reopen consumer; its
 installed-package export remains a later M2d-b boundary.
 
+D2 requires the strict setup, mapped read and environment-generation APIs
+from the [exact qualification snapshot](../../external/README.md). The CMake
+project version is not proof of a release. Rebuild all consumers together:
+the layouts of `Config`, `TableInfo`, `EnvironmentInfo` and table bindings
+changed. Do not mix earlier headers with newly built objects. Before switching
+to a tag, verify the resolved commit, native gitlink, API, CI and compatibility
+suite again; no automatic tracking of an upstream branch.
+
 The optional `IMTG_BUILD_TELEGRAM_TRANSPORT` and `IMTG_BUILD_MODERATION`
 targets use nlohmann/json privately for the wire and GM1 storage codecs
 at `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee`, the JSON gitlink used by

@@ -248,6 +248,40 @@ are specified in [the MDBX ADR](../adr/0006-m2d-mdbx-storage-adapter.md).
 Public meta keys cannot reach internal schema metadata. Real session, processed
 update, intent, generation, claim, effect, DT1 and applied-target repositories
 are exercised together through TX1/TX2, rollback and normal close/reopen.
-MDBX scan limits bound returned visible records, not tombstone examinations.
-Physical-work budgeting requires a separate progress/exhaustion cursor contract;
-the current API must not truncate a sparse page and falsely signal exhaustion.
+Publish one backend per environment after strict setup. Keep it alive across
+repositories and drain workers before releasing it. On reopen supply the exact
+IMS1 schema, including migration state. A matching non-stable profile is
+inspectable but cannot admit transactions. The lifecycle test counts opens,
+table setup and transactions over 10,000 reads and concurrent snapshots.
+The process test coordinates two would-be creators, then checks abrupt exit
+before and after publication. This does not model power loss.
+
+The optional `MdbxStorageConfig::geometry` sets byte-aligned creation parameters
+and requires matching fixed parameters on reopen (not the initial size).
+`opening_geometry()` reports the effective startup snapshot. Do not change
+the file or its profile concurrently. No application may use a second
+environment owner for that file in the same process.
+
+Quiesce workers before closing. An active transaction refuses close without
+retiring the backend. After retirement, `is_open()` stays false even on
+disconnect failure. A busy native handle can be closed again after drain;
+failure after release is terminal. A successful close is idempotent.
+
+MDBX uses preopened KeyValueTable wrappers, one explicit native transaction
+and native read-your-writes. A watch validates the current transaction view;
+writer exclusion protects the original generation through publication. No
+second copy of staged values or separate watch log is required. The optimistic
+in-memory backend still checks its dependencies at publication.
+
+MDBX shares one physical scan budget across the transaction's namespaces and
+pages. It charges key/value bytes, records (including tombstones) and probes,
+including failed seeks. Independent point reads permit saving progress.
+`scan()` returns `StorageReadLimitExceeded` rather than a partial result.
+`scan_page()` can instead return a non-empty `resume_after` key, even with no
+visible rows. Consume the entire page before advancing strictly past that
+key in a **new** transaction. If only a prefix was consumed, resume after the
+last consumed visible key instead. Without `resume_after`, only a short page
+means exhaustion. A new transaction does not preserve the old snapshot.
+No progress under a physical limit is a typed error, not EOF; investigate
+the configured limits and row size before retrying. Backends without
+physical budgeting can implement just the complete-page `scan()` contract.
