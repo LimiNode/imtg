@@ -44,7 +44,8 @@ add_executable(imtg_callback_capture_lifetime_tests callback_capture_lifetime_te
 target_link_libraries(imtg_callback_capture_lifetime_tests PRIVATE imtg::core)
 foreach(scenario IN ITEMS reset close reset_quiescence close_quiescence
         reset_self_wait close_self_wait unregister action_in_flight
-        subscribe_entry_failure subscribe_vector_failure register_allocation_sweep)
+        subscribe_entry_failure subscribe_vector_failure register_allocation_sweep
+        runtime_rollback runtime_discard runtime_self_join)
     add_test(NAME imtg_capture_${scenario}
         COMMAND imtg_callback_capture_lifetime_tests ${scenario})
     set_tests_properties(imtg_capture_${scenario} PROPERTIES TIMEOUT 10)
@@ -67,6 +68,10 @@ if(IMTG_BUILD_TELEGRAM)
     endif()
     add_test(NAME imtg_telegram_gateway_tests COMMAND imtg_telegram_gateway_tests)
     set_tests_properties(imtg_telegram_gateway_tests PROPERTIES TIMEOUT 30)
+    foreach(scenario IN ITEMS route_growth middleware_copy middleware_destroy)
+        add_test(NAME imtg_capture_${scenario} COMMAND imtg_telegram_gateway_tests ${scenario})
+        set_tests_properties(imtg_capture_${scenario} PROPERTIES TIMEOUT 10)
+    endforeach()
 endif()
 if(IMTG_BUILD_TELEGRAM_TRANSPORT)
     add_executable(imtg_telegram_transport_tests telegram_transport_tests.cpp)
@@ -185,6 +190,9 @@ endif()
 if(IMTG_BUILD_MDBX)
     add_executable(imtg_mdbx_storage_tests mdbx_storage_tests.cpp)
     target_link_libraries(imtg_mdbx_storage_tests PRIVATE imtg::mdbx)
+    if(WIN32)
+        target_compile_definitions(imtg_mdbx_storage_tests PRIVATE NOMINMAX)
+    endif()
     set_target_properties(imtg_mdbx_storage_tests PROPERTIES
         CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
     if(MINGW)
@@ -201,6 +209,20 @@ if(IMTG_BUILD_MDBX)
     endif()
     add_test(NAME imtg_mdbx_storage_tests COMMAND imtg_mdbx_storage_tests)
     set_tests_properties(imtg_mdbx_storage_tests PROPERTIES TIMEOUT 180)
+    # Keep upstream fault hooks consistent across all translation units of a
+    # separate executable. Neither imtg_mdbx nor its consumers enable them.
+    add_executable(imtg_mdbx_lifecycle_tests mdbx_lifecycle_tests.cpp
+        "${PROJECT_SOURCE_DIR}/src/imtg/storage/mdbx_storage.cpp")
+    target_link_libraries(imtg_mdbx_lifecycle_tests PRIVATE imtg::core mdbx_containers::mdbx_containers)
+    target_compile_definitions(imtg_mdbx_lifecycle_tests PRIVATE IMTG_TEST_MDBX_LIFECYCLE
+        MDBXC_TEST_BINDING_CHECKPOINTS MDBXC_TEST_INJECT_TRANSACTION_COMMIT_FAILURE NOMINMAX)
+    set_target_properties(imtg_mdbx_lifecycle_tests PROPERTIES
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
+    add_test(NAME imtg_mdbx_lifecycle_tests COMMAND imtg_mdbx_lifecycle_tests)
+    add_test(NAME imtg_mdbx_process_tests COMMAND ${CMAKE_COMMAND}
+        "-DPROBE=$<TARGET_FILE:imtg_mdbx_lifecycle_tests>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/mdbx_process_tests.cmake")
+    set_tests_properties(imtg_mdbx_lifecycle_tests imtg_mdbx_process_tests PROPERTIES TIMEOUT 180)
     add_test(NAME imtg_mdbx_Embedding
         COMMAND ${CMAKE_COMMAND}
             -DIMTG_SOURCE_DIR=${PROJECT_SOURCE_DIR}

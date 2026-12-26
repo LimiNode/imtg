@@ -71,7 +71,7 @@ server, webhook or new upstream transaction API belongs to this corrective.
 
 ## MDBX decision (supersedes the earlier upstream proposal)
 
-Pinned `mdbx-containers@4ab32b5eab3cdfce95d1a6c0f05f566019793ec4` already
+The original `mdbx-containers@4ab32b5eab3cdfce95d1a6c0f05f566019793ec4` already
 supports explicit/shared `Transaction`, commit/rollback, `KeyValueTable` CRUD
 and stoppable ranges, and `MetadataTable`. No new transaction-binding, generic
 CAS or versioned-record upstream API is a prerequisite.
@@ -88,9 +88,9 @@ namespace/DBI mapping, key bounds, IMR1/IMS1 codecs and error/Unknown mapping.
 Keep existing IMS1 bytes through ordinary KeyValueTable unless a separately
 reviewed migration chooses MetadataTable's tagged format. Logical-sync
 VersionedKeyValueTable has different semantics and is not a replacement for
-local expected-revision checks. A narrow bootstrap helper for atomic schema/DBI
-initialization may remain; duplicate native CRUD/cursor implementations should
-not. Optimize SessionRepository's repeated serialization only after choosing a
+local expected-revision checks. The [D2 qualification snapshot](research/mdbx-table-reuse.md)
+also supplies atomic schema setup and strict attachment. It supersedes the
+native bootstrap exception. Optimize SessionRepository's repeated serialization only after choosing a
 compatible policy for the diagnostic payload revision.
 
 New upstream work requires a concrete operation the pinned API cannot express.

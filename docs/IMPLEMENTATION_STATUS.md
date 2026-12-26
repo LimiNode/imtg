@@ -1,5 +1,13 @@
 # Implementation status
 
+PR #56 merged into `main` at `d9d854367ea41f66b6883d3bde33868698b99e82`.
+The F-07 corrective retires rejected and discarded runtime callbacks outside
+the mailbox lock, isolates worker self-join detection from coordinator joins,
+and freezes the Telegram middleware list without copying user targets under
+the registration lock. Isolated CTest cases cover ready rollback, fail-stop,
+concurrent shutdown, route growth and middleware copy/destruction. This is a
+local lifecycle guarantee, not a durable delivery receipt.
+
 PR #52 merged into `main` at `14db35ab78f936de97519841d1586bd26afd1722`.
 Its tree matches reviewed HEAD `5fa9d55ebee9d4bc8c7a48dcdd78cd4c8d4413f8`.
 The [guardian plan](GUARDIAN_VERIFICATION_PLAN.md) records post-merge CI
@@ -99,8 +107,9 @@ modules. This note describes the isolated validation tree, not merged `main`.
 
 The optional M3a router and M3b-a transport including the Kurlyk adapter
 were integrated via #52. Integration is not a release or live acceptance.
-The guardian protocol adds bounded long polling and typed headless updates
-in a separate Draft; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
+PR #53 merged the Guardian protocol into `main` at
+`b4111a6aaf7d3ce4b73b5b416e2a23a7d3ae5d47`. It adds bounded long polling
+and typed headless updates; see the [coverage table](contracts/GUARDIAN_PROTOCOL.md).
 Its F-08 corrective isolates unsupported or malformed records without implicit
 ACK, halves oversized batches down to one and requires explicit owner recovery.
 Topic selection, departure messages and finite ban timestamps are supported.
@@ -143,9 +152,22 @@ evidence are independently reviewed.
 The M2d-a corrective adds explicit logical namespace routing into the six DBIs,
 versioned binary key prefixes, isolated internal schema metadata, native-key
 size admission and real M2b/M2c repository integration/reopen tests. Both the
-MDBX target and header remain source-build-only. Scan result counts are bounded;
-physical tombstone examination is not. The merged source-build slice does not
-establish process-crash durability.
+MDBX target and header remain source-build-only. The D2 candidate adds transaction-wide
+physical scan limits and explicit progress across hidden records. Continuation
+seeks charge a boundary probe but no rows of the adjacent namespace. It exposes
+validated creation geometry, effective startup sizing and explicit shutdown
+semantics for refused, busy and terminal closes. The merged source-build slice does not
+establish process-crash durability. D2 tests cover concurrent same-profile
+creation, incompatible requests against a stable file and preservation of
+grown geometry on read-only and writable reopen. Pre-open metadata is not
+a lock against replacement or concurrent resizing.
+
+The [D2 table reuse change](research/mdbx-table-reuse.md) moves ordinary
+CRUD, scans and atomic schema setup to the pinned `mdbx-containers` tables.
+Only a pristine catalog is initialized. Original generation metadata replaces a second
+copy of pending values. The byte format, package boundary and recovery gates
+are unchanged; independent review and integrated Guardian verification remain
+separate from the storage tests.
 
 The MDBX transaction-safety corrective adds rollback before propagating C++
 write-operation exceptions and preserves the original absent/tombstone generation
