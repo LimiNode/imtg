@@ -428,10 +428,22 @@ Result<std::optional<OutboxEffect>> OutboxRepository::load(const OutboxEffectId&
     if (id.value.size() > max_logical_slot_size) return err(ErrorCode::StorageRecordTooLarge,"effect id is too large");
     auto row=tx.read(outbox_namespace,id.value); if(!row) return row.error(); if(!row.value()) return std::optional<OutboxEffect>{};
     auto e=decode_outbox_effect(row.value()->value); if(!e) return e.error();
-    if (e.value().id == id && e.value().id.value == id.value) {
-        e.value().revision=row.value()->revision; return std::optional<OutboxEffect>{e.value()};
+    if (!(e.value().id == id)) {
+        return err(ErrorCode::StorageSerializationFailure, "effect identity does not match storage key");
     }
-    return err(ErrorCode::StorageSerializationFailure, "effect identity does not match storage key");
+    if (tx.outbox_due_epoch()) {
+        const auto expected = due_key(e.value());
+        if (!expected) return expected.error();
+        if (expected.value()) {
+            const auto hint = tx.read("outbox_due", *expected.value());
+            if (!hint) return hint.error();
+            if (!hint.value() || hint.value()->revision != row.value()->revision) {
+                return err(ErrorCode::StorageSerializationFailure, "missing or stale outbox deadline");
+            }
+        }
+    }
+    e.value().revision = row.value()->revision;
+    return std::optional<OutboxEffect>{std::move(e).value()};
 }
 
 Result<OutboxEffect> OutboxRepository::create_or_validate(const OutboxEffect& effect, ITransaction& tx) const {

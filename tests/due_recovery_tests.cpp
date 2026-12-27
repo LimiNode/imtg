@@ -159,6 +159,20 @@ void damage(const MdbxStorageConfig& cfg, Mutate mutate)
     connection->disconnect();
 }
 
+void oversized_tail(const fs::path& path)
+{
+    auto cfg = config(path, 3);
+    cfg.scan_limits.max_key_bytes = 512;
+    CHECK(open(cfg)->close());
+    damage(cfg, [](Table& table, auto& tx) {
+        CHECK(table.insert(std::string(514, '\xff'), std::string(7, '\0') + '\1', tx));
+    });
+    auto backend = open(cfg);
+    auto read = begin(*backend, TransactionMode::ReadOnly);
+    const auto checked = cfg.schema.outbox_due.verify_page(*read.transaction(), 8);
+    CHECK(!checked && checked.error().code == ErrorCode::StorageReadLimitExceeded);
+}
+
 void corruptions(const fs::path& path)
 {
     auto cfg = config(path, 1);
@@ -201,6 +215,11 @@ void corruptions(const fs::path& path)
         });
         {
             auto backend = open(cfg);
+            if (issue == OutboxIndexIssue::Missing || issue == OutboxIndexIssue::Revision
+                || issue == OutboxIndexIssue::Deadline || issue == OutboxIndexIssue::None) {
+                auto read = begin(*backend, TransactionMode::ReadOnly);
+                CHECK(!OutboxRepository{}.load(candidate.id, *read.transaction()));
+            }
             if (issue == OutboxIndexIssue::None) {
                 auto check = begin(*backend, TransactionMode::ReadOnly);
                 CHECK(!cfg.schema.outbox_due.verify_page(*check.transaction(), 16));
@@ -323,6 +342,7 @@ int main(int argc, char** argv)
         CHECK(fs::create_directory(folder));
         migration(folder / "migration");
         failure(folder / "failure");
+        oversized_tail(folder / "oversized");
         corruptions(folder / "damage");
         full(folder / "full");
         fs::remove_all(folder);

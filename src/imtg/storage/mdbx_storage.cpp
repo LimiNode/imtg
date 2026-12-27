@@ -1196,7 +1196,14 @@ private:
             std::unique_lock<std::shared_mutex> lock(table.mutex);
             // Same first-range DBI activation workaround as canonical scans.
             static_cast<void>(table.rows->count(*m_native));
-            const auto status = table.rows->for_each_range_view(first, fence, m_scan_budget, visit, *m_native);
+            auto status = table.rows->for_each_range_view(first, fence, m_scan_budget, visit, *m_native);
+            if (through.empty() && fence.size() < cap && status == mdbxc::ReadStatus::Complete) {
+                // Every native key strictly above a shortened all-FF fence
+                // starts with that fence. The provider cannot accept a full
+                // native upper bound under this key budget. Probe the suffix
+                // with the same budget so corruption cannot masquerade as EOF.
+                status = table.rows->scan_prefix(mapped(fence), m_scan_budget, visit, *m_native);
+            }
             if (malformed) return invalid_hint();
             if (m_key_limit_hit || status == mdbxc::ReadStatus::LimitExceeded) {
                 if (page.entries.empty()) return scan_limit_error();

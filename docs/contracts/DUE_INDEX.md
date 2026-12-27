@@ -79,6 +79,11 @@ index positions. Neither a hint nor the absence of one decides publication.
 Superseded or contradictory evidence remains inconclusive. Never dispatch
 from an uncertain claim, replay a callback or retry a lost admission.
 
+The reference repository's point load verifies the expected active hint
+and its observed revision in the same transaction. Compare the other
+attempt position explicitly if it differs. A missing or inactive canonical
+row cannot identify every obsolete key; only a reverse sweep can do that.
+
 ## Discovery
 
 Collect a bounded page of owned keys and revisions in the short writer.
@@ -170,6 +175,13 @@ field before advancing. An omitted hint cannot be found by a forward claim
 turn. A malformed hint returns a serialization error; other inconsistencies
 report the first offending ID. This is inspection, not authorization or
 repair. Use offline verification to certify the complete dataset.
+
+For a complete MDBX traversal with a configured key budget below native
+capacity, the synthetic upper fence cannot span the entire physical key
+space. At apparent EOF probe the all-FF fence prefix using the **same**
+budget. Any native key above this fence necessarily starts with those bytes
+and exceeds the configured bound. Report exhaustion rather than certifying
+a potentially incomplete sweep. Allow a boundary probe in the budget.
 
 The CTest targets `imtg_due_recovery_tests` and `imtg_due_process_tests`
 exercise damage, rollback, map limits, multiple interruptions and reopen.

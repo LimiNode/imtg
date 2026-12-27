@@ -221,6 +221,8 @@ void uncertain_claim()
         const auto index = hints(*read.transaction());
         CHECK(index.size() == 1 && index[0].record.revision == row.revision);
         CHECK(index[0].key == key(row));
+        const auto other = read.transaction()->read("outbox_due", key(published ? candidate : tentative));
+        CHECK(other && !other.value());
         commit(read);
     }
     CHECK(turn(memory, ClockTime{999ms}).examined == 0);
