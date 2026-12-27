@@ -17,8 +17,11 @@ Implemented surfaces include deterministic UI/action primitives, a bounded
 reference runtime, snapshot/optimistic transactions, typed sessions and FSM
 transitions, processed-update deduplication, fenced render-intent publication,
 outbox reconciliation, and delivery acknowledgement contracts with reusable
-offline conformance tests. Telegram transport, live payment adapters, Mini
-App/ImGuiX UI, operator GUI, installed MDBX export, and process-crash or
+offline conformance tests. The optional Telegram transport was integrated
+via #52. The [guardian-bot example](examples/guardian-bot/README.md) adds
+a Draft polling and newcomer verification profile. Live Telegram acceptance,
+live payment adapters, Mini App/ImGuiX UI, operator GUI, installed MDBX
+export, and process-crash or
 migration recovery remain future work. See
 [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the authoritative
 inventory.
@@ -68,11 +71,12 @@ Telegram update -> stateless gateway -> conversation scheduler
                                   renderer/reconciler -> outbox -> delivery
 ```
 
-The core owns contracts and deterministic orchestration. This Draft slice adds
-an optional outgoing `imtg::telegram_kurlyk` transport over pinned kurlyk;
-incoming webhook and live Telegram acceptance remain future work. MDBX through
-`mdbx-containers` is an optional
-source-build adapter and is not a core dependency.
+The core owns contracts and deterministic orchestration. The headless
+[guardian profile](docs/GUARDIAN_VERIFICATION_PLAN.md) uses the keyed runtime
+and a typed moderation outbox without a UI render intent. The optional
+`imtg::telegram_kurlyk` transport uses Kurlyk v1.2.0. Incoming webhooks and
+live Telegram acceptance remain future work. MDBX through `mdbx-containers`
+is an optional source-build adapter and is not a core dependency.
 
 ## Documentation map
 
