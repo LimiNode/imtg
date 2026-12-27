@@ -290,11 +290,11 @@ void failure(const fs::path& path)
 void full(const fs::path& path)
 {
     auto cfg = config(path, 1);
-    MdbxGeometry small;
-    small.size_upper = small.size_lower;
-    small.growth_step = small.size_lower;
-    small.shrink_threshold = 0;
-    cfg.geometry = small;
+    MdbxGeometry tiny_map;
+    tiny_map.size_upper = tiny_map.size_lower;
+    tiny_map.growth_step = tiny_map.size_lower;
+    tiny_map.shrink_threshold = 0;
+    cfg.geometry = tiny_map;
     auto backend = open(cfg);
     auto work = begin(*backend);
     bool refused = false;
