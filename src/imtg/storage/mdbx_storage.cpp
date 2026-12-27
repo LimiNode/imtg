@@ -1,4 +1,5 @@
 #include "mdbx_storage.hpp"
+#include "detail/outbox_due.hpp"
 
 #include <mdbx_containers/KeyValueTable.hpp>
 
@@ -29,12 +30,16 @@ void mdbx_test_checkpoint(const char* step);
 
 namespace {
 
-constexpr std::array<const char*, 6> physical_names = {
+constexpr std::size_t canonical_tables = 6;
+constexpr std::size_t outbox_due_table = canonical_tables;
+constexpr std::size_t render_due_table = canonical_tables + 1;
+constexpr std::array<const char*, 8> physical_names = {
     "meta", "sessions", "processed_updates", "render_intents", "outbox",
-    "event_journal"};
+    "event_journal", "outbox_due", "render_intents_due"};
 constexpr std::string_view schema_key = "imtg/schema/v1";
 constexpr char record_magic[] = "IMR1";
 constexpr char schema_magic[] = "IMS1";
+constexpr char indexed_magic[] = "IMS2";
 constexpr std::size_t record_header_size = 4 + 1 + 8;
 constexpr std::size_t key_prefix_size = 2;
 constexpr std::size_t max_scan_page = 4096;
@@ -346,7 +351,10 @@ Result<std::string> encode_schema(const StorageSchema& schema)
               [](const auto& left, const auto& right) {
                   return left.first < right.first;
               });
-    std::string encoded(schema_magic, 4);
+    std::string encoded(schema.outbox_due.epoch() ? indexed_magic : schema_magic, 4);
+    if (schema.outbox_due.epoch()) {
+        append_u64(encoded, schema.outbox_due.epoch());
+    }
     append_u32(encoded, schema.profile_version);
     encoded.push_back(static_cast<char>(schema.migration_state));
     append_u32(encoded, static_cast<std::uint32_t>(namespaces.size()));
@@ -362,13 +370,19 @@ Result<std::string> encode_schema(const StorageSchema& schema)
     return encoded;
 }
 
-Result<StorageSchema> decode_schema(std::string_view encoded)
+Result<StorageSchema> decode_schema(std::string_view encoded, OutboxDueIndex index)
 {
-    if (encoded.size() < 13 || encoded.compare(0, 4, schema_magic, 4) != 0) {
+    if (encoded.size() < 13 || encoded.compare(0, 4, index.epoch() ? indexed_magic : schema_magic, 4) != 0) {
         return storage_error(ErrorCode::StorageSchemaFailure,
                              "MDBX schema metadata has an unknown format");
     }
     std::size_t offset = 4;
+    if (index.epoch()) {
+        auto epoch = read_u64(encoded, offset);
+        if (!epoch || epoch.value() != index.epoch()) {
+            return storage_error(ErrorCode::StorageSchemaFailure, "unexpected outbox index epoch");
+        }
+    }
     const auto profile = read_u32(encoded, offset);
     if (!profile) return profile.error();
     if (offset >= encoded.size()) {
@@ -383,6 +397,7 @@ Result<StorageSchema> decode_schema(std::string_view encoded)
     const auto count = read_u32(encoded, offset);
     if (!count) return count.error();
     StorageSchema schema;
+    schema.outbox_due = index;
     schema.profile_version = profile.value();
     schema.migration_state = static_cast<MigrationState>(migration);
     for (std::uint32_t index = 0; index != count.value(); ++index) {
@@ -428,6 +443,11 @@ public:
         }
     }
 
+    std::size_t table_count() const noexcept
+    {
+        return config.schema.outbox_due.epoch() ? physical_names.size() : canonical_tables;
+    }
+
     Result<void> create_profile(const std::string& key)
     {
         const auto schema = encode_schema(config.schema);
@@ -439,7 +459,7 @@ public:
         IMTG_MDBX_CHECKPOINT("bootstrap");
         Table::create_only(connection, physical_names.front(), writer, {{key, schema.value()}});
         IMTG_MDBX_CHECKPOINT("created");
-        for (std::size_t i = 1; i < physical_names.size(); ++i) {
+        for (std::size_t i = 1; i < table_count(); ++i) {
             Table::create_only(connection, physical_names[i], writer);
             IMTG_MDBX_CHECKPOINT("created");
         }
@@ -462,7 +482,7 @@ public:
         point_limits.max_key_bytes = info.max_key_bytes;
         point_limits.max_value_bytes = info.max_value_bytes;
         point_limits.max_records = point_limits.max_probes = 1;
-        for (std::size_t i = 0; i < physical_names.size(); ++i) {
+        for (std::size_t i = 0; i < table_count(); ++i) {
             const auto* name = physical_names[i];
             if (connection->inspect_table(name, reader).status != mdbxc::TableStatus::FlagsMatch) {
                 return storage_error(ErrorCode::StorageSchemaFailure,
@@ -479,10 +499,13 @@ public:
                     ? "unprefixed draft MDBX format requires explicit migration"
                     : "MDBX environment has no schema metadata");
         }
-        auto decoded = decode_schema(*bytes);
+        auto decoded = decode_schema(*bytes, config.schema.outbox_due);
         if (!decoded || !(decoded.value() == config.schema)) {
             return storage_error(ErrorCode::StorageSchemaFailure,
                                  "MDBX schema is malformed or incompatible");
+        }
+        if (config.schema.outbox_due.epoch() && tables[render_due_table].rows->count(reader)) {
+            return storage_error(ErrorCode::StorageSchemaFailure, "unexpected render index entries");
         }
         stored_schema = std::move(decoded).value();
         return {};
@@ -490,7 +513,8 @@ public:
 
     Result<void> initialize()
     {
-        if (config.path.empty() || config.max_dbs < static_cast<std::int64_t>(physical_names.size())) {
+        const auto min_tables = config.schema.outbox_due.epoch() ? 12 : static_cast<int>(canonical_tables);
+        if (config.path.empty() || config.max_dbs < min_tables) {
             return storage_error(ErrorCode::InvalidArgument,
                                  "MDBX path is empty or max_dbs is below the fixed profile");
         }
@@ -612,12 +636,17 @@ public:
 
     TransactionMode mode() const noexcept override { return m_mode; }
     TransactionState state() const noexcept override { return m_state; }
+    std::uint64_t outbox_due_epoch() const noexcept override
+    {
+        return m_owner.stored_schema.outbox_due.epoch();
+    }
 
     Result<std::optional<StorageRecord>> read(std::string_view name_space,
                                               std::string_view key) override
     {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
+        if (outbox_due_epoch() && name_space == "outbox_due") return read_due(key);
         auto identity = resolve_key(name_space, key);
         if (!identity) return identity.error();
         StorageBytes bytes;
@@ -653,6 +682,9 @@ public:
         if (name_space.empty() || limit == 0 || limit > max_scan_page
             || (!through.empty() && continuation > through)) {
             return storage_error(ErrorCode::InvalidArgument, "invalid MDBX scan namespace, range or limit");
+        }
+        if (outbox_due_epoch() && name_space == "outbox_due") {
+            return scan_due(continuation, through, limit);
         }
         if (continuation.size() > m_owner.max_logical_key_size || through.size() > m_owner.max_logical_key_size) {
             return storage_error(ErrorCode::StorageRecordTooLarge, "MDBX scan bound exceeds the native key limit");
@@ -904,6 +936,135 @@ private:
         return state;
     }
 
+    static StorageRevision hint_revision(std::string_view bytes)
+    {
+        if (bytes.size() != 8) return 0;
+        std::size_t offset = 0;
+        return read_u64(bytes, offset).value();
+    }
+
+    static Error invalid_hint()
+    {
+        return storage_error(ErrorCode::StorageSerializationFailure, "malformed outbox deadline hint");
+    }
+
+    Result<StorageScanPage> scan_due(std::string_view continuation, std::string_view through,
+                                     std::size_t limit)
+    {
+        const auto cap = m_owner.point_limits.max_key_bytes;
+        const auto max_key = m_owner.config.scan_limits.max_key_bytes;
+        if (continuation.size() > cap || through.size() > cap) {
+            return storage_error(ErrorCode::StorageRecordTooLarge, "outbox bound exceeds native limit");
+        }
+        if (m_scan_budget.exhausted() || m_key_limit_hit
+            || continuation.size() > max_key || through.size() > max_key) return scan_limit_error();
+        std::string first(continuation);
+        if (!first.empty()) {
+            if (first.size() < cap) {
+                first.push_back('\0');
+            } else {
+                const auto pos = first.find_last_not_of('\xff');
+                if (pos == std::string::npos) return StorageScanPage{};
+                first.resize(pos + 1);
+                first.back() = static_cast<char>(static_cast<unsigned char>(first.back()) + 1);
+            }
+        }
+        // Unbounded audit only: the largest admissible byte string, including
+        // the synthetic extra byte where the configured cap is below native.
+        const std::string fence = through.empty()
+            ? std::string(std::min(cap, m_owner.scan_limits.max_key_bytes), '\xff')
+            : std::string(through);
+        auto& table = m_owner.tables[outbox_due_table];
+        StorageScanPage page;
+        page.entries.reserve(limit);
+        bool malformed = false;
+        const auto visit = [&](mdbxc::MappedBytes k, mdbxc::MappedBytes v) {
+            if (k.size > max_key) {
+                m_key_limit_hit = true;
+                return false;
+            }
+            const auto revision = hint_revision(view(v));
+            if (k.size <= 8 || !revision) {
+                malformed = true;
+                return false;
+            }
+            page.entries.push_back({std::string(view(k)), {{}, revision}});
+            return page.entries.size() < limit;
+        };
+        try {
+            std::unique_lock<std::shared_mutex> lock(table.mutex);
+            // Same first-range DBI activation workaround as canonical scans.
+            static_cast<void>(table.rows->count(*m_native));
+            const auto status = table.rows->for_each_range_view(first, fence, m_scan_budget, visit, *m_native);
+            if (malformed) return invalid_hint();
+            if (m_key_limit_hit || status == mdbxc::ReadStatus::LimitExceeded) {
+                if (page.entries.empty()) return scan_limit_error();
+                page.resume_after = page.entries.back().key;
+            } else if (status != mdbxc::ReadStatus::Complete && status != mdbxc::ReadStatus::Stopped) {
+                return storage_error(ErrorCode::StorageUnavailable, "outbox deadline scan refused");
+            }
+        } catch (const mdbxc::MdbxException& error) {
+            return map_exception(error);
+        }
+        return page;
+    }
+
+    Result<std::optional<StorageRecord>> read_due(std::string_view key)
+    {
+        if (key.size() <= 8) {
+            return storage_error(ErrorCode::InvalidArgument, "incomplete outbox deadline key");
+        }
+        if (key.size() > m_owner.point_limits.max_key_bytes) {
+            return storage_error(ErrorCode::StorageRecordTooLarge, "outbox deadline exceeds native key limit");
+        }
+        const auto& limits = m_owner.config.scan_limits;
+        if (key.size() > limits.max_key_bytes || key.size() > limits.max_bytes - 8) {
+            return scan_limit_error();
+        }
+        auto& table = m_owner.tables[outbox_due_table];
+        try {
+            mdbxc::ReadBudget budget(m_owner.point_limits);
+            std::optional<StorageRecord> result;
+            std::shared_lock<std::shared_mutex> lock(table.mutex);
+            const auto status = table.rows->with_bytes(mapped(key), budget,
+                [&result](mdbxc::MappedBytes bytes) {
+                    const auto revision = hint_revision(view(bytes));
+                    if (revision) result = StorageRecord{{}, revision};
+                    return true;
+                }, *m_native);
+            if (status == mdbxc::ReadStatus::Complete && !result) {
+                return invalid_hint();
+            }
+            if (status != mdbxc::ReadStatus::Complete && status != mdbxc::ReadStatus::NotFound) {
+                return storage_error(ErrorCode::StorageUnavailable, "outbox hint point read refused");
+            }
+            return result;
+        } catch (const mdbxc::MdbxException& error) {
+            return map_exception(error);
+        }
+    }
+
+    Result<void> apply_due(const detail::DueChange& plan, StorageRevision revision)
+    {
+        if (!plan.erase && !plan.put) return {};
+        auto& table = m_owner.tables[outbox_due_table];
+        IMTG_MDBX_CHECKPOINT("due-canonical");
+        if (plan.erase) {
+            std::unique_lock<std::shared_mutex> lock(table.mutex);
+            if (!table.rows->erase(*plan.erase, *m_native)) return invalid_hint();
+        }
+        IMTG_MDBX_CHECKPOINT("due-removed");
+        if (plan.put) {
+            std::string bytes;
+            append_u64(bytes, revision);
+            std::shared_lock<std::shared_mutex> lock(table.mutex);
+            if (!table.rows->store_bytes(mapped(*plan.put), mapped(bytes), *m_native)) {
+                return storage_error(ErrorCode::StorageUnavailable, "outbox index update refused");
+            }
+        }
+        return {};
+    }
+
     Result<StorageRevision> stage(std::string_view name_space, std::string_view key,
                                   std::optional<std::string_view> value,
                                   std::optional<StorageRevision> expected)
@@ -911,9 +1072,15 @@ private:
         const auto precondition = check_write();
         if (!precondition) return precondition.error();
         const RollbackOnException rollback_on_exception(*this);
+        const bool indexed = outbox_due_epoch() && name_space == "outbox_effects";
+        if (outbox_due_epoch() && (name_space == "outbox_due" || name_space == "render_intents_due")) {
+            rollback();
+            return storage_error(ErrorCode::StoragePermissionDenied, "derived keys are read-only");
+        }
         auto id = resolve_key(name_space, key);
         if (!id) return id.error();
-        const auto current = read_state(id.value());
+        StorageBytes bytes_before;
+        const auto current = read_state(id.value(), indexed ? &bytes_before : nullptr);
         if (!current) {
             rollback();
             return current.error();
@@ -936,6 +1103,18 @@ private:
         if (!revision) {
             if (inserted) m_original.erase(origin);
             return revision.error();
+        }
+        detail::DueChange plan;
+        if (indexed) {
+            std::optional<std::string_view> before;
+            if (current.value().visible) before = bytes_before;
+            auto change = detail::plan_due_change(*this, m_owner.stored_schema.outbox_due,
+                key, before, current.value().revision, value, revision.value());
+            if (!change) {
+                rollback();
+                return change.error();
+            }
+            plan = std::move(change).value();
         }
         auto& table = slot(origin->first.table);
         try {
@@ -960,6 +1139,13 @@ private:
                     lock.unlock();
                     rollback();
                     return storage_error(ErrorCode::StorageUnavailable, "MDBX upsert refused");
+                }
+            }
+            if (indexed) {
+                const auto changed = apply_due(plan, revision.value());
+                if (!changed) {
+                    rollback();
+                    return changed.error();
                 }
             }
         } catch (const mdbxc::MdbxException& error) {

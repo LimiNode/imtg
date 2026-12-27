@@ -1,5 +1,10 @@
 # Header architecture and dependency audit
 
+The private `storage/detail/outbox_due.hpp` declares only the shared change
+plan used by the storage implementations after their storage entry point.
+It is not installed. The OE projector is bound by the reconciliation
+repository when creating a profile; storage does not include reconciliation.
+
 **Status:** normative hybrid profile; root-umbrella migration implemented in this slice,
 pending independent review.
 **Scope:** `core`, `actions`, `storage`, `sessions`, `reconciliation`, `ui`,

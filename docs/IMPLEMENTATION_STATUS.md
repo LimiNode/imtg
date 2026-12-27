@@ -165,10 +165,11 @@ recovery.
 
 M2c-a, M2c-b, and M2c-c are merged in `main`. M2d-a MDBX source-build
 foundation and the flat dependency boundary are merged in PRs #24 and #26.
-M2d-b installed export remains planned. M2e has a proposed
-[indexed storage contract](contracts/DUE_INDEX.md). Research #60 is a
-selection experiment, not evidence that the indexed profile, migration
-or cross-backend recovery has been accepted.
+M2d-b installed export remains planned. The M2e storage slice implements
+[opt-in derived storage](contracts/DUE_INDEX.md) in both reference and
+MDBX transactions, fresh IMS2 bootstrap and strict attachment. Discovery,
+offline conversion and operational qualification are separate gates.
+Research #60 remains an experiment, not deployment evidence.
 
 The M2d-a corrective adds explicit logical namespace routing into the six DBIs,
 versioned binary key prefixes, isolated internal schema metadata, native-key

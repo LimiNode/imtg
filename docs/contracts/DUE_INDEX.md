@@ -1,6 +1,7 @@
 # Durable due-index contract
 
-**Status:** M2e design and acceptance criteria, not a deployment claim.
+**Status:** M2e storage primitives implemented on the candidate branch.
+Discovery and offline recovery below are acceptance criteria, not deployment claims.
 **Owners:** storage (atomicity, schema, migration) and reconciliation
 (projection and delivery). See [ADR 0017](../adr/0017-durable-due-index.md)
 and [storage](STORAGE.md). No Telegram or worker dependency.
@@ -17,6 +18,19 @@ OE1/OE2 bytes intact. Reserve at least 12 named slots: six canonical, two
 derived, four spare. Prepare all eight tables before intake. An empty
 environment may bootstrap atomically. Non-empty ordinary open is strict
 attachment; never create a missing table or silently upgrade.
+
+Select `StorageSchema::outbox_due` with the checked result of
+`OutboxRepository::due_index(epoch)`. IMS2 is the four-byte magic followed
+by the big-endian epoch and the unmodified IMS1 body (without its magic).
+The stateless decoder binding is local to the process; no code address is
+persisted. Only the epoch participates in schema equality. A transaction
+reports it through `outbox_due_epoch()`; a forwarding decorator must preserve
+the capability. Rebuild consumers after this virtual-interface change.
+In this profile `read` and bounded scans on `outbox_due` return empty logical
+values and the observed revision. Writes to derived namespaces are forbidden;
+the reserved render table has no active logical API. InMemory reuses the
+ordered snapshot and write set, physically dropping removed hints on commit.
+The optimistic check of the canonical generation remains mandatory.
 
 ## Outbox projection v1
 

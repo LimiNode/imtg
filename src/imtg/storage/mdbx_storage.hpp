@@ -38,8 +38,8 @@ struct MdbxGeometry {
 /// \brief Configuration used when opening the optional MDBX storage adapter.
 struct MdbxStorageConfig {
     std::string path; ///< MDBX file or directory path.
-    StorageSchema schema{1, {}}; ///< Exact expected IMS1 profile, also seeded on first creation.
-    std::int64_t max_dbs = 8; ///< Named-DBI capacity, including reserved headroom.
+    StorageSchema schema{1, {}}; ///< Exact IMS1 or opt-in IMS2 profile, seeded on first creation.
+    std::int64_t max_dbs = 8; ///< Named slots. Indexed profiles require at least 12 including reserve.
     std::int64_t max_readers = 0; ///< MDBX reader slots; zero selects the MDBX default.
     bool read_only = false; ///< Opens an existing environment without writes.
     bool no_subdir = true; ///< Stores the environment in one file when true.
@@ -56,6 +56,8 @@ struct MdbxStorageConfig {
 /// The six physical DBIs are `meta`, `sessions`, `processed_updates`,
 /// `render_intents`, `outbox`, and `event_journal`. Logical dispatch-target and
 /// applied-target records share the bounded `outbox` DBI through key prefixes.
+/// Explicit outbox indexing adds two prepared tables without changing IMR1.
+/// The reserved render projection remains empty. A profile mismatch never migrates.
 /// Public keys are prefixed by format/namespace bytes. New stores default to 16 KiB
 /// pages; oversized keys return `StorageRecordTooLarge` before a native lookup.
 /// scan() never returns partial results on physical exhaustion. Use scan_page()
