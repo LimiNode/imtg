@@ -428,11 +428,23 @@ struct IndexBuild {
     std::string cursor;
 };
 
+// Detect accidental damage to the checkpoint, including a cursor that
+// would otherwise skip part of verification. This is not authentication.
+std::uint64_t progress_checksum(std::string_view bytes) noexcept
+{
+    std::uint64_t value = 14695981039346656037ULL;
+    for (unsigned char byte : bytes) {
+        value ^= byte;
+        value *= 1099511628211ULL;
+    }
+    return value;
+}
+
 // The building record replaces the admission key. Neither an IMS1 nor
 // an IMS2 ordinary opener can mistake an incomplete pass for readiness.
 std::string encode_build(std::string_view target, const IndexBuild& build)
 {
-    std::string bytes{"IMB1"};
+    std::string bytes{"IMB2"};
     bytes.append(target);
     bytes.push_back(static_cast<char>(build.progress.phase));
     append_u64(bytes, build.progress.batches);
@@ -440,15 +452,22 @@ std::string encode_build(std::string_view target, const IndexBuild& build)
     append_u64(bytes, build.progress.hints);
     append_u64(bytes, build.cursor.size());
     bytes.append(build.cursor);
+    append_u64(bytes, progress_checksum(bytes));
     return bytes;
 }
 
 Result<IndexBuild> decode_build(std::string_view target, std::string_view bytes)
 {
-    constexpr auto header = 4 + 1 + 4 * 8;
-    if (bytes.size() < header + target.size() || bytes.substr(0, 4) != "IMB1"
+    constexpr auto header = 4 + 1 + 4 * 8 + 8;
+    if (bytes.size() < header + target.size() || bytes.substr(0, 4) != "IMB2"
         || bytes.substr(4, target.size()) != target) {
         return storage_error(ErrorCode::StorageSchemaFailure, "incompatible offline migration target");
+    }
+    auto checksum_offset = bytes.size() - 8;
+    const auto expected = read_u64(bytes, checksum_offset).value();
+    bytes.remove_suffix(8);
+    if (progress_checksum(bytes) != expected) {
+        return storage_error(ErrorCode::StorageSchemaFailure, "damaged offline migration checkpoint");
     }
     std::size_t offset = 4 + target.size();
     const auto phase = static_cast<unsigned char>(bytes[offset++]);
@@ -516,7 +535,7 @@ public:
     {
         const auto target = encode_schema(config.schema);
         if (!target) return target.error();
-        const bool resume = source.compare(0, 4, "IMB1") == 0;
+        const bool resume = source.compare(0, 4, "IMB2") == 0;
         const bool legacy = source.compare(0, 4, schema_magic) == 0;
         if (resume) {
             auto state = decode_build(target.value(), source);

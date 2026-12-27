@@ -141,7 +141,7 @@ void migration(const fs::path& path)
 }
 
 template<class Mutate>
-void damage(const MdbxStorageConfig& cfg, Mutate mutate)
+void damage(const MdbxStorageConfig& cfg, Mutate mutate, const char* name = "outbox_due")
 {
     mdbxc::Config native;
     native.pathname = cfg.path;
@@ -150,13 +150,37 @@ void damage(const MdbxStorageConfig& cfg, Mutate mutate)
     auto connection = mdbxc::Connection::create(native);
     {
         auto reader = connection->transaction(mdbxc::TransactionMode::READ_ONLY);
-        auto due = Table::open_existing(connection, "outbox_due", reader);
+        auto due = Table::open_existing(connection, name, reader);
         reader.commit();
         auto writer = connection->transaction(mdbxc::TransactionMode::WRITABLE);
         mutate(due, writer);
         writer.commit();
     }
     connection->disconnect();
+}
+
+void damaged_progress(const fs::path& path)
+{
+    const auto legacy = config(path, 0);
+    auto cfg = config(path, 4);
+    seed(*open(legacy));
+    const auto first = advance(cfg, 2, 1);
+    CHECK(first.phase == Phase::Populate && first.effects == 2 && first.hints == 2);
+    damage(cfg, [](Table& table, auto& tx) {
+        const auto key = std::string("\1\0", 2) + "imtg/schema/v1";
+        auto marker = table.find(key, tx);
+        // Change just the low byte of the visible row counter. Preserve
+        // the cursor, old hint count, target schema and phase.
+        constexpr auto effects_low = 4 + 21 + 1 + 8 + 7;
+        CHECK(marker && marker->substr(0, 4) == "IMB2" && marker->at(effects_low) == 2);
+        marker->at(effects_low) ^= 1;
+        CHECK(table.erase(key, tx));
+        CHECK(table.insert(key, *marker, tx));
+    }, "meta");
+    const auto next = MdbxStorageBackend::rebuild_outbox_offline(cfg, 2, 100);
+    CHECK(!next && next.error().code == ErrorCode::StorageSchemaFailure);
+    CHECK(!MdbxStorageBackend::open(cfg));
+    CHECK(!MdbxStorageBackend::open(legacy));
 }
 
 void oversized_tail(const fs::path& path)
@@ -341,6 +365,7 @@ int main(int argc, char** argv)
             ("recovery-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         CHECK(fs::create_directory(folder));
         migration(folder / "migration");
+        damaged_progress(folder / "progress");
         failure(folder / "failure");
         oversized_tail(folder / "oversized");
         corruptions(folder / "damage");

@@ -110,11 +110,13 @@ under overload, clock regression, perpetual conflicts or endless rescheduling.
 The outbox repository selects this path only for a nonzero transaction
 epoch. `ODC1` carries the epoch, frozen horizon in signed milliseconds
 and length-prefixed key using the repository envelope's little-endian
-integer encoding. The key itself remains byte-ordered. It is not a trusted
-input, receipt, lock or cross-worker coordination mechanism. Only resume a
-cursor produced for the same database. Discard it on clock rollback and
-start another pass. A legacy `OBC1` cursor is not interchangeable. The
-physical scan budget can shorten a pass even before the examination cap;
+integer encoding. The key itself remains byte-ordered. Resume validates the
+hex-encoded LES1 fields, target encoding, kind and complete lengths without
+requiring the previous row to still exist. A structurally valid position
+is not proof of origin, a receipt, a lock or cross-worker coordination.
+Only resume a cursor produced for the same database. Discard it on clock
+rollback and start another pass. A legacy `OBC1` cursor is not interchangeable.
+The physical scan budget can shorten a pass even before the examination cap;
 continue in a new transaction. Forward validation cannot diagnose omissions.
 
 ## Integrity and offline recovery
@@ -150,7 +152,12 @@ versions. Supply a durable writable target with a strictly higher nonzero
 epoch and sufficient map and read budgets. Do not copy a live environment.
 
 The same metadata key contains either a supported stable profile or
-`IMB1` plus the exact target schema, phase, counters and exclusive cursor.
+`IMB2` plus the exact target schema, one phase byte, big-endian 64-bit
+batch/effect/hint counters and cursor length, cursor bytes, then a big-endian
+64-bit FNV-1a checksum over all preceding bytes. The checksum detects
+accidental corruption of progress; it does not authenticate the file or
+replace exclusive ownership. A damaged marker or the earlier unchecked
+draft `IMB1` is not resumable: restore the verified offline backup.
 An interrupted run accepts the same target only. Each call prepares tables
 once and runs at most the requested number of short writer transactions
 after admission. Clear consumes bounded keys from the beginning until empty;

@@ -734,6 +734,29 @@ bool valid_due_key(std::string_view key)
     return key.find_first_not_of("0123456789abcdef", 12) == std::string_view::npos;
 }
 
+// A resume key may already have been deleted. Validate the complete
+// canonical slot locally rather than requiring it to exist in the index.
+bool valid_resume_key(std::string_view key)
+{
+    if (!valid_due_key(key)) return false;
+    const auto hex = key.substr(8 + 12); // deadline and OE1:hex("LES1")
+    const auto nibble = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+    std::string slot;
+    slot.reserve(hex.size() / 2);
+    for (std::size_t i = 0; i < hex.size(); i += 2) {
+        slot.push_back(static_cast<char>((nibble(hex[i]) << 4) | nibble(hex[i + 1])));
+    }
+    Reader reader(slot);
+    const auto intent = reader.str();
+    const auto target = reader.str();
+    const auto kind = reader.byte();
+    const auto position = reader.str();
+    return intent && !intent.value().empty() && target && kind
+        && kind.value() <= static_cast<unsigned>(EffectKind::Replace)
+        && position && !position.value().empty() && reader.remaining() == 0
+        && decode_logical_target_identity(target.value());
+}
+
 Result<DiscoveryCursor> discovery_cursor(std::uint64_t epoch, ClockTime now, std::string_view input)
 {
     DiscoveryCursor cursor;
@@ -757,7 +780,7 @@ Result<DiscoveryCursor> discovery_cursor(std::uint64_t epoch, ClockTime now, std
         const auto frozen = reader.i64();
         auto last = reader.str();
         if (!version || version.value() != epoch || !frozen || frozen.value() > horizon
-            || !last || !valid_due_key(last.value()) || reader.remaining()
+            || !last || !valid_resume_key(last.value()) || reader.remaining()
             || last.value().compare(0, 8, deadline_prefix(frozen.value())) > 0) {
             return err(ErrorCode::InvalidEncoding, "invalid outbox index continuation");
         }
