@@ -301,6 +301,22 @@ void test_bounded_scan_visibility(const BackendFixture& fixture)
     CHECK(first && first.value().size() == 1 && first.value().front().key == "scan-a");
     const auto second = work.transaction()->scan("sessions", first.value().front().key, 10);
     CHECK(second && second.value().size() == 1 && second.value().front().key == "scan-c");
+    const std::string binary("scan-a\0\xff", 8);
+    CHECK(work.transaction()->create_if_absent("sessions", binary, "nested"));
+    const auto between = work.transaction()->scan_range_page("sessions", "scan-a", binary, 2);
+    CHECK(between && !between.value().resume_after && between.value().entries.size() == 1);
+    CHECK(between.value().entries.front().key == binary);
+    const auto prefix = work.transaction()->scan_range_page("sessions", {}, "scan-a", 3);
+    CHECK(prefix && prefix.value().entries.size() == 1);
+    CHECK(prefix.value().entries.front().record.value == "updated");
+    const auto hidden = work.transaction()->scan_range_page("sessions", binary, "scan-b", 3);
+    CHECK(hidden && hidden.value().entries.empty() && !hidden.value().resume_after);
+    const auto equal = work.transaction()->scan_range_page("sessions", binary, binary, 1);
+    CHECK(equal && equal.value().entries.empty());
+    const auto invalid = work.transaction()->scan_range_page("sessions", "scan-c", binary, 1);
+    CHECK(!invalid && invalid.error().code == imtg::ErrorCode::InvalidArgument);
+    const auto rest = work.transaction()->scan_range_page("sessions", binary, {}, 2);
+    CHECK(rest && rest.value().entries.size() == 1 && rest.value().entries.front().key == "scan-c");
     work.rollback();
 }
 
@@ -489,6 +505,14 @@ private:
 imtg::UnitOfWork tracked_work(TrackingState& tracking, imtg::TransactionState state)
 {
     return imtg::UnitOfWork(std::make_unique<TrackingTransaction>(tracking, state));
+}
+
+void test_unsupported_range()
+{
+    TrackingState state;
+    auto unit = tracked_work(state, imtg::TransactionState::Active);
+    const auto unsupported = unit.transaction()->scan_range_page("sessions", {}, "z", 1);
+    CHECK(!unsupported && unsupported.error().code == imtg::ErrorCode::StorageUnavailable);
 }
 
 void test_unit_of_work_move_assignment()
@@ -769,6 +793,7 @@ int main()
 #endif
 
     run_in_memory_failure_tests();
+    test_unsupported_range();
     test_unit_of_work_move_assignment();
     return 0;
 }

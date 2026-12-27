@@ -293,3 +293,15 @@ means exhaustion. A new transaction does not preserve the old snapshot.
 No progress under a physical limit is a typed error, not EOF; investigate
 the configured limits and row size before retrying. Backends without
 physical budgeting can implement just the complete-page `scan()` contract.
+
+Use `scan_range_page(namespace, continuation, through, limit)` when the end
+of an application range matters. The bytewise interval is **(continuation,
+through]**. Empty lower and upper keys mean the beginning and the end of
+the namespace respectively. Equal nonempty bounds contain no records;
+reversed bounds are invalid. The same visibility, physical budget, progress
+and restart rules apply. Both supplied bounds must fit the normal key cap.
+A seek or end probe can spend a probe, never the records or bytes beyond
+`through`. Filtering a wider page afterwards does not implement this
+contract. The default implementation supports only an empty upper key and
+otherwise returns `StorageUnavailable`. Rebuild consumers of `ITransaction`
+when adopting this interface revision.
