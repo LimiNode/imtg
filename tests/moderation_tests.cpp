@@ -385,6 +385,39 @@ void storage_faults()
 }
 
 #ifdef IMTG_TEST_MDBX
+void retention_boundary()
+{
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    imtg::MdbxStorageConfig config;
+    config.path = (std::filesystem::current_path() / ("guardian-bound-" + std::to_string(stamp))).string();
+    config.schema = {1, {{"event_journal", 1}, {"outbox", 1}}};
+    config.scan_limits.max_value_bytes = 128;
+    auto backend = get(imtg::MdbxStorageBackend::open(config));
+    Fixture f(*backend);
+    const std::string prefix = "GM1:91:-77:";
+    const std::string large(256, 'x');
+    const auto put = [&](const std::string& key, const std::string& value) {
+        auto unit = get(imtg::UnitOfWork::begin(*backend, imtg::TransactionMode::ReadWrite));
+        CHECK(unit.transaction()->create_if_absent("event_journal", key, value));
+        CHECK(unit.commit().outcome == imtg::CommitOutcome::Committed);
+    };
+    // The bare lexical successor is a legal key in the same namespace.
+    put(prefix + "challenge;", large);
+    put("GM1:92:-77:challenge:1", large);
+    (void)get(f.service.maintain(start, 8));
+    put(prefix + "prune:challenge:", prefix + "challenge:1");
+    (void)get(f.service.maintain(start, 8));
+    auto verify = get(imtg::UnitOfWork::begin(*backend, imtg::TransactionMode::ReadOnly));
+    const auto cursor = get(verify.transaction()->read("event_journal", prefix + "prune:challenge:"));
+    CHECK(cursor && cursor->value == prefix + "challenge:");
+    verify.rollback();
+    put(prefix + "challenge:2", large);
+    const auto refused = f.service.maintain(start, 8);
+    CHECK(!refused && refused.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    CHECK(backend->close());
+    std::filesystem::remove(config.path);
+}
+
 void bounded_retention()
 {
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -410,17 +443,30 @@ void bounded_retention()
         for (const auto* kind : {"challenge:", "window:", "trust:"}) {
             for (int i = 1; i <= 5; ++i) {
                 const auto key = prefix + kind + "!" + std::to_string(i);
-                const auto rev = get(unit.transaction()->create_if_absent("event_journal", key, "seed"));
-                CHECK(unit.transaction()->erase("event_journal", key, rev));
+                CHECK(unit.transaction()->create_if_absent("event_journal", key, "seed"));
             }
         }
         CHECK(unit.commit().outcome == imtg::CommitOutcome::Committed);
+        // Create + erase in one transaction is a net no-op, not a tombstone.
+        auto erase = get(imtg::UnitOfWork::begin(*backend, imtg::TransactionMode::ReadWrite));
+        for (const auto* kind : {"challenge:", "window:", "trust:"}) {
+            for (int i = 1; i <= 5; ++i) {
+                CHECK(erase.transaction()->erase("event_journal", prefix + kind + "!" + std::to_string(i), 1));
+            }
+        }
+        CHECK(erase.commit().outcome == imtg::CommitOutcome::Committed);
         CHECK(f.service.maintain(later, 8));
         CHECK(backend->close());
     }
     {
         auto backend = get(imtg::MdbxStorageBackend::open(config));
         Fixture f(*backend, false);
+        auto saved = get(imtg::UnitOfWork::begin(*backend, imtg::TransactionMode::ReadOnly));
+        const auto cursor = get(saved.transaction()->read("event_journal", prefix + "prune:challenge:"));
+        const auto next_kind = get(saved.transaction()->read("event_journal", prefix + "prune:next"));
+        CHECK(cursor && cursor->value == prefix + "challenge:!1");
+        CHECK(next_kind && next_kind->value == "window:");
+        saved.rollback();
         for (int turn = 0; turn < 30; ++turn) CHECK(f.service.maintain(later, 8));
         CHECK(!get(f.repo.challenge(id)) && !get(f.repo.trust(user)));
         CHECK(get(f.repo.active({111}))->status == ChallengeStatus::UnknownOutcome);
@@ -1288,6 +1334,7 @@ int main(int argc, char** argv)
     storage_faults();
 #ifdef IMTG_TEST_MDBX
     bounded_retention();
+    retention_boundary();
     reopen();
     reopen_compensation();
 #endif

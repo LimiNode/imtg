@@ -108,7 +108,7 @@ Scans seek to the requested namespace prefix plus the exclusive logical
 continuation, stop at the namespace boundary and return unprefixed logical keys.
 They return at most 4096 visible records per call. One upstream ReadBudget
 per transaction bounds all scans, including tombstone rows and end probes.
-Use `scan_prefix` for the first page. For a continuation use the inclusive
+Use `scan_prefix` for the first namespace page. For a continuation use the inclusive
 `for_each_range_view` from the bytewise successor to the bare next prefix.
 The next prefix is not a valid row (logical keys are nonempty). The provider
 compares the upper bound before admitting a row; unbounded `scan_from` would
@@ -118,6 +118,14 @@ lower bound may use one extra synthetic byte below the native maximum. Check
 both caller input and mapped key length against the original key cap before
 decoding. A refusal exhausts subsequent scans in this transaction. It does
 not increase the record, probe, value or cumulative byte allowance.
+
+For an application interval, pass the caller's inclusive logical upper key
+with the same physical namespace prefix to `for_each_range_view`, including
+on the first page. Unlike the bare next namespace prefix, a bare successor
+of an application prefix can itself be a valid row. Only the application
+knows the valid suffix alphabet. Keep that choice out of the adapter; never
+use a post-read prefix test as a budget fence. This adds neither a DBI nor
+a new key encoding.
 
 For progress across sparse ranges use the explicit
 [scan_page contract](../contracts/STORAGE.md). No hidden page loop resets

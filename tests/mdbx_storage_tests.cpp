@@ -726,10 +726,19 @@ void test_scan_namespace_end()
     const std::string extension("a\0", 2);
     CHECK(seed.transaction()->create_if_absent("outbox_effects", "a", "x"));
     CHECK(seed.transaction()->create_if_absent("outbox_effects", extension, "x"));
+    CHECK(seed.transaction()->create_if_absent("meta", "b", std::string(100, 'x')));
     CHECK(seed.transaction()->create_if_absent("outbox_dispatch_targets", "b", std::string(100, 'x')));
     CHECK(seed.commit().outcome == imtg::CommitOutcome::Committed);
 
     auto read = begin(backend, imtg::TransactionMode::ReadOnly);
+    const auto adjacent_key = read.transaction()->scan_range_page("meta", "a", "a\xff", 1);
+    CHECK(adjacent_key && adjacent_key.value().entries.empty() && !adjacent_key.value().resume_after);
+    const auto exact_budget = read.transaction()->scan_range_page("outbox_effects", {}, extension, 2);
+    CHECK(exact_budget && exact_budget.value().entries.size() == 2);
+    const auto spent = read.transaction()->scan_range_page("meta", "a", "a\xff", 1);
+    CHECK(!spent && spent.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    read.rollback();
+    read = begin(backend, imtg::TransactionMode::ReadOnly);
     const auto end = read.transaction()->scan_page("outbox_effects", extension, 1);
     CHECK(end && end.value().entries.empty() && !end.value().resume_after);
     // Two rows fit after the boundary probe: the adjacent value did not spend any bytes.
@@ -767,6 +776,14 @@ void test_scan_namespace_end()
     const auto too_long = next.transaction()->scan_page("outbox_effects", "a", 1);
     CHECK(!too_long && too_long.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
     next.rollback();
+    auto bounds = begin(*limited.value(), imtg::TransactionMode::ReadOnly);
+    const auto at_cap = bounds.transaction()->scan_range_page("outbox_effects", {}, "a", 2);
+    CHECK(at_cap && at_cap.value().entries.size() == 1 && !at_cap.value().resume_after);
+    const auto over_cap = bounds.transaction()->scan_range_page("outbox_effects", {}, extension, 1);
+    CHECK(!over_cap && over_cap.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    const auto refused = bounds.transaction()->scan_range_page("outbox_effects", {}, "a", 2);
+    CHECK(!refused && refused.error().code == imtg::ErrorCode::StorageReadLimitExceeded);
+    bounds.rollback();
     auto shorter = begin(*limited.value());
     CHECK(shorter.transaction()->create_if_absent("render_intents", "b", "x"));
     CHECK(shorter.transaction()->create_if_absent("render_intent_claims", "x", std::string(100, 'x')));
@@ -792,6 +809,10 @@ void test_scan_namespace_end()
     CHECK(byte && byte.value().size() == 1 && byte.value().front().key == "\x80");
     const auto final = last.transaction()->scan("outbox_effects", top, 1);
     CHECK(final && final.value().empty());
+    const auto max_bound = last.transaction()->scan_range_page("outbox_effects", "\x80", top, 1);
+    CHECK(max_bound && max_bound.value().entries.size() == 1 && max_bound.value().entries.front().key == top);
+    const auto past_max = last.transaction()->scan_range_page("outbox_effects", top, top, 1);
+    CHECK(past_max && past_max.value().entries.empty() && !past_max.value().resume_after);
     last.rollback();
     CHECK(wide.value()->close());
     std::filesystem::remove(path);
