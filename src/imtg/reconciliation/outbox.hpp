@@ -6,6 +6,7 @@
 
 #include <imtg/core.hpp>
 #include <imtg/sessions.hpp>
+#include <imtg/storage/delivery.hpp>
 
 #include <cstdint>
 #include <chrono>
@@ -81,18 +82,6 @@ struct OutboxEffectId {
     friend bool operator==(const OutboxEffectId& a, const OutboxEffectId& b) noexcept {
         return a.value == b.value;
     }
-};
-
-/// \brief Durable lifecycle state of one externally observable effect.
-enum class OutboxEffectState : std::uint8_t {
-    Pending, ///< No active delivery claim exists.
-    ClaimedBeforeDispatch, ///< A worker owns a live claim before transport admission.
-    DispatchAdmitted, ///< The pre-dispatch boundary was committed before transport.
-    Succeeded, ///< External success was confirmed and applied state was advanced.
-    RetryableFailure, ///< The adapter proved that the request was not accepted.
-    UnknownOutcome, ///< The external result is ambiguous; blind retry is forbidden.
-    Failed, ///< A terminal non-retryable outcome was recorded.
-    Superseded, ///< A newer effect replaced this effect under an explicit policy.
 };
 
 /// \brief Durable, transport-neutral effect payload and lifecycle metadata.

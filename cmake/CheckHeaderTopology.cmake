@@ -7,7 +7,7 @@ set(source_root "${IMTG_SOURCE_DIR}/src/imtg")
 include("${IMTG_SOURCE_DIR}/cmake/ImtgPublicHeaders.cmake")
 set(public_headers ${IMTG_CORE_PUBLIC_HEADERS} ${IMTG_COMMERCE_PUBLIC_HEADERS}
     ${IMTG_TELEGRAM_PUBLIC_HEADERS} ${IMTG_TELEGRAM_TRANSPORT_PUBLIC_HEADERS}
-    ${IMTG_TELEGRAM_KURLYK_PUBLIC_HEADERS})
+    ${IMTG_TELEGRAM_KURLYK_PUBLIC_HEADERS} ${IMTG_MODERATION_PUBLIC_HEADERS})
 set(classified_headers ${public_headers} ${IMTG_PRIVATE_HEADERS} ${IMTG_SOURCE_ONLY_HEADERS})
 foreach(header IN LISTS IMTG_PRIMARY_TYPE_HEADERS IMTG_LEGACY_COLLECTIVE_HEADERS)
     if(NOT header IN_LIST classified_headers)
@@ -18,7 +18,7 @@ set(standard_headers algorithm array atomic charconv chrono condition_variable c
     cstdint cstring deque exception functional future initializer_list iosfwd limits
     map memory mutex optional set shared_mutex stdexcept string string_view thread
     tuple type_traits unordered_map unordered_set utility variant vector)
-set(domains core actions storage sessions reconciliation ui runtime commerce telegram telegram_transport)
+set(domains core actions storage sessions reconciliation ui runtime commerce telegram telegram_transport moderation)
 set(core_dependencies)
 set(actions_dependencies core)
 set(storage_dependencies core)
@@ -29,6 +29,7 @@ set(runtime_dependencies core actions ui)
 set(commerce_dependencies core storage)
 set(telegram_dependencies core runtime)
 set(telegram_transport_dependencies telegram runtime)
+set(moderation_dependencies core storage telegram)
 foreach(domain IN LISTS domains)
     list(FIND domains "${domain}" domain_index)
     foreach(dependency IN LISTS ${domain}_dependencies)
@@ -173,6 +174,10 @@ while(remaining)
                 if(file MATCHES "^(telegram/data([.]hpp|/)|telegram_transport/TelegramBotApi[.]hpp)"
                    AND NOT target MATCHES "^(core([.]hpp|/)|telegram/data([.]hpp|/))")
                     message(FATAL_ERROR "Protocol boundary violation: ${file} reaches ${target}")
+                endif()
+                if(file MATCHES "^moderation([.]hpp|/)" AND NOT target MATCHES
+                   "^((core|moderation|storage)([.]hpp|/)|telegram/data([.]hpp|/))")
+                    message(FATAL_ERROR "Headless moderation boundary: ${file} reaches ${target}")
                 endif()
                 if(file STREQUAL "telegram_transport.hpp" AND target MATCHES "KurlykHttpTransport[.]hpp$")
                     message(FATAL_ERROR "Transitive optional adapter: ${file} reaches ${target}")

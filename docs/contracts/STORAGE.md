@@ -202,6 +202,10 @@ A crash after transaction 1 leaves the render intent recoverable. A crash before
 
 ## Mandatory versus optional services
 
+The [guardian domain](GUARDIAN_MODERATION.md) uses scoped GM1 records in
+event_journal and the existing outbox namespace. It adds no DBI and does not
+reinterpret the UI session, effect or applied-target codecs.
+
 Mandatory runtime persistence is `meta/schema`, sessions, processed updates, render intents, outbox, and technical event journal. User, chat, settings, permissions, jobs, and message history are optional application modules; M4/M5 may provide implementations. Message content is opt-in, retention-bound, and deletable.
 
 ## Initial MDBX profile
