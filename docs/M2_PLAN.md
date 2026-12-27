@@ -53,7 +53,7 @@ not be implemented by manufacturing UI render intents.
 
 ## M2d — MDBX adapter
 
-**M2d-a (current Draft):** `imtg_mdbx` is an optional CMake target backed by
+**M2d-a (merged):** `imtg_mdbx` is an optional CMake target backed by
 pinned `mdbx-containers` and `libmdbx` submodules. MDBX types stay out of public
 core headers. The adapter defines connection ownership, thread-bound
 transactions, schema metadata, bytewise ordered keys, snapshot/read-your-writes
@@ -62,11 +62,15 @@ mapping. The fixed runtime profile is `meta`, `sessions`, `processed_updates`,
 `render_intents`, `outbox`, and `event_journal`; dispatch-target and applied-
 target records share `outbox`, and no DBI is created per user or chat.
 
-**M2d-b:** complete installed-package export, durable due-index and migration
-execution boundaries, and native recovery evidence without weakening the
+**M2d-b:** complete installed-package export without weakening the
 backend-neutral contract.
 
-## M2e — conformance and recovery integration
+## M2e — durable discovery, conformance and recovery integration
+
+Follow [ADR 0017](adr/0017-durable-due-index.md) and the [due-index
+contract](contracts/DUE_INDEX.md): storage primitives, outbox selection,
+offline recovery and qualification. Do not activate render indexing before
+outbox acceptance. This track does not gate the existing Guardian profile.
 
 Run the same backend-neutral suite against InMemory and MDBX: schema compatibility, atomic multi-record commit, duplicate updates, revision conflicts, render-intent recovery, TX1/TX2 crash points, stale fencing rejection, uncertain commit, interrupted migration restart, bounded scans, and shutdown with pending work.
 

@@ -236,6 +236,10 @@ remain conservatively `Unknown`; crash injection, due indexes, migration
 execution and installed-package export remain M2d-b/M2e work. **Dependencies:**
 none in core; the MDBX adapter is optional.
 
+The opt-in M2e profile, distinct from D2, is specified in the
+[due-index contract](DUE_INDEX.md). It does not change the default
+catalog or permit derived evidence to replace a canonical read.
+
 The MDBX adapter fails closed when a C++ exception escapes an owner-thread
 `create_if_absent`, `write`, or `erase` after writable-state admission. It rolls
 back the whole transaction, including earlier staged records, before propagating

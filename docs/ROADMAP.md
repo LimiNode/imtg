@@ -90,10 +90,11 @@ admission, and uses six bounded physical DBIs. The adapter is source-integrated
 but not exported from the install package until the M2d-b package boundary is
 complete.
 
-**M2d-b/M2e:** complete the installed-package boundary, durable due-index and
-migration tooling, cross-backend conformance/recovery, crash/restart evidence,
-and conservative native Unknown handling. They must not create a DBI per user
-or chat.
+**M2d-b:** complete the installed-package boundary. **M2e:** implement
+[bounded durable discovery](contracts/DUE_INDEX.md) in a separate profile:
+outbox first, then render intents after acceptance. Require offline migration,
+cross-backend recovery, crash/restart evidence and conservative native
+Unknown handling. No DBI per user or chat.
 
 **Header architecture track:** the Sovetwave domain-umbrella audit and rules
 are documented in [header-architecture.md](guides/header-architecture.md) and
