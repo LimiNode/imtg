@@ -26,6 +26,77 @@ Result<std::optional<StorageBytes>> OutboxDueIndex::project(
     return m_project(id, bytes);
 }
 
+Result<OutboxIndexCheck> OutboxDueIndex::verify_page(
+    ITransaction& tx, std::size_t limit, std::string_view continuation) const
+{
+    if (!epoch() || tx.outbox_due_epoch() != epoch()) {
+        return storage_error(ErrorCode::StorageSchemaFailure, "outbox index is not admitted");
+    }
+    if (!limit || limit > max_scan_page) {
+        return storage_error(ErrorCode::InvalidArgument, "invalid outbox audit limit");
+    }
+    // Distinct from the claim cursor; verification also visits future keys.
+    std::string tag{"ODV1"};
+    for (unsigned i = 0; i != 8; ++i) {
+        tag.push_back(static_cast<char>((epoch() >> (56 - i * 8)) & 0xff));
+    }
+    bool by_hint = true;
+    std::string_view after;
+    if (!continuation.empty()) {
+        if (continuation.size() <= tag.size() || continuation.substr(0, tag.size()) != tag
+            || (continuation[tag.size()] != 'H' && continuation[tag.size()] != 'C')) {
+            return storage_error(ErrorCode::InvalidEncoding, "invalid outbox audit cursor");
+        }
+        by_hint = continuation[tag.size()] == 'H';
+        after = continuation.substr(tag.size() + 1);
+    }
+    auto page = tx.scan_page(by_hint ? "outbox_due" : "outbox_effects", after, limit);
+    if (!page) return page.error();
+    OutboxIndexCheck result;
+    for (const auto& entry : page.value().entries) {
+        ++result.examined;
+        if (by_hint && entry.key.size() <= 8) {
+            return storage_error(ErrorCode::StorageSerializationFailure, "invalid outbox hint key");
+        }
+        const auto id = std::string_view(entry.key).substr(by_hint ? 8 : 0);
+        const auto report = [&](OutboxIndexIssue issue) {
+            result.issue = issue;
+            result.id = id;
+            return result;
+        };
+        if (by_hint) {
+            const auto row = tx.read("outbox_effects", id);
+            if (!row) return row.error();
+            if (!row.value()) return report(OutboxIndexIssue::Orphan);
+            const auto expected = project(id, row.value()->value);
+            if (!expected) return expected.error();
+            if (!expected.value()) return report(OutboxIndexIssue::Stale);
+            if (*expected.value() != entry.key) {
+                const auto other = tx.read("outbox_due", *expected.value());
+                if (!other) return other.error();
+                return report(other.value() ? OutboxIndexIssue::Duplicate : OutboxIndexIssue::Deadline);
+            }
+            if (row.value()->revision != entry.record.revision) return report(OutboxIndexIssue::Revision);
+        } else {
+            const auto expected = project(id, entry.record.value);
+            if (!expected) return expected.error();
+            if (!expected.value()) continue;
+            const auto hint = tx.read("outbox_due", *expected.value());
+            if (!hint) return hint.error();
+            if (!hint.value()) return report(OutboxIndexIssue::Missing);
+            if (hint.value()->revision != entry.record.revision) return report(OutboxIndexIssue::Revision);
+        }
+    }
+    if (page.value().resume_after) {
+        result.continuation = tag + (by_hint ? 'H' : 'C') + *page.value().resume_after;
+    } else if (page.value().entries.size() == limit) {
+        result.continuation = tag + (by_hint ? 'H' : 'C') + page.value().entries.back().key;
+    } else if (by_hint) {
+        result.continuation = tag + 'C';
+    }
+    return result;
+}
+
 Result<detail::DueChange> detail::plan_due_change(
     ITransaction& transaction, const OutboxDueIndex& index, std::string_view id,
     std::optional<std::string_view> before, StorageRevision observed,

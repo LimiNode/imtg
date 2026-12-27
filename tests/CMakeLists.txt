@@ -226,6 +226,17 @@ if(IMTG_BUILD_MDBX)
     endif()
     add_test(NAME imtg_mdbx_storage_tests COMMAND imtg_mdbx_storage_tests)
     set_tests_properties(imtg_mdbx_storage_tests PROPERTIES TIMEOUT 180)
+    # Exercise the actual adapter with process and write fault checkpoints isolated to this binary.
+    add_executable(imtg_due_recovery_tests due_recovery_tests.cpp
+        "${PROJECT_SOURCE_DIR}/src/imtg/storage/mdbx_storage.cpp")
+    target_link_libraries(imtg_due_recovery_tests PRIVATE imtg::core mdbx_containers::mdbx_containers)
+    target_compile_definitions(imtg_due_recovery_tests PRIVATE IMTG_TEST_MDBX_LIFECYCLE NOMINMAX)
+    add_test(NAME imtg_due_recovery_tests COMMAND imtg_due_recovery_tests)
+    add_test(NAME imtg_due_process_tests COMMAND ${CMAKE_COMMAND}
+        "-DPROBE=$<TARGET_FILE:imtg_due_recovery_tests>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/due_process_tests.cmake")
+    set_tests_properties(imtg_due_recovery_tests imtg_due_process_tests PROPERTIES TIMEOUT 180)
+
     # Keep upstream fault hooks consistent across all translation units of a
     # separate executable. Neither imtg_mdbx nor its consumers enable them.
     add_executable(imtg_mdbx_lifecycle_tests mdbx_lifecycle_tests.cpp

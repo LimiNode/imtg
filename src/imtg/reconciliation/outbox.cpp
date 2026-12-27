@@ -428,10 +428,22 @@ Result<std::optional<OutboxEffect>> OutboxRepository::load(const OutboxEffectId&
     if (id.value.size() > max_logical_slot_size) return err(ErrorCode::StorageRecordTooLarge,"effect id is too large");
     auto row=tx.read(outbox_namespace,id.value); if(!row) return row.error(); if(!row.value()) return std::optional<OutboxEffect>{};
     auto e=decode_outbox_effect(row.value()->value); if(!e) return e.error();
-    if (e.value().id == id && e.value().id.value == id.value) {
-        e.value().revision=row.value()->revision; return std::optional<OutboxEffect>{e.value()};
+    if (!(e.value().id == id)) {
+        return err(ErrorCode::StorageSerializationFailure, "effect identity does not match storage key");
     }
-    return err(ErrorCode::StorageSerializationFailure, "effect identity does not match storage key");
+    if (tx.outbox_due_epoch()) {
+        const auto expected = due_key(e.value());
+        if (!expected) return expected.error();
+        if (expected.value()) {
+            const auto hint = tx.read("outbox_due", *expected.value());
+            if (!hint) return hint.error();
+            if (!hint.value() || hint.value()->revision != row.value()->revision) {
+                return err(ErrorCode::StorageSerializationFailure, "missing or stale outbox deadline");
+            }
+        }
+    }
+    e.value().revision = row.value()->revision;
+    return std::optional<OutboxEffect>{std::move(e).value()};
 }
 
 Result<OutboxEffect> OutboxRepository::create_or_validate(const OutboxEffect& effect, ITransaction& tx) const {
@@ -722,6 +734,29 @@ bool valid_due_key(std::string_view key)
     return key.find_first_not_of("0123456789abcdef", 12) == std::string_view::npos;
 }
 
+// A resume key may already have been deleted. Validate the complete
+// canonical slot locally rather than requiring it to exist in the index.
+bool valid_resume_key(std::string_view key)
+{
+    if (!valid_due_key(key)) return false;
+    const auto hex = key.substr(8 + 12); // deadline and OE1:hex("LES1")
+    const auto nibble = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+    std::string slot;
+    slot.reserve(hex.size() / 2);
+    for (std::size_t i = 0; i < hex.size(); i += 2) {
+        slot.push_back(static_cast<char>((nibble(hex[i]) << 4) | nibble(hex[i + 1])));
+    }
+    Reader reader(slot);
+    const auto intent = reader.str();
+    const auto target = reader.str();
+    const auto kind = reader.byte();
+    const auto position = reader.str();
+    return intent && !intent.value().empty() && target && kind
+        && kind.value() <= static_cast<unsigned>(EffectKind::Replace)
+        && position && !position.value().empty() && reader.remaining() == 0
+        && decode_logical_target_identity(target.value());
+}
+
 Result<DiscoveryCursor> discovery_cursor(std::uint64_t epoch, ClockTime now, std::string_view input)
 {
     DiscoveryCursor cursor;
@@ -745,7 +780,7 @@ Result<DiscoveryCursor> discovery_cursor(std::uint64_t epoch, ClockTime now, std
         const auto frozen = reader.i64();
         auto last = reader.str();
         if (!version || version.value() != epoch || !frozen || frozen.value() > horizon
-            || !last || !valid_due_key(last.value()) || reader.remaining()
+            || !last || !valid_resume_key(last.value()) || reader.remaining()
             || last.value().compare(0, 8, deadline_prefix(frozen.value())) > 0) {
             return err(ErrorCode::InvalidEncoding, "invalid outbox index continuation");
         }

@@ -48,6 +48,21 @@ struct MdbxStorageConfig {
     std::optional<MdbxGeometry> geometry; ///< Unset preserves existing sizing or uses the native default.
 };
 
+/// \brief Durable progress from a bounded offline conversion or index repair.
+struct MdbxIndexProgress {
+    /// \brief Explicit maintenance phases; only Ready permits normal open.
+    enum class Phase : std::uint8_t {
+        Clear, ///< Remove untrusted derived rows in bounded batches.
+        Populate, ///< Project visible IMR1 outbox rows.
+        Verify, ///< Check both directions without mutating data.
+        Ready, ///< Stable IMS2 was published; reopen before admitting intake.
+    };
+    Phase phase = Phase::Clear; ///< Next committed phase.
+    std::uint64_t batches{}; ///< Cumulative committed data/verification batches.
+    std::uint64_t effects{}; ///< Visible rows visited during population.
+    std::uint64_t hints{}; ///< Active deadlines projected during population.
+};
+
 /// \brief Persistent MDBX implementation of the backend-neutral storage protocol.
 ///
 /// The adapter keeps MDBX types in its implementation target. Transactions are
@@ -73,7 +88,7 @@ struct MdbxStorageConfig {
 /// workers and must not race transaction creation or backend observations.
 class MdbxStorageBackend final : public IStorageBackend {
 public:
-    /// \brief Prepares the environment and all six tables once before intake.
+    /// \brief Prepares the environment and all selected tables once before intake.
     /// Only an empty catalog may be initialized. A partial profile, incompatible
     /// table or mismatched schema fails without attempting repair.
     /// Use one owner per file per process. Concurrent creators must agree on
@@ -82,6 +97,20 @@ public:
     /// \return An opened backend or a typed storage error.
     [[nodiscard]] static Result<std::unique_ptr<MdbxStorageBackend>> open(
         MdbxStorageConfig config);
+
+    /// \brief Converts an existing D2 database or rebuilds an older indexed epoch.
+    /// \pre Caller has an independent backup and exclusive offline ownership;
+    /// stop all readers and writers before starting and throughout any resume.
+    /// \param target Writable, durable, stable IMS2 target with a strictly newer
+    /// epoch. Logical versions must match the source. Never creates a database.
+    /// \param page_size Maximum rows per short writer, from one to 4096.
+    /// \param max_batches Positive number of bounded turns to run this call.
+    /// \return Committed progress or a typed error. Reinvoke with the same target
+    /// to resume an interrupted conversion. After an uncertain final commit,
+    /// strictly reopen the target to establish whether publication succeeded.
+    /// The operation never admits application transactions or rewrites effects.
+    [[nodiscard]] static Result<MdbxIndexProgress> rebuild_outbox_offline(
+        MdbxStorageConfig target, std::size_t page_size, std::size_t max_batches);
 
     ~MdbxStorageBackend() override;
 

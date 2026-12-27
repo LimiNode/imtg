@@ -64,6 +64,21 @@ void paging(IStorageBackend& backend)
     reject(backend, now, "RDC1" + cursor.substr(4));
     reject(backend, now, cursor.substr(0, cursor.size() - 1));
     reject(backend, now, cursor + "x");
+    // Keep length, domain, epoch and the OE1:LES1 marker intact. This
+    // changes a hex digit of the embedded render-intent length.
+    auto corrupted = cursor;
+    constexpr auto slot_length = 4 + 8 + 8 + 8 + 8 + 12;
+    CHECK(corrupted.size() > slot_length + 13);
+    corrupted[slot_length + 12] = 'f';
+    reject(backend, now, corrupted);
+    corrupted = cursor;
+    const auto target_tag = corrupted.find("4c5431", slot_length); // LT1
+    CHECK(target_tag != std::string::npos);
+    corrupted[target_tag] = '5';
+    reject(backend, now, corrupted);
+    corrupted = cursor;
+    corrupted[corrupted.size() - 20] = 'f'; // kind before one-byte position
+    reject(backend, now, corrupted);
     reject(backend, ClockTime{-1ms}, cursor);
     InMemoryStorageBackend different(schema(8));
     reject(different, now, cursor);
@@ -221,6 +236,8 @@ void uncertain_claim()
         const auto index = hints(*read.transaction());
         CHECK(index.size() == 1 && index[0].record.revision == row.revision);
         CHECK(index[0].key == key(row));
+        const auto other = read.transaction()->read("outbox_due", key(published ? candidate : tentative));
+        CHECK(other && !other.value());
         commit(read);
     }
     CHECK(turn(memory, ClockTime{999ms}).examined == 0);

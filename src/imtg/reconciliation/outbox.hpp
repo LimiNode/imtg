@@ -145,6 +145,9 @@ class IOutboxRepository {
 public:
     virtual ~IOutboxRepository() = default;
     /// Loads one effect from a transaction snapshot.
+    /// With indexing enabled the reference repository also checks the
+    /// expected active position and revision. This point read cannot rule
+    /// out other stale keys or establish an uncertain publication by itself.
     /// \param id Stable effect identity.
     /// \param transaction Caller-owned transaction.
     /// \return Effect or empty when absent.
