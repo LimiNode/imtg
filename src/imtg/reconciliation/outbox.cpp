@@ -697,6 +697,96 @@ Result<OutboxEffect> require_token(const OutboxEffect& effect, ClaimToken token,
     return effect;
 }
 
+// ODC1 is an opaque position, not authorization or a snapshot across turns.
+struct DiscoveryCursor {
+    std::uint64_t epoch{};
+    std::int64_t horizon{};
+    std::string last;
+    std::string through;
+
+    std::string encode() const
+    {
+        if (!epoch) return encode_cursor(last);
+        std::string encoded{"ODC1"};
+        put_u64(encoded, epoch);
+        put_i64(encoded, horizon);
+        put_string(encoded, last);
+        return encoded;
+    }
+};
+
+bool valid_due_key(std::string_view key)
+{
+    if (key.size() <= 8 + 12 || key.size() > 8 + max_logical_slot_size
+        || key.size() % 2 || key.substr(8, 12) != "OE1:4c455331") return false;
+    return key.find_first_not_of("0123456789abcdef", 12) == std::string_view::npos;
+}
+
+Result<DiscoveryCursor> discovery_cursor(std::uint64_t epoch, ClockTime now, std::string_view input)
+{
+    DiscoveryCursor cursor;
+    if (!epoch) {
+        auto legacy = decode_cursor(input);
+        if (!legacy) return legacy.error();
+        cursor.last = std::move(legacy).value();
+        return cursor;
+    }
+    const auto checked = encode_storage_timestamp(now);
+    if (!checked) return checked.error();
+    // Stored deadlines round up. A poll at -0.5 ms must not include epoch zero.
+    const auto horizon = std::chrono::floor<std::chrono::milliseconds>(now).time_since_epoch().count();
+    cursor.epoch = epoch;
+    cursor.horizon = horizon;
+    if (!input.empty()) {
+        if (input.size() > 4 + 8 + 8 + 8 + 8 + max_logical_slot_size || input.substr(0, 4) != "ODC1")
+            return err(ErrorCode::UnsupportedVersion, "foreign or oversized outbox continuation");
+        Reader reader(input.substr(4));
+        const auto version = reader.u64();
+        const auto frozen = reader.i64();
+        auto last = reader.str();
+        if (!version || version.value() != epoch || !frozen || frozen.value() > horizon
+            || !last || !valid_due_key(last.value()) || reader.remaining()
+            || last.value().compare(0, 8, deadline_prefix(frozen.value())) > 0) {
+            return err(ErrorCode::InvalidEncoding, "invalid outbox index continuation");
+        }
+        cursor.horizon = frozen.value();
+        cursor.last = std::move(last).value();
+    }
+    if (cursor.horizon != std::numeric_limits<std::int64_t>::max()) {
+        // Bare prefix: even the smallest ID at the next millisecond sorts above it.
+        cursor.through = deadline_prefix(cursor.horizon + 1);
+    }
+    return cursor;
+}
+
+Result<OutboxEffect> load_candidate(const StorageScanEntry& entry, bool indexed,
+                                    ITransaction& transaction)
+{
+    if (!indexed) {
+        auto decoded = decode_outbox_effect(entry.record.value);
+        if (!decoded) return decoded.error();
+        if (decoded.value().id.value != entry.key)
+            return err(ErrorCode::StorageSerializationFailure, "effect identity does not match storage key");
+        decoded.value().revision = entry.record.revision;
+        return decoded;
+    }
+    if (!valid_due_key(entry.key))
+        return err(ErrorCode::StorageSerializationFailure, "malformed outbox deadline key");
+    const auto id = std::string_view(entry.key).substr(8);
+    const auto record = transaction.read(outbox_namespace, id);
+    if (!record) return record.error();
+    if (!record.value() || record.value()->revision != entry.record.revision)
+        return err(ErrorCode::StorageSerializationFailure, "orphan or stale outbox deadline");
+    auto decoded = decode_outbox_effect(record.value()->value);
+    if (!decoded) return decoded.error();
+    const auto projected = due_key(decoded.value());
+    if (!projected) return projected.error();
+    if (!projected.value() || *projected.value() != entry.key)
+        return err(ErrorCode::StorageSerializationFailure, "outbox deadline contradicts effect state");
+    decoded.value().revision = record.value()->revision;
+    return decoded;
+}
+
 Result<void> validate_retry_time(ClockTime now, ClockTime next_eligible_at)
 {
     if (next_eligible_at < now)
@@ -721,18 +811,24 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
         transaction.rollback();
         return err(ErrorCode::InvalidArgument, "outbox claim bounds are invalid");
     }
-    const auto decoded_cursor = decode_cursor(continuation);
+    auto decoded_cursor = discovery_cursor(transaction.outbox_due_epoch(), now, continuation);
     if (!decoded_cursor) {
         transaction.rollback();
         return decoded_cursor.error();
     }
 
     OutboxEffectPage page;
-    std::string cursor = decoded_cursor.value();
+    auto cursor = std::move(decoded_cursor).value();
     while (page.effects.size() < limit && page.examined < m_examination_budget) {
         const auto remaining = m_examination_budget - page.examined;
-        const auto page_limit = std::min(m_page_size, remaining);
-        const auto scanned = transaction.scan_page(outbox_namespace, cursor, page_limit);
+        const auto page_limit = cursor.epoch
+            ? std::min({m_page_size, remaining, limit - page.effects.size()})
+            : std::min(m_page_size, remaining);
+        // The entire page owns its bytes. No point read, user code or
+        // mutation runs inside a provider's mapped range visitor.
+        const auto scanned = cursor.epoch
+            ? transaction.scan_range_page("outbox_due", cursor.last, cursor.through, page_limit)
+            : transaction.scan_page(outbox_namespace, cursor.last, page_limit);
         if (!scanned && scanned.error().code == ErrorCode::StorageReadLimitExceeded
             && page.continuation) break;
         if (!scanned) {
@@ -741,23 +837,22 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
         }
         std::size_t consumed = 0;
         for (const auto& entry : scanned.value().entries) {
-            cursor = entry.key;
-            page.continuation = encode_cursor(cursor);
+            if (cursor.epoch && (entry.key <= cursor.last
+                || (!cursor.through.empty() && entry.key >= cursor.through))) {
+                transaction.rollback();
+                return err(ErrorCode::StorageSerializationFailure, "outbox index range is inconsistent");
+            }
+            cursor.last = entry.key;
+            page.continuation = cursor.encode();
             ++page.examined;
             ++consumed;
 
-            const auto decoded = decode_outbox_effect(entry.record.value);
+            auto decoded = load_candidate(entry, cursor.epoch != 0, transaction);
             if (!decoded) {
                 transaction.rollback();
                 return decoded.error();
             }
-            auto current = decoded.value();
-            current.revision = entry.record.revision;
-            if (current.id.value != entry.key) {
-                transaction.rollback();
-                return err(ErrorCode::StorageSerializationFailure,
-                           "effect identity does not match storage key");
-            }
+            auto current = std::move(decoded).value();
             const auto eligibility = delivery_eligibility(current.state,
                 current.next_eligible_at <= now, now < current.lease_until);
             if (eligibility == DeliveryEligibility::Wait) continue;
@@ -816,7 +911,12 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
         }
         if (consumed != scanned.value().entries.size()) break;
         if (scanned.value().resume_after) {
-            page.continuation = encode_cursor(*scanned.value().resume_after);
+            if (cursor.epoch && (!consumed || *scanned.value().resume_after != cursor.last)) {
+                transaction.rollback();
+                return err(ErrorCode::StorageSerializationFailure, "invalid outbox index progress");
+            }
+            cursor.last = *scanned.value().resume_after;
+            page.continuation = cursor.encode();
             break;
         }
         if (consumed < page_limit) {

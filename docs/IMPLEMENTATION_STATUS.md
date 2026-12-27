@@ -167,8 +167,10 @@ M2c-a, M2c-b, and M2c-c are merged in `main`. M2d-a MDBX source-build
 foundation and the flat dependency boundary are merged in PRs #24 and #26.
 M2d-b installed export remains planned. The M2e storage slice implements
 [opt-in derived storage](contracts/DUE_INDEX.md) in both reference and
-MDBX transactions, fresh IMS2 bootstrap and strict attachment. Discovery,
-offline conversion and operational qualification are separate gates.
+MDBX transactions, fresh IMS2 bootstrap and strict attachment. Indexed
+outbox discovery uses a frozen-horizon cursor and revalidates canonical
+effects before entering the existing claim path. Offline conversion,
+integrity tooling and operational qualification remain separate gates.
 Research #60 remains an experiment, not deployment evidence.
 
 The M2d-a corrective adds explicit logical namespace routing into the six DBIs,

@@ -1,7 +1,7 @@
 # Durable due-index contract
 
-**Status:** M2e storage primitives implemented on the candidate branch.
-Discovery and offline recovery below are acceptance criteria, not deployment claims.
+**Status:** M2e storage primitives and indexed outbox discovery implemented
+on the candidate branch. Offline recovery remains an acceptance criterion.
 **Owners:** storage (atomicity, schema, migration) and reconciliation
 (projection and delivery). See [ADR 0017](../adr/0017-durable-due-index.md)
 and [storage](STORAGE.md). No Telegram or worker dependency.
@@ -101,6 +101,16 @@ from extending the pass. Finite, bounded-length keys and strict advance
 prevent a hot prefix from monopolizing a pass. Progress assumes workers
 keep committing turns and the record stays eligible; no latency promise
 under overload, clock regression, perpetual conflicts or endless rescheduling.
+
+The outbox repository selects this path only for a nonzero transaction
+epoch. `ODC1` carries the epoch, frozen horizon in signed milliseconds
+and length-prefixed key using the repository envelope's little-endian
+integer encoding. The key itself remains byte-ordered. It is not a trusted
+input, receipt, lock or cross-worker coordination mechanism. Only resume a
+cursor produced for the same database. Discard it on clock rollback and
+start another pass. A legacy `OBC1` cursor is not interchangeable. The
+physical scan budget can shorten a pass even before the examination cap;
+continue in a new transaction. Forward validation cannot diagnose omissions.
 
 ## Integrity and offline recovery
 
