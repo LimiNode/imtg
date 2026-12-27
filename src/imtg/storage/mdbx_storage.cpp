@@ -641,13 +641,21 @@ public:
     Result<StorageScanPage> scan_page(std::string_view name_space,
                                       std::string_view continuation, std::size_t limit) override
     {
+        return scan_range_page(name_space, continuation, {}, limit);
+    }
+
+    Result<StorageScanPage> scan_range_page(std::string_view name_space,
+                                            std::string_view continuation,
+                                            std::string_view through, std::size_t limit) override
+    {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
-        if (name_space.empty() || limit == 0 || limit > max_scan_page) {
-            return storage_error(ErrorCode::InvalidArgument, "invalid MDBX scan namespace or limit");
+        if (name_space.empty() || limit == 0 || limit > max_scan_page
+            || (!through.empty() && continuation > through)) {
+            return storage_error(ErrorCode::InvalidArgument, "invalid MDBX scan namespace, range or limit");
         }
-        if (continuation.size() > m_owner.max_logical_key_size) {
-            return storage_error(ErrorCode::StorageRecordTooLarge, "MDBX scan cursor exceeds the native key limit");
+        if (continuation.size() > m_owner.max_logical_key_size || through.size() > m_owner.max_logical_key_size) {
+            return storage_error(ErrorCode::StorageRecordTooLarge, "MDBX scan bound exceeds the native key limit");
         }
         const auto dbi = resolve_dbi(name_space);
         if (!dbi) return dbi.error();
@@ -656,7 +664,7 @@ public:
         auto first = encode_physical_key(dbi.value().logical_prefix, continuation);
         const auto max_key = m_owner.config.scan_limits.max_key_bytes;
         if (m_scan_budget.exhausted() || m_key_limit_hit) return scan_limit_error();
-        if (first.size() > max_key) {
+        if (first.size() > max_key || through.size() + key_prefix_size > max_key) {
             m_key_limit_hit = true;
             return scan_limit_error();
         }
@@ -691,14 +699,15 @@ public:
         };
         try {
             mdbxc::ReadStatus status;
-            if (continuation.empty()) {
+            if (continuation.empty() && through.empty()) {
                 std::shared_lock<std::shared_mutex> lock(table.mutex);
                 status = table.rows->scan_prefix(mapped(prefix), m_scan_budget, visit, *m_native);
             } else {
                 // Inclusive bounds. A bare next-namespace prefix is not a
                 // record: every logical key has at least one byte.
                 auto fence = prefix;
-                ++fence.back();
+                if (through.empty()) ++fence.back();
+                else fence.append(through);
                 if (continuation.size() < m_owner.max_logical_key_size) {
                     first.push_back('\0');
                 } else {
