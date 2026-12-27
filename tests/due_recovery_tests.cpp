@@ -2,6 +2,7 @@
 #include <mdbx_containers/KeyValueTable.hpp>
 
 #include "due_fixture.hpp"
+#include "mdbx_repository_workload.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -140,6 +141,38 @@ void migration(const fs::path& path)
     check_effects(*open(newer));
 }
 
+// Exercise the real TX1/TX2/dispatch chain. Convert an in-flight D2 owner
+// or rebuild a fresh indexed owner, without changing its ACK evidence.
+void repository_rollout(const fs::path& path, std::uint64_t initial_epoch)
+{
+    auto active = config(path, initial_epoch);
+    auto backend = open(active);
+    unsigned stops = 0;
+    mdbx_repository_workload(backend,
+        [](auto& db, auto... args) { return begin(db, args...); },
+        [&] {
+            CHECK(backend->close());
+            backend.reset();
+            const auto next = config(path, initial_epoch + ++stops);
+            const auto ready = advance(next, 1, 16);
+            CHECK(ready.phase == Phase::Ready && ready.effects == 1);
+            CHECK(ready.hints == (stops == 1 ? 1u : 0u));
+            CHECK(!MdbxStorageBackend::open(active));
+            active = next;
+            backend = open(active);
+            CHECK(audit(*backend) == OutboxIndexIssue::None);
+            auto read = begin(*backend, TransactionMode::ReadOnly);
+            CHECK(hints(*read.transaction()).size() == ready.hints);
+            commit(read);
+        });
+    CHECK(stops == 2);
+    auto finished = begin(*backend);
+    const auto page = OutboxRepository{}.claim_outbox_effects(
+        1, ClockTime{24h}, 1s, {}, *finished.transaction());
+    CHECK(page && page.value().effects.empty() && page.value().examined == 0);
+    commit(finished);
+}
+
 template<class Mutate>
 void damage(const MdbxStorageConfig& cfg, Mutate mutate, const char* name = "outbox_due")
 {
@@ -157,6 +190,40 @@ void damage(const MdbxStorageConfig& cfg, Mutate mutate, const char* name = "out
         writer.commit();
     }
     connection->disconnect();
+}
+
+void deleted_prefix(const fs::path& path)
+{
+    const auto legacy = config(path, 0);
+    {
+        auto backend = open(legacy);
+        auto add = begin(*backend);
+        for (int i = 0; i != 9; ++i) create(*add.transaction(), effect(std::to_string(i)));
+        commit(add);
+        auto remove = begin(*backend);
+        for (int i = 0; i != 8; ++i) {
+            const auto gone = effect(std::to_string(i));
+            CHECK(remove.transaction()->erase("outbox_effects", gone.id.value, 1));
+        }
+        commit(remove);
+    }
+    auto target = config(path, 2);
+    target.scan_limits.max_records = 1;
+    // Eight pages report no visible row but must commit distinct progress.
+    for (unsigned i = 1; i <= 8; ++i) {
+        const auto step = advance(target, 4, 1);
+        CHECK(step.phase == Phase::Populate && step.batches == i);
+        CHECK(step.effects == 0 && step.hints == 0);
+    }
+    const auto ready = advance(target, 4, 32);
+    CHECK(ready.phase == Phase::Ready && ready.effects == 1 && ready.hints == 1);
+    auto backend = open(target);
+    CHECK(audit(*backend) == OutboxIndexIssue::None);
+    auto work = begin(*backend);
+    const auto last = work.transaction()->scan_page("outbox_due", {}, 1);
+    CHECK(last && last.value().entries.size() == 1);
+    CHECK(last.value().entries.front().key == key(effect("8")));
+    CHECK(create(*work.transaction(), effect("0")) == 3);
 }
 
 void damaged_progress(const fs::path& path)
@@ -330,6 +397,33 @@ void failure(const fs::path& path)
     CHECK(earlier && !earlier.value());
 }
 
+void full_during_conversion(const fs::path& path)
+{
+    auto legacy = config(path, 0);
+    MdbxGeometry tiny;
+    tiny.size_upper = tiny.size_lower;
+    tiny.growth_step = tiny.size_lower;
+    legacy.geometry = tiny;
+    {
+        auto backend = open(legacy);
+        auto work = begin(*backend);
+        for (int i = 0; i != 960; ++i) create(*work.transaction(), effect(std::to_string(i)));
+        commit(work);
+    }
+    auto target = legacy;
+    target.schema = schema(2);
+    const auto first = advance(target, 2, 1);
+    CHECK(first.phase == Phase::Populate && first.effects == 2);
+    const auto result = MdbxStorageBackend::rebuild_outbox_offline(target, 64, 256);
+    CHECK(!result && (result.error().code == ErrorCode::StorageUnavailable
+        || result.error().code == ErrorCode::StorageUnknownCommit));
+    // The provider may refuse the store or report failure at commit.
+    CHECK(result.error().message.find("MDBX_MAP_FULL") != std::string::npos
+        || result.error().message.find(std::to_string(MDBX_MAP_FULL)) != std::string::npos);
+    CHECK(!MdbxStorageBackend::open(target));
+    CHECK(!MdbxStorageBackend::open(legacy));
+}
+
 void full(const fs::path& path)
 {
     auto cfg = config(path, 1);
@@ -365,11 +459,15 @@ int main(int argc, char** argv)
             ("recovery-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         CHECK(fs::create_directory(folder));
         migration(folder / "migration");
+        repository_rollout(folder / "convert-in-flight", 0);
+        repository_rollout(folder / "rebuild-in-flight", 7);
         damaged_progress(folder / "progress");
+        deleted_prefix(folder / "deleted-prefix");
         failure(folder / "failure");
         oversized_tail(folder / "oversized");
         corruptions(folder / "damage");
         full(folder / "full");
+        full_during_conversion(folder / "full-conversion");
         fs::remove_all(folder);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

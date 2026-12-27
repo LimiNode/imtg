@@ -2,6 +2,7 @@
 #include "imtg/sessions/session.hpp"
 #include "imtg/storage/time_encoding.hpp"
 #include "test_support.hpp"
+#include "due_fixture.hpp"
 
 #include <chrono>
 #include <limits>
@@ -508,9 +509,9 @@ void test_successful_publish_and_no_op()
           && planned_recovery.value().outcome == ReconciliationRecoveryOutcome::Inconclusive);
 }
 
-void test_fencing_and_unknown_recovery()
+void test_fencing_and_unknown_recovery(const StorageSchema& profile)
 {
-    InMemoryStorageBackend backend;
+    InMemoryStorageBackend backend(profile);
     const auto key = conversation();
     create_session_watch_row(backend, key);
     const auto id = publish_intent(backend, key);
@@ -537,7 +538,7 @@ void test_fencing_and_unknown_recovery()
     auto recovered_before = publisher.inspect_unknown(plan.value(), id, now);
     CHECK(recovered_before && recovered_before.value().outcome == ReconciliationRecoveryOutcome::NotPublished);
 
-    InMemoryStorageBackend changed_session_backend;
+    InMemoryStorageBackend changed_session_backend(profile);
     create_session_watch_row(changed_session_backend, key);
     const auto changed_session_id = publish_intent(changed_session_backend, key);
     save_applied(changed_session_backend,
@@ -592,7 +593,7 @@ void test_fencing_and_unknown_recovery()
     CHECK(conflicting_recovery
           && conflicting_recovery.value().outcome == ReconciliationRecoveryOutcome::Inconclusive);
 
-    InMemoryStorageBackend same_effect_backend;
+    InMemoryStorageBackend same_effect_backend(profile);
     create_session_watch_row(same_effect_backend, key);
     const auto same_effect_id = publish_intent(same_effect_backend, key);
     save_applied(same_effect_backend,
@@ -627,7 +628,7 @@ void test_fencing_and_unknown_recovery()
     CHECK(same_effect_recovery
           && same_effect_recovery.value().outcome == ReconciliationRecoveryOutcome::Inconclusive);
 
-    InMemoryStorageBackend after_backend;
+    InMemoryStorageBackend after_backend(profile);
     create_session_watch_row(after_backend, key);
     const auto id_after = publish_intent(after_backend, key);
     save_applied(after_backend, AppliedTargetState{target_for(key), std::nullopt, 2, 1, std::nullopt, 0}, 0);
@@ -646,11 +647,18 @@ void test_fencing_and_unknown_recovery()
     CHECK(recovered_after && recovered_after.value().outcome == ReconciliationRecoveryOutcome::Published
           && recovered_after.value().effect.has_value());
     CHECK(recording_outbox.load_calls > 0);
+    if (profile.outbox_due.epoch()) {
+        auto read = begin(after_backend, TransactionMode::ReadOnly);
+        const auto index = due_test::hints(*read.transaction());
+        const auto& observed = *recovered_after.value().effect;
+        CHECK(index.size() == 1 && index[0].key == due_test::key(observed));
+        CHECK(index[0].record.revision == observed.revision);
+    }
 }
 
-void test_stage_rolls_back_after_claim_failure()
+void test_stage_rolls_back_after_claim_failure(const StorageSchema& profile)
 {
-    InMemoryStorageBackend backend;
+    InMemoryStorageBackend backend(profile);
     const auto key = conversation();
     create_session_watch_row(backend, key);
     const auto id = publish_intent(backend, key);
@@ -681,6 +689,7 @@ void test_stage_rolls_back_after_claim_failure()
     auto verify = begin(backend, TransactionMode::ReadOnly);
     auto effect = outbox.load(plan.value().effect.id, *verify.transaction());
     CHECK(effect && !effect.value());
+    if (profile.outbox_due.epoch()) CHECK(due_test::hints(*verify.transaction()).empty());
 }
 
 void test_generation_and_applied_conflicts()
@@ -858,8 +867,10 @@ int main()
     test_codec_and_replay();
     test_target_scope_isolation();
     test_successful_publish_and_no_op();
-    test_fencing_and_unknown_recovery();
-    test_stage_rolls_back_after_claim_failure();
+    for (const auto& profile : {imtg::StorageSchema{1, {}}, due_test::schema()}) {
+        test_fencing_and_unknown_recovery(profile);
+        test_stage_rolls_back_after_claim_failure(profile);
+    }
     test_generation_and_applied_conflicts();
     test_delivery_admission_fences_newer_tx1();
     return 0;

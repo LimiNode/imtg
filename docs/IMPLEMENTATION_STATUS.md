@@ -173,8 +173,11 @@ effects before entering the existing claim path. The candidate now adds
 bounded bidirectional integrity checks and explicit, resumable offline
 MDBX conversion/rebuild with checksummed progress. Process-exit controls
 exercise publication and interruption; no power-loss or operational
-acceptance is claimed.
-Research #60 remains an experiment, not deployment evidence.
+acceptance is claimed. The [outbox qualification](research/outbox-due-qualification.md)
+compares the real IMS1 and IMS2 claim paths, maintenance and offline rebuild
+on the development pin. Research #60 remains a separate feasibility experiment.
+Published provider qualification and independent outbox review remain open;
+the reserved render index is not active.
 
 The M2d-a corrective adds explicit logical namespace routing into the six DBIs,
 versioned binary key prefixes, isolated internal schema metadata, native-key
