@@ -297,6 +297,11 @@ public:
 /// \brief In-memory reference implementation backed by the generic storage API.
 class OutboxRepository final : public IOutboxRepository {
 public:
+    /// \brief Selects the validated OE1/OE2 projection for a storage schema.
+    /// \param epoch Nonzero deployment epoch; increase for every rebuild.
+    /// \return A stateless profile for StorageSchema::outbox_due, or InvalidArgument.
+    [[nodiscard]] static Result<OutboxDueIndex> due_index(std::uint64_t epoch);
+
     /// \brief Creates a reference repository with bounded scan controls.
     /// \param page_size Storage scan page bound, from one to 4096.
     /// \param examination_budget Maximum rows examined by one claim operation.

@@ -23,6 +23,51 @@ constexpr std::size_t max_logical_slot_size = 4096;
 constexpr std::string_view logical_target_magic = "LT1";
 constexpr std::string_view outbox_cursor_magic = "OBC1";
 
+// Unlike the little-endian OE fields, a range key orders by unsigned byte.
+std::string deadline_prefix(std::int64_t millis)
+{
+    const auto ordered = static_cast<std::uint64_t>(millis) ^ (std::uint64_t{1} << 63);
+    std::string key(8, '\0');
+    for (unsigned i = 0; i < 8; ++i) {
+        key[i] = static_cast<char>((ordered >> (56 - 8 * i)) & 0xff);
+    }
+    return key;
+}
+
+Result<std::optional<StorageBytes>> due_key(const OutboxEffect& effect)
+{
+    auto deadline = effect.next_eligible_at;
+    switch (effect.state) {
+    case OutboxEffectState::Pending:
+    case OutboxEffectState::RetryableFailure:
+        break;
+    case OutboxEffectState::ClaimedBeforeDispatch:
+        deadline = std::max(deadline, effect.lease_until);
+        break;
+    case OutboxEffectState::DispatchAdmitted:
+        deadline = effect.lease_until; // inspect only; never authorize another send
+        break;
+    case OutboxEffectState::UnknownOutcome:
+    case OutboxEffectState::Succeeded:
+    case OutboxEffectState::Failed:
+    case OutboxEffectState::Superseded:
+        return std::optional<StorageBytes>{};
+    }
+    const auto encoded = encode_storage_timestamp(deadline);
+    if (!encoded) return encoded.error();
+    return std::optional<StorageBytes>{deadline_prefix(encoded.value()) + effect.id.value};
+}
+
+Result<std::optional<StorageBytes>> project_effect(std::string_view id, std::string_view bytes)
+{
+    const auto effect = decode_outbox_effect(bytes);
+    if (!effect) return effect.error();
+    if (effect.value().id.value != id) {
+        return Error{ErrorCode::StorageSerializationFailure, "outbox key does not match effect"};
+    }
+    return due_key(effect.value());
+}
+
 Error err(ErrorCode code, const char* message) { return Error{code, message}; }
 
 void put_u32(std::string& s, std::uint32_t v) {
@@ -370,6 +415,12 @@ Result<OutboxEffect> decode_outbox_effect(std::string_view bytes) {
     if (e.slot.encode().size() > max_logical_slot_size || e.id.value.size() > max_logical_slot_size)
         return err(ErrorCode::StorageRecordTooLarge, "logical effect identity is too large");
     const auto valid=validate_effect(e); if(!valid) return valid.error(); return e;
+}
+
+Result<OutboxDueIndex> OutboxRepository::due_index(std::uint64_t epoch)
+{
+    if (!epoch) return err(ErrorCode::InvalidArgument, "indexed outbox needs a nonzero epoch");
+    return OutboxDueIndex{epoch, project_effect};
 }
 
 Result<std::optional<OutboxEffect>> OutboxRepository::load(const OutboxEffectId& id, ITransaction& tx) const {

@@ -1,4 +1,5 @@
 #include <imtg/storage.hpp>
+#include "detail/outbox_due.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -17,6 +18,51 @@ Error storage_error(ErrorCode code, const char* message)
 }
 
 } // namespace
+
+Result<std::optional<StorageBytes>> OutboxDueIndex::project(
+    std::string_view id, std::string_view bytes) const
+{
+    if (!m_project) return storage_error(ErrorCode::StorageSchemaFailure, "outbox index is disabled");
+    return m_project(id, bytes);
+}
+
+Result<detail::DueChange> detail::plan_due_change(
+    ITransaction& transaction, const OutboxDueIndex& index, std::string_view id,
+    std::optional<std::string_view> before, StorageRevision observed,
+    std::optional<std::string_view> after, StorageRevision revision)
+{
+    DueChange change;
+    if (before) {
+        auto old = index.project(id, *before);
+        if (!old) return old.error();
+        change.erase = std::move(old).value();
+    }
+    if (after) {
+        auto next = index.project(id, *after);
+        if (!next) return next.error();
+        change.put = std::move(next).value();
+    }
+    if (change.erase) {
+        const auto hint = transaction.read("outbox_due", *change.erase);
+        if (!hint) return hint.error();
+        if (!hint.value() || hint.value()->revision != observed) {
+            return storage_error(ErrorCode::StorageSerializationFailure,
+                                 "missing or stale previous outbox deadline");
+        }
+    }
+    if (change.put == change.erase) {
+        change.erase.reset();
+        if (revision == observed) change.put.reset();
+    } else if (change.put) {
+        const auto hint = transaction.read("outbox_due", *change.put);
+        if (!hint) return hint.error();
+        if (hint.value()) {
+            return storage_error(ErrorCode::StorageSerializationFailure,
+                                 "unexpected destination outbox deadline");
+        }
+    }
+    return change;
+}
 
 Result<StorageRevision> next_storage_revision(StorageRevision current)
 {
@@ -81,6 +127,10 @@ public:
 
     TransactionMode mode() const noexcept override { return m_mode; }
     TransactionState state() const noexcept override { return m_state; }
+    std::uint64_t outbox_due_epoch() const noexcept override
+    {
+        return m_backend.m_schema.outbox_due.epoch();
+    }
 
     Result<std::optional<StorageRecord>> read(std::string_view name_space,
                                               std::string_view key) override
@@ -205,26 +255,7 @@ public:
                                               std::string_view key,
                                               std::string_view value) override
     {
-        const auto precondition = check_write();
-        if (!precondition) return precondition.error();
-        const auto identity = make_key(name_space, key);
-        if (!identity) return identity.error();
-        const auto visible = visible_state(identity.value());
-        if (visible.value.has_value()) {
-            return storage_error(ErrorCode::StorageConflict, "record already exists");
-        }
-        const auto revision = next_storage_revision(base_revision(identity.value()));
-        if (!revision) return revision.error();
-        const auto prepared = prepare_write();
-        if (!prepared) return prepared.error();
-        const auto pending = m_writes.find(identity.value());
-        if (pending != m_writes.end()) {
-            pending->second.value = std::string(value);
-            return pending->second.resulting_revision;
-        }
-        m_writes.emplace(identity.value(), Pending{
-            std::string(value), visible.revision, revision.value()});
-        return revision.value();
+        return stage(name_space, key, value, std::nullopt);
     }
 
     Result<StorageRevision> write(std::string_view name_space,
@@ -232,62 +263,16 @@ public:
                                   std::string_view value,
                                   StorageRevision expected_revision) override
     {
-        const auto precondition = check_write();
-        if (!precondition) return precondition.error();
-        const auto identity = make_key(name_space, key);
-        if (!identity) return identity.error();
-        const auto visible = visible_state(identity.value());
-        if (!visible.value.has_value()) {
-            return storage_error(ErrorCode::StorageNotFound, "record does not exist");
-        }
-        if (visible.revision != expected_revision || expected_revision == 0) {
-            return storage_error(ErrorCode::StorageConflict, "record revision is stale");
-        }
-        const auto revision = next_storage_revision(base_revision(identity.value()));
-        if (!revision) return revision.error();
-        const auto prepared = prepare_write();
-        if (!prepared) return prepared.error();
-        const auto pending = m_writes.find(identity.value());
-        if (pending != m_writes.end()) {
-            pending->second.value = std::string(value);
-        } else {
-            m_writes[identity.value()] = Pending{
-                std::string(value), visible.revision, revision.value()};
-        }
-        return revision.value();
+        return stage(name_space, key, value, expected_revision);
     }
 
     Result<void> erase(std::string_view name_space,
                        std::string_view key,
                        StorageRevision expected_revision) override
     {
-        const auto precondition = check_write();
-        if (!precondition) return precondition.error();
-        const auto identity = make_key(name_space, key);
-        if (!identity) return identity.error();
-        const auto visible = visible_state(identity.value());
-        if (!visible.value.has_value()) {
-            return storage_error(ErrorCode::StorageNotFound, "record does not exist");
-        }
-        if (visible.revision != expected_revision || expected_revision == 0) {
-            return storage_error(ErrorCode::StorageConflict, "record revision is stale");
-        }
-        const auto revision = next_storage_revision(base_revision(identity.value()));
-        if (!revision) return revision.error();
-        const auto prepared = prepare_write();
-        if (!prepared) return prepared.error();
-        const auto pending = m_writes.find(identity.value());
-        if (pending != m_writes.end()) {
-            if (!snapshot_has_value(identity.value())) {
-                m_writes.erase(pending);
-            } else {
-                pending->second.value = std::nullopt;
-            }
-            return Result<void>();
-        }
-        m_writes[identity.value()] = Pending{
-            std::nullopt, visible.revision, revision.value()};
-        return Result<void>();
+        const auto result = stage(name_space, key, std::nullopt, expected_revision);
+        if (!result) return result.error();
+        return {};
     }
 
     CommitResult commit() override
@@ -345,6 +330,11 @@ public:
         try {
             RecordMap next(m_backend.m_records);
             for (const auto& entry : m_writes) {
+                if (outbox_due_epoch() && entry.first.name_space == "outbox_due"
+                    && !entry.second.value) {
+                    next.erase(entry.first);
+                    continue;
+                }
                 next[entry.first] = StoredRecord{
                     entry.second.value, entry.second.resulting_revision};
             }
@@ -407,6 +397,68 @@ private:
                                  "read-only transaction cannot write");
         }
         return Result<void>();
+    }
+
+    Result<StorageRevision> stage(std::string_view name_space, std::string_view key,
+                                  std::optional<std::string_view> value,
+                                  std::optional<StorageRevision> expected)
+    {
+        const auto precondition = check_write();
+        if (!precondition) return precondition.error();
+        if (outbox_due_epoch() && (name_space == "outbox_due" || name_space == "render_intents_due")) {
+            rollback();
+            return storage_error(ErrorCode::StoragePermissionDenied, "derived keys are read-only");
+        }
+        const auto identity = make_key(name_space, key);
+        if (!identity) return identity.error();
+        const auto& id = identity.value();
+        const auto visible = visible_state(id);
+        if (!expected && visible.value) {
+            return storage_error(ErrorCode::StorageConflict, "record already exists");
+        }
+        if (expected && !visible.value) {
+            return storage_error(ErrorCode::StorageNotFound, "record does not exist");
+        }
+        if (expected && (visible.revision != *expected || !*expected)) {
+            return storage_error(ErrorCode::StorageConflict, "record revision is stale");
+        }
+        const auto base = base_revision(id);
+        const auto revision = next_storage_revision(base);
+        if (!revision) return revision.error();
+        const auto prepared = prepare_write();
+        if (!prepared) return prepared.error();
+        try {
+            if (outbox_due_epoch() && name_space == "outbox_effects") {
+                const auto plan = detail::plan_due_change(*this, m_backend.m_schema.outbox_due,
+                    key, visible.value, visible.revision, value, revision.value());
+                if (!plan) {
+                    rollback();
+                    return plan.error();
+                }
+                if (plan.value().erase) {
+                    set_pending({"outbox_due", *plan.value().erase}, std::nullopt, 0);
+                }
+                if (plan.value().put) {
+                    set_pending({"outbox_due", *plan.value().put}, std::string_view{}, revision.value());
+                }
+            }
+            set_pending(id, value, revision.value());
+            return revision.value();
+        } catch (...) {
+            rollback();
+            throw;
+        }
+    }
+
+    void set_pending(const RecordKey& id, std::optional<std::string_view> value,
+                     StorageRevision revision)
+    {
+        if (!value && !snapshot_has_value(id)) {
+            m_writes.erase(id);
+            return;
+        }
+        const auto base = base_revision(id);
+        m_writes.insert_or_assign(id, Pending{std::optional<StorageBytes>{value}, base, revision});
     }
 
     Result<void> prepare_write()

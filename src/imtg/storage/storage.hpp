@@ -88,18 +88,47 @@ struct StorageScanPage {
     std::optional<std::string> resume_after;
 };
 
+/// \brief Immutable, version-one outbox projection selected by OutboxRepository.
+/// Default construction disables indexing. Copies own no application state;
+/// projection performs local validation only and never calls into storage.
+class OutboxDueIndex {
+public:
+    OutboxDueIndex() = default;
+
+    /// \return Admitted schema epoch, or zero for the six-table profile.
+    [[nodiscard]] std::uint64_t epoch() const noexcept { return m_epoch; }
+
+    /// \brief Derives the physical hint position from a canonical effect.
+    /// \param id Complete canonical effect identity.
+    /// \param bytes Persisted envelope; borrowed only during this call.
+    /// \return Owned key, absence for inactive work, or an identity/format error.
+    [[nodiscard]] Result<std::optional<StorageBytes>> project(
+        std::string_view id, std::string_view bytes) const;
+
+private:
+    friend class OutboxRepository;
+    using Projection = Result<std::optional<StorageBytes>>(std::string_view, std::string_view);
+    OutboxDueIndex(std::uint64_t epoch, Projection& project)
+        : m_epoch(epoch), m_project(&project) {}
+
+    std::uint64_t m_epoch = 0;
+    Projection* m_project = nullptr;
+};
+
 /// \brief Version metadata governing backend admission and migrations.
 struct StorageSchema {
     std::uint32_t profile_version{}; ///< Overall storage profile version.
     std::unordered_map<std::string, std::uint32_t> namespace_versions; ///< Per-namespace schemas.
     MigrationState migration_state = MigrationState::Stable; ///< Admission/recovery state.
+    OutboxDueIndex outbox_due{}; ///< Explicit opt-in; epoch zero preserves the D2 format.
 
     /// \brief Compares all schema metadata fields.
     friend bool operator==(const StorageSchema& left, const StorageSchema& right)
     {
         return left.profile_version == right.profile_version
             && left.namespace_versions == right.namespace_versions
-            && left.migration_state == right.migration_state;
+            && left.migration_state == right.migration_state
+            && left.outbox_due.epoch() == right.outbox_due.epoch();
     }
 };
 
@@ -109,6 +138,12 @@ struct StorageSchema {
 class ITransaction {
 public:
     virtual ~ITransaction() = default;
+
+    /// \brief Identifies the snapshot's read-only outbox_due projection.
+    /// \return Nonzero schema epoch if reads and ranges expose owned hint keys
+    /// and observed row revisions, zero for legacy ID discovery. Wrappers must
+    /// forward this capability together with the underlying read operations.
+    [[nodiscard]] virtual std::uint64_t outbox_due_epoch() const noexcept { return 0; }
 
     /// \brief Returns the read-only or read-write transaction mode.
     /// \return Mode selected at transaction creation.

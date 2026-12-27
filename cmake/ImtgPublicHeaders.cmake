@@ -1,6 +1,7 @@
 # Supported installed entry points; implementation-only headers are never glob-installed.
 # Installed components are narrow public contracts as well as umbrella contents.
 set(IMTG_PRIVATE_HEADERS
+    imtg/storage/detail/outbox_due.hpp
     imtg/telegram_transport/detail/guardian_codec.hpp
     imtg/moderation/detail/Database.hpp
     imtg/moderation/detail/puzzle.hpp
