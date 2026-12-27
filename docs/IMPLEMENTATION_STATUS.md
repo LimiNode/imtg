@@ -134,6 +134,8 @@ retirement. Arrival generations are local
 observations only; a remote conditional ban or approval is not available.
 The GM1 application records remain an unreleased draft; old incomplete tuples
 are rejected, not migrated. See [retention and operator requirements](contracts/GUARDIAN_MODERATION.md).
+Retention bounds each kind before storage admission. The persisted cursor
+and rotation cover pages consisting entirely of tombstones.
 
 Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 `cmake/ImtgKurlykDependency.cmake` for the optional outgoing HTTP adapter.
