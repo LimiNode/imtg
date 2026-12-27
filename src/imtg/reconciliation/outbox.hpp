@@ -119,7 +119,7 @@ struct UnknownSuccessEvidence {
 struct OutboxEffectPage {
     std::vector<OutboxEffect> effects; ///< Effects claimed by this transaction.
     std::optional<std::string> continuation; ///< Opaque cursor; absent means end of scan.
-    std::size_t examined{}; ///< Number of effect rows examined by this operation.
+    std::size_t examined{}; ///< Candidates examined, including quarantines and failed claims.
 };
 
 /// \brief Encodes an effect in a bounded versioned format.
@@ -169,6 +169,10 @@ public:
     /// \note An expired pre-dispatch claim may be reclaimed. An expired
     /// `DispatchAdmitted` row is conservatively changed to `UnknownOutcome`.
     /// Exhausted or obsolete unadmitted work becomes Failed without dispatch.
+    /// An admitted due-index profile uses effective deadline and full ID order.
+    /// Resume with the last committed cursor and nondecreasing time. It freezes
+    /// the pass horizon, not the snapshot. Restart after exhaustion to pick up
+    /// earlier insertions. A stale or inconsistent hint aborts the transaction.
     [[nodiscard]] virtual Result<OutboxEffectPage> claim_outbox_effects(
         std::size_t limit, ClockTime now, std::chrono::milliseconds lease_duration,
         std::string_view continuation, ITransaction& transaction) const = 0;
@@ -294,7 +298,7 @@ public:
         ITransaction& transaction) const = 0;
 };
 
-/// \brief In-memory reference implementation backed by the generic storage API.
+/// \brief Backend-neutral outbox using ID discovery or the admitted due projection.
 class OutboxRepository final : public IOutboxRepository {
 public:
     /// \brief Selects the validated OE1/OE2 projection for a storage schema.
