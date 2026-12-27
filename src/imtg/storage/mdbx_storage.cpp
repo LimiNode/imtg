@@ -421,6 +421,50 @@ Result<StorageSchema> decode_schema(std::string_view encoded, OutboxDueIndex ind
     return schema;
 }
 
+using BuildPhase = MdbxIndexProgress::Phase;
+
+struct IndexBuild {
+    MdbxIndexProgress progress;
+    std::string cursor;
+};
+
+// The building record replaces the admission key. Neither an IMS1 nor
+// an IMS2 ordinary opener can mistake an incomplete pass for readiness.
+std::string encode_build(std::string_view target, const IndexBuild& build)
+{
+    std::string bytes{"IMB1"};
+    bytes.append(target);
+    bytes.push_back(static_cast<char>(build.progress.phase));
+    append_u64(bytes, build.progress.batches);
+    append_u64(bytes, build.progress.effects);
+    append_u64(bytes, build.progress.hints);
+    append_u64(bytes, build.cursor.size());
+    bytes.append(build.cursor);
+    return bytes;
+}
+
+Result<IndexBuild> decode_build(std::string_view target, std::string_view bytes)
+{
+    constexpr auto header = 4 + 1 + 4 * 8;
+    if (bytes.size() < header + target.size() || bytes.substr(0, 4) != "IMB1"
+        || bytes.substr(4, target.size()) != target) {
+        return storage_error(ErrorCode::StorageSchemaFailure, "incompatible offline migration target");
+    }
+    std::size_t offset = 4 + target.size();
+    const auto phase = static_cast<unsigned char>(bytes[offset++]);
+    const auto batches = read_u64(bytes, offset).value();
+    const auto effects = read_u64(bytes, offset).value();
+    const auto hints = read_u64(bytes, offset).value();
+    const auto size = read_u64(bytes, offset).value();
+    if (phase >= static_cast<unsigned>(BuildPhase::Ready) || hints > effects
+        || size != bytes.size() - offset
+        || (phase == static_cast<unsigned>(BuildPhase::Clear) && (size || effects))) {
+        return storage_error(ErrorCode::StorageSchemaFailure, "invalid offline migration progress");
+    }
+    return IndexBuild{{static_cast<BuildPhase>(phase), batches, effects, hints},
+                      std::string(bytes.substr(offset))};
+}
+
 } // namespace
 
 class MdbxStorageBackend::Impl {
@@ -467,7 +511,82 @@ public:
         return {};
     }
 
-    Result<void> attach_profile(const std::string& key, const mdbxc::Transaction& reader)
+    Result<void> prepare_offline(const std::string& key, const std::string& source,
+                                 mdbxc::Transaction& reader, IndexBuild& build)
+    {
+        const auto target = encode_schema(config.schema);
+        if (!target) return target.error();
+        const bool resume = source.compare(0, 4, "IMB1") == 0;
+        const bool legacy = source.compare(0, 4, schema_magic) == 0;
+        if (resume) {
+            auto state = decode_build(target.value(), source);
+            if (!state) return state.error();
+            build = std::move(state).value();
+        } else {
+            // Conversion changes physical admission only. The canonical namespace
+            // versions, logical profile and stable migration state must agree.
+            auto logical = config.schema;
+            logical.outbox_due = {};
+            std::string previous = source;
+            if (!legacy) {
+                std::size_t offset = 4;
+                if (source.size() < 12 || source.compare(0, 4, indexed_magic) != 0) {
+                    return storage_error(ErrorCode::StorageSchemaFailure, "unsupported source profile");
+                }
+                const auto epoch = read_u64(source, offset).value();
+                if (!epoch || epoch >= config.schema.outbox_due.epoch()) {
+                    return storage_error(ErrorCode::StorageSchemaFailure, "rebuild needs a newer epoch");
+                }
+                previous = schema_magic + source.substr(offset);
+            }
+            const auto admitted = decode_schema(previous, {});
+            if (!admitted || !(admitted.value() == logical)) {
+                return storage_error(ErrorCode::StorageSchemaFailure, "offline source schema mismatch");
+            }
+        }
+        const auto expected = legacy ? mdbxc::TableStatus::Missing : mdbxc::TableStatus::FlagsMatch;
+        for (auto i = canonical_tables; i < table_count(); ++i) {
+            if (connection->inspect_table(physical_names[i], reader).status != expected) {
+                return storage_error(ErrorCode::StorageSchemaFailure, "unexpected derived catalog");
+            }
+        }
+        if (!resume) {
+            reader.commit();
+            auto writer = connection->transaction(mdbxc::TransactionMode::WRITABLE);
+            auto& meta = *tables.front().rows;
+            if (meta.find(key, writer) != source) {
+                return storage_error(ErrorCode::StorageConflict, "schema changed during offline preparation");
+            }
+            if (legacy) {
+                for (auto i = canonical_tables; i < table_count(); ++i) {
+                    Table::create_only(connection, physical_names[i], writer);
+                }
+                build.progress.phase = BuildPhase::Populate;
+            }
+            const auto marker = encode_build(target.value(), build);
+            if (!meta.store_bytes(mapped(key), mapped(marker), writer)) {
+                return storage_error(ErrorCode::StorageUnavailable, "cannot stage offline admission");
+            }
+            try {
+                writer.commit();
+            } catch (const std::exception& e) {
+                return storage_error(ErrorCode::StorageUnknownCommit, e.what());
+            }
+            IMTG_MDBX_CHECKPOINT("migration-started");
+            reader.begin();
+        }
+        for (auto i = canonical_tables; i < table_count(); ++i) {
+            tables[i].rows.emplace(Table::open_existing(connection, physical_names[i], reader));
+        }
+        if (tables[render_due_table].rows->count(reader)) {
+            return storage_error(ErrorCode::StorageSchemaFailure, "unexpected reserved index data");
+        }
+        stored_schema = config.schema;
+        return {};
+    }
+
+    Result<void> attach_profile(const std::string& key, mdbxc::Transaction& reader,
+                                IndexBuild* build)
     {
         const auto info = connection->inspect_environment(reader);
         if (info.max_key_bytes <= key_prefix_size) {
@@ -482,7 +601,8 @@ public:
         point_limits.max_key_bytes = info.max_key_bytes;
         point_limits.max_value_bytes = info.max_value_bytes;
         point_limits.max_records = point_limits.max_probes = 1;
-        for (std::size_t i = 0; i < table_count(); ++i) {
+        const auto initial_tables = build ? canonical_tables : table_count();
+        for (std::size_t i = 0; i < initial_tables; ++i) {
             const auto* name = physical_names[i];
             if (connection->inspect_table(name, reader).status != mdbxc::TableStatus::FlagsMatch) {
                 return storage_error(ErrorCode::StorageSchemaFailure,
@@ -499,6 +619,7 @@ public:
                     ? "unprefixed draft MDBX format requires explicit migration"
                     : "MDBX environment has no schema metadata");
         }
+        if (build) return prepare_offline(key, *bytes, reader, *build);
         auto decoded = decode_schema(*bytes, config.schema.outbox_due);
         if (!decoded || !(decoded.value() == config.schema)) {
             return storage_error(ErrorCode::StorageSchemaFailure,
@@ -511,12 +632,15 @@ public:
         return {};
     }
 
-    Result<void> initialize()
+    Result<void> initialize(IndexBuild* build = nullptr)
     {
         const auto min_tables = config.schema.outbox_due.epoch() ? 12 : static_cast<int>(canonical_tables);
         if (config.path.empty() || config.max_dbs < min_tables) {
             return storage_error(ErrorCode::InvalidArgument,
                                  "MDBX path is empty or max_dbs is below the fixed profile");
+        }
+        if (config.schema.outbox_due.epoch() && config.schema.migration_state != MigrationState::Stable) {
+            return storage_error(ErrorCode::StorageSchemaFailure, "indexed admission requires stable schema");
         }
         try {
             const auto& limits = config.scan_limits;
@@ -548,7 +672,7 @@ public:
             if (config.geometry && !same_profile(*config.geometry, observed)) {
                 return storage_error(ErrorCode::StorageSchemaFailure, "unexpected effective MDBX geometry");
             }
-            if (!config.read_only && info.catalog_entries == 0) {
+            if (!build && !config.read_only && info.catalog_entries == 0) {
                 reader.commit();
                 IMTG_MDBX_CHECKPOINT("empty");
                 const auto created = create_profile(schema_id);
@@ -558,7 +682,7 @@ public:
                 // reader and then release the old slot via move assignment.
                 reader.begin();
             }
-            const auto attached = attach_profile(schema_id, reader);
+            const auto attached = attach_profile(schema_id, reader, build);
             if (!attached) return attached.error();
             reader.commit();
             IMTG_MDBX_CHECKPOINT("validated");
@@ -806,6 +930,83 @@ public:
     {
         const auto removed = stage(name_space, key, std::nullopt, expected_revision);
         if (!removed) return removed.error();
+        return {};
+    }
+
+    Result<void> advance_build(IndexBuild& build, std::size_t limit)
+    {
+        const auto key = encode_physical_key(internal_schema_namespace, schema_key);
+        const auto target = encode_schema(m_owner.stored_schema);
+        if (!target) return target.error();
+        auto& meta = *m_owner.tables.front().rows;
+        if (meta.find(key, *m_native) != encode_build(target.value(), build)) {
+            return storage_error(ErrorCode::StorageConflict, "offline progress changed");
+        }
+        auto& progress = build.progress;
+        if (progress.batches == std::numeric_limits<std::uint64_t>::max()) {
+            return storage_error(ErrorCode::StorageRevisionExhausted, "offline batch counter exhausted");
+        }
+        auto& due = *m_owner.tables[outbox_due_table].rows;
+        if (progress.phase == BuildPhase::Clear) {
+            // Erase only a bounded owned page. No key/value interpretation:
+            // a corrupt old hint is one reason to run the offline rebuild.
+            std::vector<std::string> keys;
+            keys.reserve(limit);
+            const auto status = due.scan_prefix(mapped({}), m_scan_budget,
+                [&](mdbxc::MappedBytes k, mdbxc::MappedBytes) {
+                    keys.emplace_back(view(k));
+                    return keys.size() < limit;
+                }, *m_native);
+            if (status == mdbxc::ReadStatus::LimitExceeded && keys.empty()) return scan_limit_error();
+            if (status != mdbxc::ReadStatus::Complete && status != mdbxc::ReadStatus::Stopped
+                && status != mdbxc::ReadStatus::LimitExceeded) {
+                return storage_error(ErrorCode::StorageUnavailable, "cannot enumerate old outbox hints");
+            }
+            for (const auto& k : keys) {
+                if (!due.erase(k, *m_native)) return invalid_hint();
+            }
+            if (status == mdbxc::ReadStatus::Complete) progress.phase = BuildPhase::Populate;
+        } else if (progress.phase == BuildPhase::Populate) {
+            const auto page = scan_page("outbox_effects", build.cursor, limit);
+            if (!page) return page.error();
+            for (const auto& entry : page.value().entries) {
+                const auto plan = detail::plan_due_change(*this, m_owner.stored_schema.outbox_due,
+                    entry.key, std::nullopt, 0, entry.record.value, entry.record.revision);
+                if (!plan) return plan.error();
+                const auto applied = apply_due(plan.value(), entry.record.revision);
+                if (!applied) return applied.error();
+                if (progress.effects == std::numeric_limits<std::uint64_t>::max()) {
+                    return storage_error(ErrorCode::StorageRevisionExhausted, "offline row counter exhausted");
+                }
+                ++progress.effects;
+                if (plan.value().put) ++progress.hints;
+            }
+            if (page.value().resume_after) build.cursor = *page.value().resume_after;
+            else if (page.value().entries.size() == limit) build.cursor = page.value().entries.back().key;
+            else {
+                build.cursor.clear();
+                progress.phase = BuildPhase::Verify;
+            }
+        } else if (progress.phase == BuildPhase::Verify) {
+            const auto page = m_owner.stored_schema.outbox_due.verify_page(*this, limit, build.cursor);
+            if (!page) return page.error();
+            if (page.value().issue != OutboxIndexIssue::None) return invalid_hint();
+            if (page.value().continuation) build.cursor = *page.value().continuation;
+            else {
+                if (due.count(*m_native) != progress.hints) return invalid_hint();
+                progress.phase = BuildPhase::Ready;
+                build.cursor.clear();
+            }
+        } else {
+            return storage_error(ErrorCode::StorageSchemaFailure, "unexpected migration phase");
+        }
+        ++progress.batches;
+        const auto next = progress.phase == BuildPhase::Ready
+            ? target.value() : encode_build(target.value(), build);
+        if (!meta.store_bytes(mapped(key), mapped(next), *m_native)) {
+            return storage_error(ErrorCode::StorageUnavailable, "cannot stage migration progress");
+        }
+        IMTG_MDBX_CHECKPOINT("migration-staged");
         return {};
     }
 
@@ -1194,6 +1395,48 @@ Result<std::unique_ptr<MdbxStorageBackend>> MdbxStorageBackend::open(
     } catch (...) {
         return storage_error(ErrorCode::StorageUnavailable,
                              "MDBX backend allocation failed");
+    }
+}
+
+Result<MdbxIndexProgress> MdbxStorageBackend::rebuild_outbox_offline(
+    MdbxStorageConfig target, std::size_t page_size, std::size_t max_batches)
+{
+    if (!page_size || page_size > max_scan_page || !max_batches || target.read_only
+        || !target.sync_durable || !target.schema.outbox_due.epoch() || target.path.empty()) {
+        return storage_error(ErrorCode::InvalidArgument, "invalid offline outbox rebuild request");
+    }
+    try {
+#if defined(__cpp_char8_t)
+        auto path = std::filesystem::path(std::u8string(target.path.begin(), target.path.end()));
+#else
+        auto path = std::filesystem::u8path(target.path);
+#endif
+        if (!target.no_subdir) path /= "mdbx.dat";
+        if (!std::filesystem::is_regular_file(path) || !std::filesystem::file_size(path)) {
+            return storage_error(ErrorCode::StorageNotFound, "offline rebuild needs an existing database");
+        }
+        Impl owner(std::move(target));
+        IndexBuild build;
+        const auto opened = owner.initialize(&build);
+        if (!opened) return opened.error();
+        for (std::size_t i = 0; i < max_batches && build.progress.phase != BuildPhase::Ready; ++i) {
+            Impl::Transaction writer(owner, TransactionMode::ReadWrite);
+            const auto staged = writer.advance_build(build, page_size);
+            if (!staged) return staged.error();
+            const auto committed = writer.commit();
+            if (committed.outcome != CommitOutcome::Committed) {
+                return committed.error.value_or(storage_error(
+                    ErrorCode::StorageUnknownCommit, "offline publication uncertain"));
+            }
+            IMTG_MDBX_CHECKPOINT("migration-committed");
+        }
+        const auto closed = owner.close();
+        if (!closed) return closed.error();
+        return build.progress;
+    } catch (const std::exception& e) {
+        return map_exception(e);
+    } catch (...) {
+        return storage_error(ErrorCode::StorageUnavailable, "offline rebuild failed");
     }
 }
 

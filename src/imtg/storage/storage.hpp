@@ -88,6 +88,27 @@ struct StorageScanPage {
     std::optional<std::string> resume_after;
 };
 
+/// \brief First inconsistent hint found during an explicit, bounded integrity pass.
+enum class OutboxIndexIssue {
+    None, ///< This page was consistent; follow any continuation before concluding.
+    Missing, ///< A schedulable effect has no projected hint.
+    Orphan, ///< A hint has no visible canonical record.
+    Stale, ///< A hint remains for an inactive effect.
+    Duplicate, ///< Both an obsolete and the expected position are present.
+    Deadline, ///< Only an incorrect position is present.
+    Revision, ///< The hint does not observe the visible generation.
+};
+
+/// \brief Diagnostic result for a single transaction of a bidirectional sweep.
+struct OutboxIndexCheck {
+    OutboxIndexIssue issue = OutboxIndexIssue::None; ///< First semantic error, if any.
+    StorageBytes id; ///< Offending effect ID, empty on a clean page.
+    std::size_t examined{}; ///< Number of visible entries checked in this page.
+    std::optional<StorageBytes> continuation; ///< Opaque epoch-bound next position.
+};
+
+class ITransaction;
+
 /// \brief Immutable, version-one outbox projection selected by OutboxRepository.
 /// Default construction disables indexing. Copies own no application state;
 /// projection performs local validation only and never calls into storage.
@@ -104,6 +125,16 @@ public:
     /// \return Owned key, absence for inactive work, or an identity/format error.
     [[nodiscard]] Result<std::optional<StorageBytes>> project(
         std::string_view id, std::string_view bytes) const;
+
+    /// \brief Inspects a bounded page, first by hint and then by canonical effect.
+    /// \param transaction Borrowed active snapshot using this indexed profile.
+    /// \param limit Maximum visible entries examined, from one to 4096.
+    /// \param continuation Empty to start, otherwise the previous successful position.
+    /// \return First inconsistency or progress. Malformed bytes and storage failures
+    /// return errors. No writes or dispatches. Only an exclusive offline sweep
+    /// can certify completeness across multiple transactions.
+    [[nodiscard]] Result<OutboxIndexCheck> verify_page(
+        ITransaction& transaction, std::size_t limit, std::string_view continuation = {}) const;
 
 private:
     friend class OutboxRepository;

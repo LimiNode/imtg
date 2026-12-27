@@ -1,7 +1,7 @@
 # Durable due-index contract
 
-**Status:** M2e storage primitives and indexed outbox discovery implemented
-on the candidate branch. Offline recovery remains an acceptance criterion.
+**Status:** M2e candidate implements storage, indexed outbox discovery,
+integrity checks and offline MDBX recovery. Operational acceptance is pending.
 **Owners:** storage (atomicity, schema, migration) and reconciliation
 (projection and delivery). See [ADR 0017](../adr/0017-durable-due-index.md)
 and [storage](STORAGE.md). No Telegram or worker dependency.
@@ -134,6 +134,46 @@ a queue is complete from a successful poll.
    before intake. An interruption resumes from committed progress or starts
    a controlled new derived-only rebuild. Reload metadata after uncertainty.
    Invalid canonical data requires operator action, not automated repair.
+
+### Operating the offline conversion
+
+Use the source-only `MdbxStorageBackend::rebuild_outbox_offline(target,
+page_size, max_batches)` only with a backup and every client stopped.
+Exclusive ownership is an **operator precondition**, not an OS lock supplied
+by the pinned provider. Preserve file location, page geometry and logical
+versions. Supply a durable writable target with a strictly higher nonzero
+epoch and sufficient map and read budgets. Do not copy a live environment.
+
+The same metadata key contains either a supported stable profile or
+`IMB1` plus the exact target schema, phase, counters and exclusive cursor.
+An interrupted run accepts the same target only. Each call prepares tables
+once and runs at most the requested number of short writer transactions
+after admission. Clear consumes bounded keys from the beginning until empty;
+Populate resumes after the last physical canonical position, including
+tombstones. Verify consumes `OutboxDueIndex::verify_page` cursors and
+checks the physical count before publishing Ready. An explicit fresh open
+of the exact target is the final acceptance check. Never resubmit the same
+epoch as a new repair.
+
+An inconsistent projection in a stable indexed database requires stopping
+intake and rebuilding with a higher epoch. Ordinary open never repairs it.
+If publication acknowledgement was lost, check for the exact stable target
+first; resume only from the committed building marker or verified source.
+Incompatible metadata, invalid canonical data, insufficient map space or
+failed verification must stop the rollout. Keep intake closed and diagnose
+the cause or restore the offline backup; do not strip the marker, forge a
+cursor or enable the ID path on an incompletely converted store.
+
+For diagnostics start `verify_page` with an empty continuation; follow only
+the returned positions for that database. Check errors **and** the issue
+field before advancing. An omitted hint cannot be found by a forward claim
+turn. A malformed hint returns a serialization error; other inconsistencies
+report the first offending ID. This is inspection, not authorization or
+repair. Use offline verification to certify the complete dataset.
+
+The CTest targets `imtg_due_recovery_tests` and `imtg_due_process_tests`
+exercise damage, rollback, map limits, multiple interruptions and reopen.
+The checkpoint-enabled executable is isolated from shipping targets.
 
 ## Deferred render profile and verification
 
