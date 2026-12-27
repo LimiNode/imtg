@@ -185,6 +185,11 @@ copy of pending values. The byte format, package boundary and recovery gates
 are unchanged; independent review and integrated Guardian verification remain
 separate from the storage tests.
 
+The [scan inventory and due-index experiment](research/due-index-selection.md)
+measure sparse selection in a standalone build. The normal adapter still
+uses the six-DBI format and ID-ordered claims. Secondary deadline indexes
+and their migration remain proposed, not enabled by this experiment.
+
 The MDBX transaction-safety corrective adds rollback before propagating C++
 write-operation exceptions and preserves the original absent/tombstone generation
 for create-then-erase net-no-ops. Deterministic allocation-failure regressions

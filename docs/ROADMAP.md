@@ -93,7 +93,9 @@ complete.
 **M2d-b/M2e:** complete the installed-package boundary, durable due-index and
 migration tooling, cross-backend conformance/recovery, crash/restart evidence,
 and conservative native Unknown handling. They must not create a DBI per user
-or chat.
+or chat. Use the [scan inventory and selection experiment](research/due-index-selection.md)
+to review the separate schema, ordering and rebuild proposal before changing
+the durable format.
 
 **Header architecture track:** the Sovetwave domain-umbrella audit and rules
 are documented in [header-architecture.md](guides/header-architecture.md) and
