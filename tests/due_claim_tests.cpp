@@ -11,6 +11,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include <utility>
 
 namespace {
 using namespace due_test;
@@ -269,6 +270,70 @@ void sparse(IStorageBackend& backend)
     commit(read);
 }
 
+// Independently order signed times and binary positions. Do not construct
+// expected rows using the projection, its byte order or its cursor codec.
+void compare_to_schedule(IStorageBackend& backend)
+{
+    using Entry = std::pair<ClockTime, std::string>;
+    std::vector<OutboxEffect> source;
+    seed_context(backend);
+    auto seed = begin(backend);
+    for (int i = 0; i != 97; ++i) {
+        const auto position = std::string("p\0", 2) + static_cast<char>(i + 150);
+        auto row = effect(position, ClockTime{std::chrono::milliseconds{(i * 13) % 17 - 8}});
+        if (i % 7 == 0) row.state = OutboxEffectState::Failed;
+        row.revision = create(*seed.transaction(), row);
+        source.push_back(row);
+    }
+    commit(seed);
+    for (int round = 0; round < 9; ++round) {
+        std::vector<Entry> expected;
+        auto rewrite = begin(backend);
+        for (std::size_t i = 0; i != source.size(); ++i) {
+            auto& row = source[i];
+            // Reset the synthetic fixture, including previously claimed rows.
+            if (round) {
+                row.state = (round + i) % 11 ? OutboxEffectState::Pending : OutboxEffectState::Failed;
+                const auto ms = static_cast<int>((i * 13 + round * 7) % 17) - 8;
+                row.next_eligible_at = ClockTime{std::chrono::milliseconds{ms}};
+                row.revision = change(*rewrite.transaction(), row, row.revision);
+            }
+            if (row.state == OutboxEffectState::Pending && row.next_eligible_at <= ClockTime{}) {
+                expected.emplace_back(row.next_eligible_at, row.id.value);
+            }
+        }
+        commit(rewrite);
+        std::sort(expected.begin(), expected.end());
+        std::string cursor;
+        std::size_t seen = 0;
+        std::size_t turns = 0;
+        const std::size_t cap = 1 + (round * 5) % 13;
+        const std::size_t budget = 1 + (round * 7) % 11;
+        do {
+            CHECK(++turns <= expected.size() + 1);
+            auto work = begin(backend);
+            const auto page = OutboxRepository{1u + turns % 5, budget}.claim_outbox_effects(
+                cap, ClockTime{}, 1h, cursor, *work.transaction());
+            CHECK(page && page.value().examined <= budget && page.value().effects.size() <= cap);
+            CHECK(page.value().examined == page.value().effects.size());
+            commit(work);
+            for (const auto& claimed : page.value().effects) {
+                CHECK(seen < expected.size() && claimed.id.value == expected[seen].second);
+                const auto it = std::find_if(source.begin(), source.end(),
+                    [&](const auto& row) { return row.id == claimed.id; });
+                CHECK(it != source.end() && claimed.revision == it->revision + 1);
+                it->revision = claimed.revision;
+                ++seen;
+            }
+            if (!page.value().continuation) break;
+            CHECK(*page.value().continuation != cursor);
+            cursor = *page.value().continuation;
+        } while (true);
+        CHECK(seen == expected.size());
+        CHECK(turn(backend, ClockTime{}).examined == 0);
+    }
+}
+
 void compete(IStorageBackend& backend)
 {
     seed_context(backend);
@@ -321,6 +386,7 @@ void run(void (*suite)(IStorageBackend&))
     config.path = (path / "db").string();
     config.max_dbs = 12;
     config.schema = schema();
+    if (suite == compare_to_schedule) config.scan_limits.max_records = 2;
     {
         auto opened = MdbxStorageBackend::open(config);
         CHECK(opened);
@@ -338,6 +404,7 @@ int main()
         uncertain_claim();
         run(sparse);
         run(paging);
+        run(compare_to_schedule);
         run(lifecycle);
         run(compete);
     } catch (const std::exception& error) {

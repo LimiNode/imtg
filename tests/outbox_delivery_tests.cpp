@@ -1,5 +1,6 @@
 #include "imtg/reconciliation/outbox.hpp"
 #include "test_support.hpp"
+#include "due_fixture.hpp"
 
 #include <chrono>
 #include <limits>
@@ -575,6 +576,7 @@ public:
     FailingWriteTransaction(ITransaction& delegate, unsigned fail_at)
         : m_delegate(delegate), m_fail_at(fail_at) {}
     TransactionMode mode() const noexcept override { return m_delegate.mode(); }
+    std::uint64_t outbox_due_epoch() const noexcept override { return m_delegate.outbox_due_epoch(); }
     TransactionState state() const noexcept override { return m_delegate.state(); }
     Result<std::optional<StorageRecord>> read(std::string_view ns, std::string_view key) override
     { return m_delegate.read(ns, key); }
@@ -605,10 +607,10 @@ private:
     unsigned m_writes{};
 };
 
-void test_partial_staging_is_fail_closed()
+void test_partial_staging_is_fail_closed(const StorageSchema& profile)
 {
     for (unsigned fail_at = 1; fail_at <= 3; ++fail_at) {
-        InMemoryStorageBackend backend;
+        InMemoryStorageBackend backend(profile);
         OutboxRepository repository;
         AppliedTargetRepository applied;
         const auto effect = make_effect("partial-ack", 1);
@@ -634,6 +636,11 @@ void test_partial_staging_is_fail_closed()
         auto verify = begin(backend, TransactionMode::ReadOnly);
         const auto state = applied.load(target(), *verify.transaction());
         CHECK(state && !state.value());
+        if (profile.outbox_due.epoch()) {
+            const auto index = due_test::hints(*verify.transaction());
+            CHECK(index.size() == 1 && index[0].key == due_test::key(admitted));
+            CHECK(index[0].record.revision == admitted.revision);
+        }
     }
 }
 
@@ -647,12 +654,12 @@ InMemoryFailureInjection failure_at(unsigned point)
     return injection;
 }
 
-void test_commit_failure_matrix_and_dispatch_gate()
+void test_commit_failure_matrix_and_dispatch_gate(const StorageSchema& profile)
 {
     // Invariants 5/8: no storage result except confirmed Committed admits I/O.
     for (unsigned phase = 0; phase != 3; ++phase) {
         for (unsigned point = 0; point != 4; ++point) {
-            InMemoryStorageBackend backend;
+            InMemoryStorageBackend backend(profile);
             OutboxRepository repository;
             AppliedTargetRepository applied;
             const auto effect = make_effect("commit-matrix", 1);
@@ -691,6 +698,14 @@ void test_commit_failure_matrix_and_dispatch_gate()
             const auto target_state = applied.load(target(), *verify.transaction());
             CHECK(target_state);
             CHECK(target_state.value().has_value() == (phase == 2 && point == 3));
+            if (profile.outbox_due.epoch()) {
+                const auto index = due_test::hints(*verify.transaction());
+                if (phase == 2 && point == 3) CHECK(index.empty());
+                else {
+                    CHECK(index.size() == 1 && index[0].key == due_test::key(stored));
+                    CHECK(index[0].record.revision == stored.revision);
+                }
+            }
             if (target_state.value()) {
                 CHECK(target_state.value()->confirmed_applied_revision == 1
                       && target_state.value()->last_confirmed_effect == std::optional<OutboxEffectId>{effect.id});
@@ -706,7 +721,7 @@ void test_commit_failure_matrix_and_dispatch_gate()
             }
         }
     }
-    InMemoryStorageBackend backend;
+    InMemoryStorageBackend backend(profile);
     OutboxRepository repository;
     insert_effect(backend, make_effect("confirmed-gate", 1));
     const auto claim = claim_one(backend, repository);
@@ -838,9 +853,9 @@ void test_retry_budget_overflow_and_legacy_codec()
     CHECK(invalid.transaction()->state() == TransactionState::RolledBack);
 }
 
-void test_retry_failure_and_supersession()
+void test_retry_failure_and_supersession(const StorageSchema& profile)
 {
-    InMemoryStorageBackend backend;
+    InMemoryStorageBackend backend(profile);
     OutboxRepository repository;
     AppliedTargetRepository applied;
     const auto old_effect = make_effect("supersede-old", 1, "old");
@@ -869,6 +884,11 @@ void test_retry_failure_and_supersession()
           && superseded.value().superseded_by
           && *superseded.value().superseded_by == new_effect.id);
     CHECK(supersede_work.commit().outcome == CommitOutcome::Committed);
+    if (profile.outbox_due.epoch()) {
+        auto read = begin(backend, TransactionMode::ReadOnly);
+        const auto remaining = due_test::hints(*read.transaction());
+        CHECK(remaining.size() == 1 && remaining[0].key == due_test::key(new_claim));
+    }
 
     const auto admitted_new = admit(backend, repository, new_claim);
     auto failed_work = begin(backend);
@@ -950,13 +970,17 @@ int main()
     test_dispatch_boundary_and_unknown_recovery();
     test_unknown_success_resolution();
     test_acknowledgement_is_atomic_and_monotonic();
-    test_retry_failure_and_supersession();
+    test_retry_failure_and_supersession(imtg::StorageSchema{1, {}});
     test_bounded_scan_and_pending_shutdown_recovery();
     test_target_ownership_and_late_completion();
     test_independent_same_revision_success();
-    test_partial_staging_is_fail_closed();
-    test_commit_failure_matrix_and_dispatch_gate();
+    test_partial_staging_is_fail_closed(imtg::StorageSchema{1, {}});
+    test_commit_failure_matrix_and_dispatch_gate(imtg::StorageSchema{1, {}});
     test_target_revision_watch_and_scope_isolation();
     test_retry_budget_overflow_and_legacy_codec();
+    const auto indexed = due_test::schema();
+    test_retry_failure_and_supersession(indexed);
+    test_partial_staging_is_fail_closed(indexed);
+    test_commit_failure_matrix_and_dispatch_gate(indexed);
     return 0;
 }
