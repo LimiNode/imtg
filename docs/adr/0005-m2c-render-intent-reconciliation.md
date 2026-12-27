@@ -142,8 +142,11 @@ transaction result is `Unknown`, recovery must inspect the persisted row before
 attempting another claim; it must not assume that the increment did or did not
 commit.
 
-The production eligible ordering is `(next_eligible_at, stable_record_id)` with
-an exclusive continuation key. The M2c-a in-memory semantic baseline may scan
+The production eligible ordering is `(next_eligible_at, stable_record_id)`
+for ordinary pending work. [ADR 0017](0017-durable-due-index.md) refines
+the first component to the effective inspection deadline for leased work
+and lost dispatch admissions. Both orders use an exclusive continuation.
+The M2c-a in-memory semantic baseline may scan
 by `stable_record_id` instead: each operation has a configurable non-zero
 examination budget, returns progress even when it finds no eligible rows, and
 requires the caller to continue while an opaque cursor is present. This staged
