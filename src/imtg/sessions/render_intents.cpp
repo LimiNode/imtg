@@ -413,14 +413,12 @@ Result<RenderIntentClaimPage> RenderIntentClaimRepository::claim_render_intents(
     while (result.claims.size() < limit && result.examined < m_examination_budget) {
         const auto remaining_budget = m_examination_budget - result.examined;
         const auto page_limit = std::min(m_page_size, remaining_budget);
-        const auto page = transaction.scan(render_namespace, cursor, page_limit);
+        const auto page = transaction.scan_page(render_namespace, cursor, page_limit);
+        if (!page && page.error().code == ErrorCode::StorageReadLimitExceeded
+            && result.continuation) break;
         if (!page) return page.error();
-        if (page.value().empty()) {
-            result.continuation.reset();
-            break;
-        }
         std::size_t consumed = 0;
-        for (const auto& entry : page.value()) {
+        for (const auto& entry : page.value().entries) {
             // The cursor advances only after this entry has actually been examined.
             cursor = entry.key;
             result.continuation = encode_cursor(cursor);
@@ -450,7 +448,12 @@ Result<RenderIntentClaimPage> RenderIntentClaimRepository::claim_render_intents(
             if (result.claims.size() == limit) break;
             if (result.examined == m_examination_budget) break;
         }
-        if (consumed == page.value().size() && page.value().size() < page_limit) {
+        if (consumed != page.value().entries.size()) break;
+        if (page.value().resume_after) {
+            result.continuation = encode_cursor(*page.value().resume_after);
+            break;
+        }
+        if (consumed < page_limit) {
             result.continuation.reset();
             break;
         }

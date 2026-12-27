@@ -182,6 +182,12 @@ and overlap policies; those features must not be reimplemented in imtg.
 
 ### mdbx-containers
 
+The original inventory above predates D2. The revised adapter qualifies
+`b0c5aa0baab5291cef8fbe67cc7e47f93b316033` (not a release) against the
+same native provider. Strict table setup (#361), lifecycle (#362–363),
+inspection and bounded mapped reads (#339–340) supersede the rationale for
+a native bootstrap exception. See [the D2 inventory](research/mdbx-table-reuse.md).
+
 `Transaction` owns a native MDBX transaction, aborts an outstanding handle on
 destruction, and exposes `commit()`/`rollback()`. Transactions and cursors are
 thread-bound; moving a live guard does not authorize use on another thread.
