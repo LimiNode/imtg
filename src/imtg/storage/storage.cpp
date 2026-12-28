@@ -208,6 +208,10 @@ public:
     {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
+        if (outbox_due_epoch() && (name_space == "render_intents_due"
+            || (name_space == "outbox_due" && key.size() <= 8))) {
+            return storage_error(ErrorCode::InvalidArgument, "invalid derived point lookup");
+        }
         const auto identity = make_key(name_space, key);
         if (!identity) return identity.error();
         const auto pending = m_writes.find(identity.value());
@@ -240,6 +244,7 @@ public:
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
         if (name_space.empty() || limit == 0 || limit > max_scan_page
+            || (outbox_due_epoch() && name_space == "render_intents_due")
             || (!through.empty() && continuation > through)) {
             return storage_error(ErrorCode::InvalidArgument,
                                  "invalid scan namespace, range or limit");
@@ -303,6 +308,10 @@ public:
     {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
+        // A physically erased hint cannot fence absence across a move and back.
+        if (outbox_due_epoch() && (name_space == "outbox_due" || name_space == "render_intents_due")) {
+            return storage_error(ErrorCode::InvalidArgument, "watch the canonical record, not its index");
+        }
         const auto identity = make_key(name_space, key);
         if (!identity) return identity.error();
         const auto pending = m_writes.find(identity.value());

@@ -245,6 +245,8 @@ public:
     /// \return Success when the visible revision matches, or a typed conflict.
     /// \note A pending local write is fenced against its original backend
     /// generation; this method never creates a write itself.
+    /// With indexed discovery, watch canonical records only. Derived hints
+    /// have no independent generation and cannot be watched, even when absent.
     [[nodiscard]] virtual Result<void> watch(
         std::string_view name_space, std::string_view key,
         StorageRevision expected_revision) {

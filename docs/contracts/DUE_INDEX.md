@@ -27,8 +27,15 @@ persisted. Only the epoch participates in schema equality. A transaction
 reports it through `outbox_due_epoch()`; a forwarding decorator must preserve
 the capability. Rebuild consumers after this virtual-interface change.
 In this profile `read` and bounded scans on `outbox_due` return empty logical
-values and the observed revision. Writes to derived namespaces are forbidden;
-the reserved render table has no active logical API. InMemory reuses the
+values and the observed revision. A point key must contain the eight-byte
+deadline and a nonempty ID. A bare deadline is valid as a range bound only.
+Use `watch("outbox_effects", id, revision)` for a compare-only dependency.
+Neither present nor absent hints can be watched: a physically erased
+position has no retained generation. Both backends return `InvalidArgument`
+for such watches, incomplete point keys and reads, scans or watches of
+the reserved `render_intents_due` table. These requests leave the
+transaction active. Writes to either derived namespace still roll it back.
+These restrictions apply only to the indexed profile. InMemory reuses the
 ordered snapshot and write set, physically dropping removed hints on commit.
 The optimistic check of the canonical generation remains mandatory.
 

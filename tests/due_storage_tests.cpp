@@ -58,6 +58,31 @@ void single_hint(ITransaction& tx, const OutboxEffect& candidate, StorageRevisio
     CHECK(point && point.value() && point.value()->revision == revision);
 }
 
+void projection_access(ITransaction& tx, const OutboxEffect& candidate, StorageRevision revision)
+{
+    const auto position = key(candidate);
+    const auto absent = key(effect("absent"));
+    CHECK(tx.watch("outbox_effects", candidate.id.value, revision));
+    const auto present_hint = tx.watch("outbox_due", position, revision);
+    const auto absent_hint = tx.watch("outbox_due", absent, 0);
+    CHECK(!present_hint && present_hint.error().code == ErrorCode::InvalidArgument);
+    CHECK(!absent_hint && absent_hint.error().code == ErrorCode::InvalidArgument);
+    const auto missing = tx.read("outbox_due", absent);
+    CHECK(missing && !missing.value());
+    const auto prefix = position.substr(0, 8);
+    const auto truncated = tx.read("outbox_due", prefix);
+    CHECK(!truncated && truncated.error().code == ErrorCode::InvalidArgument);
+    const auto range = tx.scan_range_page("outbox_due", prefix, position, 1);
+    CHECK(range && range.value().entries.size() == 1 && range.value().entries[0].key == position);
+    const auto reserved = tx.read("render_intents_due", position);
+    const auto page = tx.scan_page("render_intents_due", {}, 1);
+    const auto fence = tx.watch("render_intents_due", position, 0);
+    CHECK(!reserved && reserved.error().code == ErrorCode::InvalidArgument);
+    CHECK(!page && page.error().code == ErrorCode::InvalidArgument);
+    CHECK(!fence && fence.error().code == ErrorCode::InvalidArgument);
+    CHECK(tx.state() == TransactionState::Active);
+}
+
 void exercise(IStorageBackend& backend)
 {
     auto candidate = effect("row");
@@ -68,6 +93,7 @@ void exercise(IStorageBackend& backend)
         CHECK(hints(tx).empty());
         CHECK(create(tx, candidate) == 1);
         single_hint(tx, candidate, 1);
+        projection_access(tx, candidate, 1);
         CHECK(tx.erase("outbox_effects", candidate.id.value, 1));
         CHECK(hints(tx).empty());
         CHECK(create(tx, candidate) == 1);
@@ -75,6 +101,11 @@ void exercise(IStorageBackend& backend)
         CHECK(change(tx, candidate, 1) == 1);
         single_hint(tx, candidate, 1);
         commit(work);
+    }
+    {
+        auto read = begin(backend, TransactionMode::ReadOnly);
+        projection_access(*read.transaction(), candidate, 1);
+        commit(read);
     }
     {
         auto work = begin(backend);
@@ -135,6 +166,35 @@ void exercise(IStorageBackend& backend)
         CHECK(hints(*work.transaction()).empty());
         commit(work);
     }
+}
+
+void canonical_watch_survives_deadline_round_trip()
+{
+    InMemoryStorageBackend memory(schema());
+    const auto row = effect("reschedule");
+    auto later = row;
+    later.next_eligible_at = ClockTime{5ms};
+    auto seed = begin(memory);
+    CHECK(create(*seed.transaction(), row) == 1);
+    commit(seed);
+
+    auto observer = begin(memory);
+    CHECK(!observer.transaction()->watch("outbox_due", key(later), 0));
+    CHECK(observer.transaction()->watch("outbox_effects", row.id.value, 1));
+    CHECK(observer.transaction()->create_if_absent("meta", "dependent", "stale"));
+    auto move = begin(memory);
+    CHECK(change(*move.transaction(), later, 1) == 2);
+    commit(move);
+    auto restore = begin(memory);
+    CHECK(change(*restore.transaction(), row, 2) == 3);
+    commit(restore);
+
+    CHECK(observer.commit().outcome == CommitOutcome::RejectedConflict);
+    auto current = begin(memory, TransactionMode::ReadOnly);
+    single_hint(*current.transaction(), row, 3);
+    const auto marker = current.transaction()->read("meta", "dependent");
+    CHECK(marker && !marker.value());
+    commit(current);
 }
 
 void concurrent_publication()
@@ -245,6 +305,7 @@ int main()
 {
     try {
         projection();
+        canonical_watch_survives_deadline_round_trip();
         concurrent_publication();
         imtg::InMemoryStorageBackend memory(due_test::schema());
         exercise(memory);
