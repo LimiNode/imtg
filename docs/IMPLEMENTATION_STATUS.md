@@ -171,9 +171,10 @@ MDBX transactions, fresh IMS2 bootstrap and strict attachment. Indexed
 outbox discovery uses a frozen-horizon cursor and revalidates canonical
 effects before entering the existing claim path. Both backends reject
 compare-only watches on hints and access to the reserved render index.
-The candidate now adds
-bounded bidirectional integrity checks and explicit, resumable offline
-MDBX conversion/rebuild with checksummed progress. Process-exit controls
+The candidate adds bounded bidirectional integrity checks and explicit,
+resumable offline MDBX conversion/rebuild with checksummed progress.
+Offline admission rejects unexpected render rows before changing the
+schema marker or advancing an interrupted rebuild. Process-exit controls
 exercise publication and interruption; no power-loss or operational
 acceptance is claimed. The [outbox qualification](research/outbox-due-qualification.md)
 compares the real IMS1 and IMS2 claim paths, maintenance and offline rebuild

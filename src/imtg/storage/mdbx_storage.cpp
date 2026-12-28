@@ -565,8 +565,14 @@ public:
         }
         const auto expected = legacy ? mdbxc::TableStatus::Missing : mdbxc::TableStatus::FlagsMatch;
         for (auto i = canonical_tables; i < table_count(); ++i) {
-            if (connection->inspect_table(physical_names[i], reader).status != expected) {
+            const auto info = connection->inspect_table(physical_names[i], reader);
+            if (info.status != expected) {
                 return storage_error(ErrorCode::StorageSchemaFailure, "unexpected derived catalog");
+            }
+            // A foreign render projection is not ours to rebuild. Reject it
+            // before replacing IMS2 or advancing an interrupted build.
+            if (!legacy && i == render_due_table && info.entries != 0) {
+                return storage_error(ErrorCode::StorageSchemaFailure, "unexpected reserved index data");
             }
         }
         if (!resume) {
@@ -596,9 +602,6 @@ public:
         }
         for (auto i = canonical_tables; i < table_count(); ++i) {
             tables[i].rows.emplace(Table::open_existing(connection, physical_names[i], reader));
-        }
-        if (tables[render_due_table].rows->count(reader)) {
-            return storage_error(ErrorCode::StorageSchemaFailure, "unexpected reserved index data");
         }
         stored_schema = config.schema;
         return {};
