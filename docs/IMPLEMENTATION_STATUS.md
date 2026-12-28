@@ -169,7 +169,9 @@ M2d-b installed export remains planned. The M2e storage slice implements
 [opt-in derived storage](contracts/DUE_INDEX.md) in both reference and
 MDBX transactions, fresh IMS2 bootstrap and strict attachment. Indexed
 outbox discovery uses a frozen-horizon cursor and revalidates canonical
-effects before entering the existing claim path. The candidate now adds
+effects before entering the existing claim path. Both backends reject
+compare-only watches on hints and access to the reserved render index.
+The candidate now adds
 bounded bidirectional integrity checks and explicit, resumable offline
 MDBX conversion/rebuild with checksummed progress. Process-exit controls
 exercise publication and interruption; no power-loss or operational
