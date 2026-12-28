@@ -137,6 +137,9 @@ a queue is complete from a successful poll.
 
 1. Quiesce all clients and take exclusive offline ownership. Back up the
    environment and verify the source profile, flags and namespace versions.
+   The derived tables must be absent on IMS1. For IMS2 and a resumed
+   build, reject a nonempty reserved render table before changing the
+   schema marker or progress. Outbox repair never removes render data.
    Do not rely on a new marker to stop an already running D2 process.
 2. Publish a non-admissible building marker and prepare the two derived
    tables atomically. No online dual writes or in-place canonical rewrite.

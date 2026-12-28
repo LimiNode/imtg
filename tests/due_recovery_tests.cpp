@@ -192,6 +192,38 @@ void damage(const MdbxStorageConfig& cfg, Mutate mutate, const char* name = "out
     connection->disconnect();
 }
 
+void reserved_render_data(const fs::path& path, bool interrupted)
+{
+    const auto source = config(path, 7);
+    auto target = config(path, 8);
+    seed(*open(source));
+    if (interrupted) CHECK(advance(target, 1, 1).phase == Phase::Clear);
+
+    const auto marker = [&] {
+        std::string bytes;
+        damage(source, [&](Table& table, auto& tx) {
+            const auto schema = table.find(std::string("\1\0", 2) + "imtg/schema/v1", tx);
+            CHECK(schema);
+            bytes = *schema;
+        }, "meta");
+        return bytes;
+    };
+    const auto before = marker();
+    CHECK(before.substr(0, 4) == (interrupted ? "IMB2" : "IMS2"));
+    damage(source, [](Table& table, auto& tx) {
+        CHECK(table.insert("reserved", "unrecognized", tx));
+    }, "render_intents_due");
+
+    CHECK(!MdbxStorageBackend::open(source));
+    const auto refused = MdbxStorageBackend::rebuild_outbox_offline(target, 2, 100);
+    CHECK(!refused && refused.error().code == ErrorCode::StorageSchemaFailure);
+    CHECK(marker() == before);
+    damage(source, [](Table& table, auto& tx) {
+        const auto row = table.find("reserved", tx);
+        CHECK(row && *row == "unrecognized");
+    }, "render_intents_due");
+}
+
 void deleted_prefix(const fs::path& path)
 {
     const auto legacy = config(path, 0);
@@ -462,6 +494,8 @@ int main(int argc, char** argv)
         repository_rollout(folder / "convert-in-flight", 0);
         repository_rollout(folder / "rebuild-in-flight", 7);
         damaged_progress(folder / "progress");
+        reserved_render_data(folder / "reserved-before", false);
+        reserved_render_data(folder / "reserved-resume", true);
         deleted_prefix(folder / "deleted-prefix");
         failure(folder / "failure");
         oversized_tail(folder / "oversized");
