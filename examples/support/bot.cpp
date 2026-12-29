@@ -38,17 +38,20 @@ bool Settings::accepts(const data::Chat& chat, const data::User& user) const
         && std::find(users.begin(), users.end(), user.id) != users.end();
 }
 
-std::optional<Settings> settings()
+std::optional<Settings> settings(bool sending)
 {
     const char* bot = std::getenv("IMTG_TEST_BOT_ID");
-    const char* token = std::getenv("IMTG_TEST_BOT_TOKEN");
     const char* list = std::getenv("IMTG_TEST_USERS");
     Settings config;
-    if (!bot || !token || !list || !numeric_id(bot, config.bot.value)) return {};
-    config.token = token;
-    const auto colon = config.token.find(':');
-    if (colon == std::string::npos || colon + 1 == config.token.size()
-        || config.token.size() > 277 || config.token.substr(0, colon) != bot) return {};
+    if (!bot || !list || !numeric_id(bot, config.bot.value)) return {};
+    if (sending) {
+        const char* token = std::getenv("IMTG_TEST_BOT_TOKEN");
+        if (!token) return {};
+        config.token = token;
+        const auto colon = config.token.find(':');
+        if (colon == std::string::npos || colon + 1 == config.token.size()
+            || config.token.size() > 277 || config.token.substr(0, colon) != bot) return {};
+    }
     std::string_view users(list);
     for (;;) {
         const auto comma = users.find(',');

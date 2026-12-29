@@ -24,7 +24,7 @@ struct Settings {
     bool accepts(const data::Chat& chat, const data::User& user) const;
 };
 
-std::optional<Settings> settings();
+std::optional<Settings> settings(bool sending = true);
 bool identify(net::TelegramBotApi& api, imtg::BotId expected, bool polling);
 bool stopping() noexcept;
 void wait_for(std::chrono::milliseconds delay);

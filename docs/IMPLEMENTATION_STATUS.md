@@ -261,6 +261,9 @@ The [Counter / Menu trial](../examples/counter-bot/README.md) connects
 typed UI actions, per-user IMS1 state, session/FSM, intents and the
 reconciliation outbox to send and edit. It is a single-poller example
 with offline coverage, not an installed renderer or a throughput claim.
+The [Notification trial](../examples/notification-bot/README.md) persists
+local events, deferred delivery, retries and uncertainty without UI records.
+It is a private single-owner queue, not a general durable job scheduler.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
 commerce runtime, broader moderation, durable jobs and the full M5 reference applications
