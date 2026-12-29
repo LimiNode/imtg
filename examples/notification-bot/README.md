@@ -45,7 +45,9 @@ before the HTTP call. Expired claims before admission can be reclaimed;
 expired admissions and response loss become `unknown`. Never enqueue a
 replacement for an unknown result without investigating. Only proven
 non-admission and a validated rate-limit rejection permit automatic retry
-(up to five claims, exponential delay respecting `retry_after`). Confirmed
+(up to five claims, exponential delay respecting `retry_after`). Each event's
+retry deadline rounds up to the next whole second when necessary, so a
+restart cannot shorten the delay. This is not a bot-wide rate limiter. Confirmed
 sends record the message number. Other client refusals stop that event.
 `status` reports the stored state, not a live Telegram lookup. No automatic
 deletion, multiple senders, crash-proof exactly-once claim or provider SLA.

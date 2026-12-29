@@ -30,7 +30,7 @@ void refused(Function call)
     CHECK(caught);
 }
 
-void recovery()
+void recovery(std::chrono::milliseconds fraction)
 {
     namespace fs = std::filesystem;
     const auto path = fs::absolute("notification-" + std::to_string(
@@ -56,14 +56,14 @@ void recovery()
     refused([&path, &wrong] {
         (void)example::open_store(path.u8string().c_str(), wrong, "notification:1");
     });
-    clock.advance(1s);
+    clock.advance(1s + fraction);
     {
         auto db = open();
         Queue queue(config, *db, clock);
         http.replies.push_back({example::net::HttpResponse{429, {},
             R"({"ok":false,"error_code":429,"description":"wait","parameters":{"retry_after":15}})"}, {}, true});
         CHECK(queue.turn(api) == State::RetryableFailure);
-        CHECK(queue.inspect(event.id).next == 115);
+        CHECK(queue.inspect(event.id).next == (fraction == 0ms ? 115u : 116u));
         checked(db->close());
     }
     {
@@ -72,6 +72,10 @@ void recovery()
         clock.advance(14s);
         CHECK(!queue.turn(api) && http.calls.size() == 1);
         clock.advance(1s);
+        if (fraction != 0ms) {
+            CHECK(!queue.turn(api) && http.calls.size() == 1);
+            clock.advance(1s - fraction);
+        }
         http.accept(sent);
         CHECK(queue.turn(api) == State::Succeeded);
         const auto row = queue.inspect(event.id);
@@ -143,6 +147,36 @@ void fencing_and_gaps()
     }
 }
 
+void fractional_retry_deadlines()
+{
+    for (const bool limited : {true, false}) {
+        imtg::InMemoryStorageBackend db;
+        imtg::ManualClock clock{imtg::ClockTime{100s + 999ms}};
+        example::FakeHttp http;
+        example::net::TelegramBotApi api{config.token, http};
+        if (limited) {
+            http.replies.push_back({example::net::HttpResponse{429, {},
+                R"({"ok":false,"error_code":429,"description":"wait","parameters":{"retry_after":15}})"}, {}, true});
+        } else {
+            http.replies.push_back({{}, example::net::HttpFailureKind::Network, false});
+        }
+        {
+            Queue queue(config, db, clock);
+            CHECK(queue.enqueue(event));
+            CHECK(queue.turn(api) == State::RetryableFailure);
+        }
+        // Restart at the truncated second, still 999 ms before the retry is due.
+        clock.advance((limited ? 15s : 2s) - 999ms);
+        Queue restarted(config, db, clock);
+        http.accept(sent);
+        CHECK(!restarted.turn(api) && http.calls.size() == 1);
+        clock.advance(999ms);
+        CHECK(!restarted.turn(api) && http.calls.size() == 1);
+        clock.advance(1ms);
+        CHECK(restarted.turn(api) == State::Succeeded && http.calls.size() == 2);
+    }
+}
+
 void bounded_attempts()
 {
     imtg::InMemoryStorageBackend db;
@@ -164,8 +198,10 @@ void bounded_attempts()
 
 int main()
 try {
-    recovery();
+    recovery(0ms);
+    recovery(999ms);
     fencing_and_gaps();
+    fractional_retry_deadlines();
     bounded_attempts();
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

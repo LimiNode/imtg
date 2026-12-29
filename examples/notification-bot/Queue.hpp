@@ -42,7 +42,6 @@ public:
     std::optional<imtg::OutboxEffectState> turn(example::net::TelegramBotApi& api);
 
 private:
-    std::uint64_t now() const;
     void validate(const Event& event) const;
 
     const example::Settings& m_config;

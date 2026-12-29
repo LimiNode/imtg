@@ -15,6 +15,13 @@ namespace {
 constexpr auto ledger = "outbox";
 constexpr unsigned max_attempts = 5;
 
+std::uint64_t unix_seconds(imtg::ClockTime time)
+{
+    require(time >= imtg::ClockTime{});
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(time.time_since_epoch()).count());
+}
+
 std::string key(std::string_view id)
 {
     constexpr auto alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.";
@@ -96,14 +103,6 @@ const char* name(State state)
     }
 }
 
-std::uint64_t Queue::now() const
-{
-    const auto value = std::chrono::duration_cast<std::chrono::seconds>(
-        m_clock.now().time_since_epoch()).count();
-    require(value >= 0);
-    return static_cast<std::uint64_t>(value);
-}
-
 void Queue::validate(const Event& event) const
 {
     require(std::find(m_config.users.begin(), m_config.users.end(), event.recipient) != m_config.users.end());
@@ -141,7 +140,7 @@ std::optional<Notice> Queue::claim()
 {
     auto work = begin(m_db);
     const auto page = checked(work.transaction()->scan_page(ledger, m_cursor, 32));
-    const auto time = now();
+    const auto time = unix_seconds(m_clock.now());
     for (const auto& entry : page.entries) {
         auto item = decode(entry.key, entry.record);
         validate(item.event);
@@ -171,7 +170,7 @@ void Queue::admit(Notice& claimed)
     auto work = begin(m_db);
     const auto row = checked(work.transaction()->read(ledger, key(claimed.event.id)));
     require(row && row->revision == claimed.revision && row->value == encode(claimed));
-    const auto time = now();
+    const auto time = unix_seconds(m_clock.now());
     require(time >= claimed.event.due && time < claimed.next);
     claimed.state = State::DispatchAdmitted;
     claimed.next = time + 30;
@@ -187,7 +186,8 @@ std::optional<State> Queue::turn(example::net::TelegramBotApi& api)
     admit(*item);
     const auto result = api.send_message({static_cast<std::int64_t>(item->event.recipient.value)},
                                          item->event.text);
-    const auto time = now();
+    const auto received = m_clock.now();
+    const auto time = unix_seconds(received);
     auto work = begin(m_db);
     if (time < item->event.due || time >= item->next) {
         item->state = State::UnknownOutcome;
@@ -196,7 +196,9 @@ std::optional<State> Queue::turn(example::net::TelegramBotApi& api)
         item->message = result.message_id->value;
     } else if (const auto delay = example::retry_delay(result, item->attempts)) {
         item->state = item->attempts == max_attempts ? State::Failed : State::RetryableFailure;
-        item->next = time + static_cast<std::uint64_t>(delay->count());
+        // A whole-second deadline must never shorten retry_after or local backoff.
+        const auto base = std::chrono::ceil<std::chrono::seconds>(received.time_since_epoch());
+        item->next = static_cast<std::uint64_t>(base.count()) + static_cast<std::uint64_t>(delay->count());
     } else if (result.outcome == TelegramOutcome::ClientError
                || result.outcome == TelegramOutcome::InvalidRequest) {
         item->state = State::Failed;

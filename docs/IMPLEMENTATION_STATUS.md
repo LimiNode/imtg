@@ -265,6 +265,7 @@ The polling projection retains the accessible callback message author,
 distinct from the clicking user, for physical-origin checks.
 The [Notification trial](../examples/notification-bot/README.md) persists
 local events, deferred delivery, retries and uncertainty without UI records.
+It rounds per-event retry deadlines up to whole seconds before persistence.
 It is a private single-owner queue, not a general durable job scheduler.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
