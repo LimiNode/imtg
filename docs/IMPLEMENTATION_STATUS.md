@@ -183,6 +183,8 @@ exercise publication and interruption; no power-loss or operational
 acceptance is claimed. The [outbox qualification](research/outbox-due-qualification.md)
 compares the real IMS1 and IMS2 claim paths, maintenance and offline rebuild
 on the development pin. Research #60 remains a separate feasibility experiment.
+The [dense resource study](research/outbox-resource-qualification.md)
+compares cumulative discovery limits and shared-codec payload costs (R70).
 Published provider qualification and independent outbox review remain open;
 the reserved render index is not active.
 
