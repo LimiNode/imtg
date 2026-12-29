@@ -764,7 +764,7 @@ class MdbxStorageBackend::Impl::Transaction final : public ITransaction {
 public:
     Transaction(Impl& owner, TransactionMode mode)
         : m_owner(owner), m_mode(mode), m_thread(std::this_thread::get_id()),
-          m_scan_budget(owner.scan_limits)
+          m_scan_budget(owner.scan_limits), m_candidate_budget(owner.scan_limits)
     {
         const auto native_mode = mode == TransactionMode::ReadOnly
             ? mdbxc::TransactionMode::READ_ONLY : mdbxc::TransactionMode::WRITABLE;
@@ -790,13 +790,26 @@ public:
     Result<std::optional<StorageRecord>> read(std::string_view name_space,
                                               std::string_view key) override
     {
+        return read_record(name_space, key, nullptr);
+    }
+
+    Result<std::optional<StorageRecord>> read_outbox_candidate(std::string_view key) override
+    {
+        return read_record("outbox_effects", key, &m_candidate_budget);
+    }
+
+    Result<std::optional<StorageRecord>> read_record(std::string_view name_space,
+                                                     std::string_view key,
+                                                     mdbxc::ReadBudget* discovery)
+    {
         const auto precondition = check_active();
         if (!precondition) return precondition.error();
         if (outbox_due_epoch() && name_space == "outbox_due") return read_due(key);
         auto identity = resolve_key(name_space, key);
         if (!identity) return identity.error();
         StorageBytes bytes;
-        const auto state = read_state(identity.value(), &bytes);
+        const auto state = read_state(identity.value(), &bytes, discovery);
+        if (!state && discovery && discovery->exhausted()) return scan_limit_error();
         if (!state) return state.error();
         if (!state.value().visible) return std::optional<StorageRecord>{};
         return std::optional<StorageRecord>{StorageRecord{
@@ -1131,12 +1144,14 @@ private:
         return RecordKey{route.value().table, encode_physical_key(route.value().logical_prefix, key)};
     }
 
-    Result<PhysicalState> read_state(const RecordKey& id, StorageBytes* payload = nullptr)
+    Result<PhysicalState> read_state(const RecordKey& id, StorageBytes* payload = nullptr,
+                                     mdbxc::ReadBudget* discovery = nullptr)
     {
         auto& table = slot(id.table);
         Result<PhysicalState> state = PhysicalState{};
         try {
-            mdbxc::ReadBudget budget(m_owner.point_limits);
+            mdbxc::ReadBudget point(m_owner.point_limits);
+            auto& budget = discovery ? *discovery : point;
             std::shared_lock<std::shared_mutex> lock(table.mutex);
             const auto status = table.rows->with_bytes(mapped(id.key), budget,
                 [&state, payload](mdbxc::MappedBytes bytes) {
@@ -1397,6 +1412,9 @@ private:
     TransactionState m_state = TransactionState::Active;
     std::thread::id m_thread;
     mdbxc::ReadBudget m_scan_budget;
+    // Prefetched hints must not consume the first canonical row's allowance.
+    // Reuse across pages; with_bytes admits the mapped size before copying.
+    mdbxc::ReadBudget m_candidate_budget;
     bool m_key_limit_hit = false;
     std::unique_ptr<mdbxc::Transaction> m_native;
     // Only the pre-transaction visibility and generation, never an IMR1 payload.

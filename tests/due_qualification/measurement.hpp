@@ -106,4 +106,13 @@ inline void first_claim()
     if (!current.first_ns) current.first_ns = since(started);
 }
 
+template<class Usage>
+void point_delta(Usage after, const Usage& before)
+{
+    after.probes -= before.probes;
+    after.records -= before.records;
+    after.bytes -= before.bytes;
+    point(after);
+}
+
 } // namespace measurement

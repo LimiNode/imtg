@@ -52,8 +52,10 @@ function(count_source target path)
                 "if (value.size() >= record_header_size) measurement::canonical(value.substr(record_header_size)); ")
         endif()
         observe("if (status == mdbxc::ReadStatus::Complete && !result)" "measurement::point(budget.usage()); ")
+        observe("const auto status = table.rows->with_bytes(mapped(id.key), budget,"
+            "const auto prior = budget.usage(); ")
         observe("if (status == mdbxc::ReadStatus::LimitExceeded) {\n                return storage_error(ErrorCode::StorageRecordTooLarge,"
-            "measurement::point(budget.usage()); ")
+            "measurement::point_delta(budget.usage(), prior); ")
         observe("++m_owner.transactions;" "measurement::start(); ")
         observe("m_native.reset();" "measurement::finish(m_scan_budget.usage()); ")
         observe("if (undo_create) m_original.erase(origin);" "++measurement::current.canonical; ")

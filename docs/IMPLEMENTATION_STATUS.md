@@ -171,6 +171,8 @@ MDBX transactions, fresh IMS2 bootstrap and strict attachment. Indexed
 outbox discovery uses a frozen-horizon cursor and revalidates canonical
 effects before entering the existing claim path. Both backends reject
 compare-only watches on hints and access to the reserved render index.
+Indexed claims bound the authoritative lookups across internal pages and
+stop at the last consumed key. Ordinary point reads remain independent.
 The reference outbox mutations and TX2 staging roll back borrowed work
 on escaping exceptions in both IMS1 and IMS2.
 The candidate adds bounded bidirectional integrity checks and explicit,

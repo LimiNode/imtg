@@ -294,6 +294,8 @@ including failed seeks. The end probe on any page costs a probe, not the
 record or bytes of the next logical namespace in the same DBI. Binary
 continuations are exclusive even at the configured or native key limit.
 Independent point reads permit saving progress.
+IMS2 [indexed claims](DUE_INDEX.md#discovery) use a separate cumulative
+canonical-candidate allowance, not a new point budget for each candidate.
 `scan()` returns `StorageReadLimitExceeded` rather than a partial result.
 `scan_page()` can instead return a non-empty `resume_after` key, even with no
 visible rows. Consume the entire page before advancing strictly past that

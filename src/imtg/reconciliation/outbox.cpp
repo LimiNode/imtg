@@ -829,7 +829,7 @@ Result<OutboxEffect> load_candidate(const StorageScanEntry& entry, bool indexed,
     if (!valid_due_key(entry.key))
         return err(ErrorCode::StorageSerializationFailure, "malformed outbox deadline key");
     const auto id = std::string_view(entry.key).substr(8);
-    const auto record = transaction.read(outbox_namespace, id);
+    const auto record = transaction.read_outbox_candidate(id);
     if (!record) return record.error();
     if (!record.value() || record.value()->revision != entry.record.revision)
         return err(ErrorCode::StorageSerializationFailure, "orphan or stale outbox deadline");
@@ -899,16 +899,21 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
                 transaction.rollback();
                 return err(ErrorCode::StorageSerializationFailure, "outbox index range is inconsistent");
             }
+            auto decoded = load_candidate(entry, cursor.epoch != 0, transaction);
+            if (!decoded) {
+                if (cursor.epoch && page.continuation
+                    && decoded.error().code == ErrorCode::StorageReadLimitExceeded) {
+                    // This hint was fetched but not consumed. Preserve only
+                    // the validated prefix, never the prefetched page tail.
+                    return page;
+                }
+                transaction.rollback();
+                return decoded.error();
+            }
             cursor.last = entry.key;
             page.continuation = cursor.encode();
             ++page.examined;
             ++consumed;
-
-            auto decoded = load_candidate(entry, cursor.epoch != 0, transaction);
-            if (!decoded) {
-                transaction.rollback();
-                return decoded.error();
-            }
             auto current = std::move(decoded).value();
             const auto eligibility = delivery_eligibility(current.state,
                 current.next_eligible_at <= now, now < current.lease_until);

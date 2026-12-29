@@ -580,6 +580,8 @@ public:
         : m_delegate(delegate), m_fail_at(fail_at), m_fault(fault) {}
     TransactionMode mode() const noexcept override { return m_delegate.mode(); }
     std::uint64_t outbox_due_epoch() const noexcept override { return m_delegate.outbox_due_epoch(); }
+    Result<std::optional<StorageRecord>> read_outbox_candidate(std::string_view key) override
+    { return m_delegate.read_outbox_candidate(key); }
     TransactionState state() const noexcept override { return m_delegate.state(); }
     Result<std::optional<StorageRecord>> read(std::string_view ns, std::string_view key) override
     { return m_delegate.read(ns, key); }
