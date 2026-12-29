@@ -1,0 +1,31 @@
+# Source-only trial hosts; never installed or pulled into core.
+add_library(imtg_example_support STATIC support/bot.cpp)
+target_compile_definitions(imtg_example_support PRIVATE KURLYK_AUTO_INIT=0)
+target_include_directories(imtg_example_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/support")
+target_link_libraries(imtg_example_support PUBLIC imtg::telegram_kurlyk PRIVATE imtg_kurlyk_private_dependency)
+
+function(imtg_example target)
+    add_executable(${target} ${ARGN})
+    target_link_libraries(${target} PRIVATE imtg_example_support)
+    set_target_properties(${target} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8)
+    endif()
+    if(IMTG_KURLYK_RUNTIME_DLLS)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${IMTG_KURLYK_RUNTIME_DLLS} $<TARGET_FILE_DIR:${target}>)
+    endif()
+    if(target MATCHES "_tests$")
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_test(NAME ${target} COMMAND ${target})
+        set_tests_properties(${target} PROPERTIES TIMEOUT 60)
+    endif()
+endfunction()
+
+if(IMTG_BUILD_ECHO_BOT)
+    imtg_example(echo-bot echo-bot/main.cpp)
+    if(BUILD_TESTING)
+        imtg_example(imtg_echo_tests echo-bot/offline_tests.cpp)
+    endif()
+endif()

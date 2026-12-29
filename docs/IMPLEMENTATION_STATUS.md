@@ -254,7 +254,9 @@ package export and transport remain planned for later milestones.
 
 M1 acceptance gates are complete: deterministic rendering, typed/versioned actions, stale-handle rejection, per-conversation ordering, bounded admission and shutdown, observable worker failure, and dispatcher quiescence are covered by the offline test suite and the Debug/Release plus sanitizer CI matrix. M2a adds snapshot/optimistic transaction semantics, schema metadata, commit outcomes, and reusable conformance tests. M2b adds typed sessions, deterministic FSM transitions, processed-update deduplication, and atomic minimal render-intent publication. M2c-a claims/fencing and the M2c-b reconciliation/outbox slice are implemented; canonical `LT1` target scoping, applied-target desired-revision fencing, bounded physical identities, mandatory TX2 context/fencing, fail-closed staging, injected-repository recovery, and deterministic Unknown/interleaving tests are now covered. M2c-c adds the merged storage-only acknowledgement baseline, target reservations, a finite claim budget, typed `UnknownOutcome` success resolution, desired-state fencing at delivery admission, monotonic lease renewal, and deterministic late-success/TX1→TX2→TX1 regressions. Durable adapters and complete cross-backend recovery conformance remain open.
 
-Beyond the scoped guardian Draft, Telegram application profiles remain planned.
+The opt-in [Echo trial](../examples/echo-bot/README.md) exercises the private
+text path without a database. It stops on an uncertain reply; it is not
+durable delivery or live acceptance.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
 commerce runtime, broader moderation, durable jobs and the full M5 reference applications
