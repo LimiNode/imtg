@@ -103,11 +103,11 @@ data::Message message(const Json& value, bool origin)
     result.chat = chat(value.at("chat"));
     result.message_id = number(value, "message_id");
     result.date = number(value, "date", origin ? 0 : 1);
+    if (result.date > 0 && value.contains("from") && !value.contains("sender_chat")) {
+        result.from = user(value.at("from"));
+    }
     if (origin) {
         return result;
-    }
-    if (value.contains("from") && !value.contains("sender_chat")) {
-        result.from = user(value.at("from"));
     }
     if (value.contains("text")) {
         result.text = field(value, "text", 16384);

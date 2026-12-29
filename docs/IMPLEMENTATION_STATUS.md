@@ -261,6 +261,8 @@ The [Counter / Menu trial](../examples/counter-bot/README.md) connects
 typed UI actions, per-user IMS1 state, session/FSM, intents and the
 reconciliation outbox to send and edit. It is a single-poller example
 with offline coverage, not an installed renderer or a throughput claim.
+The polling projection retains the accessible callback message author,
+distinct from the clicking user, for physical-origin checks.
 The [Notification trial](../examples/notification-bot/README.md) persists
 local events, deferred delivery, retries and uncertainty without UI records.
 It is a private single-owner queue, not a general durable job scheduler.

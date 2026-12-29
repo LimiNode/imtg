@@ -106,6 +106,40 @@ void controls_and_projection()
     CHECK(rejected);
 }
 
+void polling_round_trip()
+{
+    imtg::InMemoryStorageBackend db;
+    Host host(db);
+    auto& http = host.http;
+    imtg::ReferenceRuntime runtime(host.app.actions(), {}, {}, {});
+    example::net::LongPoller poller(config.bot, host.api, runtime,
+        [&host](const data::Update& item) { return host.app.accept(item); },
+        {0, 1, 1, {false, false, true, true}});
+    http.accept(R"([{"update_id":1,"message":{"chat":{"type":"private","id":8},"message_id":1,"date":1,"from":{"id":8,"is_bot":false,"first_name":"Ada"},"text":"/start"}}])");
+    CHECK(poller.poll_once().handled == 1);
+    host.flush();
+    const auto token = host.button(Operation::Up);
+    const auto click = [&host, &poller, &http, &token](int update, const std::string& origin) {
+        http.accept("[{\"update_id\":" + std::to_string(update) +
+            R"(,"callback_query":{"id":"cb","chat_instance":"a","from":{"id":8,"is_bot":false,"first_name":"Ada"},"data":")"
+            + token + R"(","message":{"message_id":11,"chat":{"type":"private","id":8},)" + origin + "}}}]");
+        http.accept("true");
+        CHECK(poller.poll_once().handled == 1);
+        CHECK(http.calls.back().first == "answerCallbackQuery");
+        return host.app.snapshot({8}).model.value;
+    };
+    const std::string author = R"("from":{"id":91,"is_bot":true,"first_name":"Demo"})";
+    CHECK(click(2, "\"date\":0," + author) == 0);
+    CHECK(click(3, "\"date\":42,\"sender_chat\":{}," + author) == 0);
+    CHECK(click(4, R"("date":42,"from":{"id":92,"is_bot":true,"first_name":"Other"})") == 0);
+    CHECK(click(5, "\"date\":42," + author) == 1);
+    host.flush();
+    CHECK(http.calls.back().first == "editMessageText");
+    CHECK(click(6, "\"date\":42," + author) == 1 && host.app.settled());
+    poller.request_stop();
+    CHECK(runtime.shutdown());
+}
+
 void interaction()
 {
     imtg::InMemoryStorageBackend db;
@@ -256,6 +290,7 @@ void reopen()
 int main()
 try {
     controls_and_projection();
+    polling_round_trip();
     interaction();
     delayed_and_uncertain();
     uncertain_commit();

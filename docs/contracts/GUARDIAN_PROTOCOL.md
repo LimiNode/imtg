@@ -17,7 +17,7 @@ Normalized M3a router events remain separate. Only decoded values survive the ca
 | ChatMemberUpdated | ChatMemberUpdated | decode | actor, date, old/new same subject | getUpdates | updates | no invite link metadata |
 | ChatJoinRequest | ChatJoinRequest | decode | chat, from, date, user_chat_id | getUpdates | updates | ordinary only; query_id requires another protocol |
 | Message | Message | decode | identity, date, sender when present, bounded list | getUpdates | updates | text/new_chat_members/left_chat_member; no media content; sender_chat cannot authorize commands |
-| CallbackQuery | CallbackQuery | decode | from, id, chat_instance, message XOR inline ID and data XOR game | getUpdates | updates | inaccessible/inline/game can be answered, never authorize guardian clicks |
+| CallbackQuery | CallbackQuery | decode | from, id, chat_instance, message XOR inline ID and data XOR game | getUpdates | updates | retain message.from only for an accessible origin without sender_chat; inaccessible/inline/game can be answered, never authorize guardian clicks |
 | InlineKeyboardMarkup | InlineKeyboardMarkup | encode | bounded rows/buttons, callback_data 1–64 bytes | nested | methods | callback buttons only |
 | getUpdates | GetUpdates, Update | both | nonnegative offset, 1–100 limit, finite timeout, ascending IDs and bounded batch | POST | polling | chat_join_request, chat_member, callback_query, message; other kinds explicitly unsupported |
 | sendMessage / editMessageText / editMessageReplyMarkup | SendMessage, EditMessageText, EditMessageReplyMarkup | both | positive result message, expected chat and edit ID | POST | methods | plain text, callback keyboard; no inline edits |
