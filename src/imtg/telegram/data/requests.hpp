@@ -16,6 +16,14 @@ namespace imtg::telegram::data {
 /// \brief Retrieves the authenticated bot identity.
 struct GetMe {};
 
+/// \brief Checks the numeric chat identity and type before application startup.
+struct GetChat {
+    ChatId chat_id; ///< Expected destination; a different returned ID is not a match.
+};
+
+/// \brief Reads webhook presence without exposing the URL or changing pending updates.
+struct GetWebhookInfo {};
+
 /// \brief Explicit subscriptions with decoders, defaulting to the Guardian profile.
 struct UpdateSubscriptions {
     bool chat_join_request = true; ///< Ordinary pending join requests.
@@ -108,7 +116,8 @@ struct DeleteMessage {
 /// \brief Closed set of supported requests; arbitrary methods cannot be injected.
 using Request = std::variant<GetMe, GetUpdates, SendMessage, EditMessageText,
     EditMessageReplyMarkup, AnswerCallbackQuery, GetChatMember, ApproveChatJoinRequest,
-    DeclineChatJoinRequest, RestrictChatMember, BanChatMember, UnbanChatMember, DeleteMessage>;
+    DeclineChatJoinRequest, RestrictChatMember, BanChatMember, UnbanChatMember, DeleteMessage,
+    GetChat, GetWebhookInfo>;
 
 } // namespace imtg::telegram::data
 

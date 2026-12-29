@@ -99,6 +99,25 @@ void methods()
 
     const ChatId chat{-77};
     const UserId user{8};
+    http.payload = group;
+    const auto lookup = api.execute(data::GetChat{chat});
+    CHECK(lookup.succeeded() && lookup.chat && lookup.chat->type == data::ChatType::Supergroup);
+    CHECK(http.last.body == "chat_id=-77");
+    CHECK(!api.execute(data::GetChat{{-78}}).succeeded());
+    CHECK(api.execute(data::GetChat{{0}}).outcome == TelegramOutcome::InvalidRequest);
+    http.payload = R"({"url":"","has_custom_certificate":false,"pending_update_count":4})";
+    const auto inactive = api.execute(data::GetWebhookInfo{});
+    CHECK(inactive.succeeded() && inactive.webhook_active == false && http.last.body.empty());
+    http.payload = R"({"url":"https://example.invalid","has_custom_certificate":true,"pending_update_count":0})";
+    CHECK(api.execute(data::GetWebhookInfo{}).webhook_active == true);
+    for (const auto* invalid : {
+             R"({})", R"({"url":false,"has_custom_certificate":false,"pending_update_count":0})",
+             R"({"url":"","has_custom_certificate":false,"pending_update_count":-1})",
+             R"({"url":"set","url":"","has_custom_certificate":false,"pending_update_count":0})"}) {
+        http.payload = invalid;
+        const auto unknown = api.execute(data::GetWebhookInfo{});
+        CHECK(!unknown.succeeded() && !unknown.webhook_active.has_value());
+    }
     http.payload = origin;
     data::InlineKeyboardMarkup buttons{{{{"1", std::string(64, 'x')}, {"2", "!+"}}}};
     CHECK(api.execute(data::SendMessage{chat, "test", buttons}).succeeded());

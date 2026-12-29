@@ -221,6 +221,15 @@ void decode_read(const telegram::data::Request& request, const Json& payload,
                 break;
             }
         }
+    } else if (const auto* expected = std::get_if<data::GetChat>(&request)) {
+        auto found = chat(payload);
+        require(found.id == expected->chat_id);
+        result.chat = found;
+    } else if (std::holds_alternative<data::GetWebhookInfo>(request)) {
+        const auto& url = payload.at("url").get_ref<const std::string&>();
+        require(payload.at("has_custom_certificate").is_boolean());
+        number(payload, "pending_update_count", 0);
+        result.webhook_active = !url.empty();
     } else if (const auto* lookup = std::get_if<data::GetChatMember>(&request)) {
         auto found = member(payload);
         require(found.user.id == lookup->user_id);
@@ -240,6 +249,8 @@ EncodedRequest encode(const data::Request& request, const TelegramBotApiConfig& 
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, data::GetMe>) {
             result.method = "getMe";
+        } else if constexpr (std::is_same_v<T, data::GetWebhookInfo>) {
+            result.method = "getWebhookInfo";
         } else if constexpr (std::is_same_v<T, data::GetUpdates>) {
             require(value.offset >= 0 && value.limit >= 1 && value.limit <= 100
                     && value.timeout > 0 && value.timeout <= 60
@@ -289,6 +300,8 @@ EncodedRequest encode(const data::Request& request, const TelegramBotApiConfig& 
                 fields.emplace_back("reply_markup", markup(value.reply_markup));
             } else if constexpr (std::is_same_v<T, data::DeleteMessage>) {
                 result.method = "deleteMessage";
+            } else if constexpr (std::is_same_v<T, data::GetChat>) {
+                result.method = "getChat";
             } else {
                 require(value.user_id.value > 0 && value.user_id.value <= max_id);
                 fields.emplace_back("user_id", std::to_string(value.user_id.value));

@@ -10,6 +10,8 @@ Normalized M3a router events remain separate. Only decoded values survive the ca
 | Type / method | DTO | Codec | Validation | Transport | Offline test group | Supported fields / exclusions |
 |---|---|---|---|---|---|---|
 | User / BotFullInfo / getMe | User, GetMe | decode | positive 52-bit id, is_bot, first_name; getMe matches token prefix | POST | identity | username optional, no profile flags |
+| getChat | GetChat, Chat | both | exact numeric ID and known type | POST | methods | no title, links or other profile fields |
+| getWebhookInfo | GetWebhookInfo | both | string url, Boolean has_custom_certificate, nonnegative pending_update_count | POST | methods | expose only URL presence; missing evidence is not an inactive webhook |
 | Chat | Chat | decode | nonzero 52-bit signed id, known type | nested | updates | no profile / permissions inference |
 | ChatMember / getChatMember | ChatMember, GetChatMember | both | six statuses, requested user; explicit admin rights and complete restricted snapshot | POST | members | invite/restrict/delete, presence, until_date; no titles |
 | ChatMemberUpdated | ChatMemberUpdated | decode | actor, date, old/new same subject | getUpdates | updates | no invite link metadata |
@@ -32,6 +34,12 @@ Telegram permissions, [five-minute private contact](https://core.telegram.org/bo
 and [restriction deadline rules](https://core.telegram.org/bots/api#restrictchatmember)
 are checked again at the application boundary. Numeric identity, never
 display name or username, is authoritative.
+
+These are read-only probes. A valid empty webhook URL permits the polling
+preflight to proceed, but cannot rule out another poller. Do not register
+or remove a webhook, skip an event or reset pending updates on startup.
+Appending these request alternatives and result fields requires rebuilding
+consumers and updating any exhaustive visitors.
 
 ## Blocked reads
 

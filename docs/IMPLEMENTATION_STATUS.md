@@ -1,5 +1,9 @@
 # Implementation status
 
+The [polling profile](contracts/GUARDIAN_PROTOCOL.md) adds two bounded
+read-only probes: exact numeric chat lookup and webhook presence. They do
+not implement a webhook or establish that a bot is live accepted.
+
 The reference outbox and TX2 staging roll back the entire active borrowed
 transaction if an exception escapes a mutation. This hardening is independent
 of indexed discovery. See [the delivery contract](contracts/TELEGRAM_DELIVERY.md).

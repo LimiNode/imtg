@@ -153,9 +153,10 @@ Telegram update handling. A later imtg adapter must:
   crash-surviving mode requires persisted inbox admission before the reply;
   successful RAM admission alone cannot promise survival after process loss.
 
-`setWebhook`, `deleteWebhook` and `getWebhookInfo` are outgoing Bot API methods,
-separate from the incoming listener and deferred beyond the current
-implemented methods. Public HTTPS/TLS configuration belongs to the application
+Read-only `getWebhookInfo` is part of polling preflight, not a webhook
+listener. Only validated webhook presence is returned, never the URL.
+`setWebhook` and `deleteWebhook` remain deferred; no registration changes
+or pending-update resets are implicit. Public HTTPS/TLS configuration belongs to the application
 (direct TLS backend or reverse proxy). No durable inbox or webhook registration
 is implemented in the current slice.
 

@@ -126,6 +126,8 @@ struct TelegramResult {
     std::optional<telegram::data::ChatMember> member; ///< Verified subject for getChatMember.
     std::vector<telegram::data::Update> updates; ///< Ordered batch, or valid prefix before malformed_update_id.
     std::optional<std::int64_t> malformed_update_id; ///< Verified ID at a projection failure, never guessed.
+    std::optional<telegram::data::Chat> chat; ///< Matched numeric chat for getChat, without its profile.
+    std::optional<bool> webhook_active; ///< Present only on validated getWebhookInfo; true for any nonempty URL.
 
     /// \brief Reports successful Telegram acknowledgement.
     /// \return True only for `TelegramOutcome::Succeeded`.
