@@ -3,6 +3,7 @@ project(imtg_due_qualification LANGUAGES CXX)
 
 # Standalone opt-in project. Default is the unmodified shipping source tree.
 option(IMTG_DUE_COUNTERS "Observe provider budgets and staged writes in a private build" OFF)
+option(IMTG_DUE_RESOURCES "Measure dense claims and payload costs in fresh processes" OFF)
 get_filename_component(root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(BUILD_TESTING OFF)
 set(IMTG_BUILD_MDBX ON)
@@ -32,8 +33,24 @@ function(count_source target path)
     set(observed "${original}")
     if(target STREQUAL "imtg_core")
         observe("if (bytes.size() < 3" "++measurement::current.decodes; ")
+        if(IMTG_DUE_RESOURCES)
+            observe("auto deadline = effect.next_eligible_at;"
+                "measurement::Scope key_timer(measurement::detail.key); ")
+            observe("constexpr std::uint64_t offset_basis ="
+                "measurement::Scope hash_timer(measurement::detail.digest); ")
+            observe("if (bytes.size() < 3"
+                "measurement::Scope decode_timer(measurement::detail.decode); ")
+            observe("const auto effect = decode_outbox_effect(bytes);"
+                "measurement::Scope project_timer(measurement::detail.project); ")
+        endif()
         observe("page.effects.push_back(claimed.value());" "measurement::first_claim(); ")
     else()
+        if(IMTG_DUE_RESOURCES)
+            observe("const auto state = decode_record(value);"
+                "if (value.size() >= record_header_size) measurement::canonical(value.substr(record_header_size)); ")
+            observe("state = decode_record(value);\n                    if (payload"
+                "if (value.size() >= record_header_size) measurement::canonical(value.substr(record_header_size)); ")
+        endif()
         observe("if (status == mdbxc::ReadStatus::Complete && !result)" "measurement::point(budget.usage()); ")
         observe("if (status == mdbxc::ReadStatus::LimitExceeded) {\n                return storage_error(ErrorCode::StorageRecordTooLarge,"
             "measurement::point(budget.usage()); ")
@@ -65,4 +82,22 @@ if(IMTG_DUE_COUNTERS)
     count_source(imtg_core src/imtg/reconciliation/outbox.cpp)
     count_source(imtg_mdbx src/imtg/storage/mdbx_storage.cpp)
     target_compile_definitions(qualify_due PRIVATE IMTG_DUE_COUNTERS)
+endif()
+
+if(IMTG_DUE_RESOURCES)
+    if(NOT IMTG_DUE_COUNTERS)
+        message(FATAL_ERROR "Resource measurements require IMTG_DUE_COUNTERS")
+    endif()
+    add_executable(due_resources resources.cpp)
+    target_include_directories(due_resources PRIVATE "${root}/tests")
+    target_link_libraries(due_resources PRIVATE imtg::mdbx)
+    target_compile_features(due_resources PRIVATE cxx_std_17)
+    target_compile_definitions(due_resources PRIVATE NOMINMAX)
+    if(MINGW)
+        # A DLL's own operator new would hide std::string allocations.
+        target_link_options(due_resources PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
+    if(WIN32)
+        target_link_libraries(due_resources PRIVATE psapi)
+    endif()
 endif()

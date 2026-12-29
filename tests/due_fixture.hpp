@@ -57,12 +57,13 @@ inline void seed_context(IStorageBackend& backend)
     commit(work);
 }
 
-inline OutboxEffect effect(std::string position, ClockTime deadline = {})
+inline OutboxEffect effect(std::string position, ClockTime deadline = {},
+                           std::string payload = "data")
 {
     const auto target = make_logical_target_identity(owner(), "body");
     CHECK(target);
     ReconciliationInput input{intent().id, target.value(), EffectKind::Edit, position,
-                               1, 0, RenderPolicy::OnChange, 1, "data"};
+                               1, 0, RenderPolicy::OnChange, 1, std::move(payload)};
     input.conversation = owner();
     input.session_revision = 1;
     input.desired_generation = 1;
