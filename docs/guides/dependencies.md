@@ -46,7 +46,7 @@ suite again; no automatic tracking of an upstream branch.
 The optional `IMTG_BUILD_TELEGRAM_TRANSPORT` and `IMTG_BUILD_MODERATION`
 targets use nlohmann/json privately for the wire and GM1 storage codecs
 at `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee`, the JSON gitlink used by
-Kurlyk `v1.2.0`. It is a flat
+Kurlyk `v1.2.1`. It is a flat
 `external/json` submodule, initialized explicitly and non-recursively. Its MIT
 notice is installed with the optional adapter, while its headers and package
 lookup do not enter imtg's installed public contract. Core-only and the base
@@ -71,10 +71,19 @@ The [guardian application](../../examples/guardian-bot/README.md) additionally
 requires the concrete transport and MDBX, and is never installed.
 
 `IMTG_BUILD_TELEGRAM_KURLYK=ON` optionally supplies the concrete HTTP adapter.
-It requires the generic transport option and Kurlyk `v1.2.0`, whose released
+It requires the generic transport option and Kurlyk `v1.2.1`, whose released
 contract includes bounded receive memory, cancellation and offline provider
 resolution. The pinned source is
-`509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d`.
+`8998ca6f167f7bfc6e34742149cbeafc2900eb7c`.
+In this release queue insertion succeeds before group counts are committed.
+An admitted callback retains its slot through return, including exceptional
+return. With a one-slot client, submissions from inside that callback and
+other threads are refused until it returns. A future settles after slot
+release. Do not equate transport completion with callback quiescence.
+The adapter submits directly to the manager with a distinct group per call;
+another client's admission limit cannot bound it. The application still
+owns caller concurrency, pending-queue limits and worker shutdown. No new
+HTTP lifecycle wrapper or change to retry, TLS or body limits is needed.
 Existing parent kurlyk targets win before source-path checks. Source fallback
 is offline and reuses parent/system CURL, OpenSSL, Asio and
 Simple-WebSocket-Server targets before direct sibling providers. Its installed
@@ -85,15 +94,11 @@ commands. No core or transport-neutral header exposes a kurlyk type.
 
 ### Qualifying the Guardian providers
 
-The adapter submits directly to `HttpRequestManager` with a distinct group
-per call. A limit set on an unrelated `HttpClient` does not apply. The
-application owns pending-queue admission, caller concurrency and worker
-shutdown. A free network slot does not imply completed callbacks. The
-adapter always caps response **body** bytes; it does not set the separate
+The adapter always caps response **body** bytes; it does not set the separate
 receive staging budget. An owner that needs a shared budget can configure
 `kurlyk::set_max_total_receive_memory_bytes` before the first request and
 check its return value. Allow for headers, fragmentation and delivery.
-See the [receive contract](https://github.com/LimiNode/kurlyk/blob/509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d/docs/http-receive-memory.md).
+See the [receive contract](https://github.com/LimiNode/kurlyk/blob/8998ca6f167f7bfc6e34742149cbeafc2900eb7c/docs/http-receive-memory.md).
 
 On a release change, resolve the exact commit and update one provider at a
 time. Run the flat dependency audit, isolated adapter, installed client and

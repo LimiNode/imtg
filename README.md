@@ -74,7 +74,7 @@ Telegram update -> stateless gateway -> conversation scheduler
 The core owns contracts and deterministic orchestration. The headless
 [guardian profile](docs/GUARDIAN_VERIFICATION_PLAN.md) uses the keyed runtime
 and a typed moderation outbox without a UI render intent. The optional
-`imtg::telegram_kurlyk` transport uses Kurlyk v1.2.0. Incoming webhooks and
+`imtg::telegram_kurlyk` transport uses Kurlyk v1.2.1. Incoming webhooks and
 live Telegram acceptance remain future work. MDBX through `mdbx-containers`
 is an optional source-build adapter and is not a core dependency.
 

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -22,6 +23,25 @@ constexpr std::size_t max_record_size = 4 * 1024 * 1024;
 constexpr std::size_t max_logical_slot_size = 4096;
 constexpr std::string_view logical_target_magic = "LT1";
 constexpr std::string_view outbox_cursor_magic = "OBC1";
+
+// A borrowed transaction can outlive a throwing mutation. Protect the whole
+// call, including result construction after the last successful write.
+class RollbackOnUnwind final {
+public:
+    explicit RollbackOnUnwind(ITransaction& transaction) noexcept
+        : m_transaction(transaction), m_exceptions(std::uncaught_exceptions()) {}
+
+    ~RollbackOnUnwind() noexcept
+    {
+        if (std::uncaught_exceptions() > m_exceptions
+            && m_transaction.state() == TransactionState::Active)
+            m_transaction.rollback();
+    }
+
+private:
+    ITransaction& m_transaction;
+    int m_exceptions;
+};
 
 Error err(ErrorCode code, const char* message) { return Error{code, message}; }
 
@@ -384,6 +404,7 @@ Result<std::optional<OutboxEffect>> OutboxRepository::load(const OutboxEffectId&
 }
 
 Result<OutboxEffect> OutboxRepository::create_or_validate(const OutboxEffect& effect, ITransaction& tx) const {
+    const RollbackOnUnwind guard{tx};
     const auto valid=validate_effect(effect); if(!valid) return valid.error();
     if (effect.state != OutboxEffectState::Pending || effect.claim_token.value != 0
         || effect.attempt_count != 0 || effect.lease_until != ClockTime{})
@@ -660,6 +681,7 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
     std::size_t limit, ClockTime now, std::chrono::milliseconds lease_duration,
     std::string_view continuation, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite) {
         transaction.rollback();
         return err(ErrorCode::StorageReadOnly, "outbox claim requires a read-write transaction");
@@ -780,6 +802,7 @@ Result<OutboxEffect> OutboxRepository::renew_outbox_effect(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ClockTime lease_until, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "outbox renewal requires a read-write transaction"));
@@ -802,6 +825,7 @@ Result<OutboxEffect> OutboxRepository::mark_dispatch_admitted(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "dispatch admission requires a read-write transaction"));
@@ -826,6 +850,7 @@ Result<OutboxEffect> OutboxRepository::acknowledge_success(
     ClockTime now, std::optional<std::string> physical_identity,
     IAppliedTargetRepository& applied, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "acknowledgement requires a read-write transaction"));
@@ -847,6 +872,7 @@ Result<OutboxEffect> OutboxRepository::resolve_unknown_success(
     const UnknownSuccessEvidence& evidence, ClockTime now,
     IAppliedTargetRepository& applied, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "unknown success resolution requires a read-write transaction"));
@@ -882,6 +908,7 @@ Result<OutboxEffect> OutboxRepository::record_retryable_failure(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ClockTime next_eligible_at, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "retry transition requires a read-write transaction"));
@@ -911,6 +938,7 @@ Result<OutboxEffect> OutboxRepository::record_unknown_outcome(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "unknown transition requires a read-write transaction"));
@@ -932,6 +960,7 @@ Result<OutboxEffect> OutboxRepository::record_failed(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "failure transition requires a read-write transaction"));
@@ -965,6 +994,7 @@ Result<OutboxEffect> OutboxRepository::retry_unknown_effect(
     ClockTime now, bool safe_repeat_proof, ClockTime next_eligible_at,
     ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "unknown recovery requires a read-write transaction"));
@@ -993,6 +1023,7 @@ Result<OutboxEffect> OutboxRepository::supersede_effect(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, const OutboxEffectId& newer_effect_id, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "supersession requires a read-write transaction"));
@@ -1166,6 +1197,7 @@ Result<ReconciliationPlan> ReconciliationPlanner::build(const ReconciliationInpu
 Result<std::optional<OutboxEffect>> AtomicReconciliation::stage(
     const ReconciliationPlan& plan, const RenderIntentId& id, ClaimToken token,
     StorageRevision row_revision, ClockTime now, ITransaction& tx) const {
+    const RollbackOnUnwind guard{tx};
     const auto reject = [&tx](Error error) -> Result<std::optional<OutboxEffect>> {
         tx.rollback();
         return error;

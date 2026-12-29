@@ -192,7 +192,9 @@ revision newer than its desired revision. Applied-target physical identities
 are bounded to 4096 bytes in the reference format and are validated on both
 write and decode.
 `AtomicReconciliation::stage()` is fail-closed for borrowed transactions: an
-error rolls the transaction back and the owner must not commit it. Recovery
+error or exception escaping the call rolls the entire transaction back,
+including staged effects from injected repositories.
+Exceptions propagate. The owner must not commit after failure. Recovery
 after `Unknown` compares the original attempt's claim, exact immutable effect
 payload, and all fencing evidence; changed or insufficient evidence is
 `Inconclusive`, not success. No-op recovery requires `Completed` evidence, not
