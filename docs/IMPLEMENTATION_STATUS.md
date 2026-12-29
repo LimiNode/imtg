@@ -257,6 +257,10 @@ M1 acceptance gates are complete: deterministic rendering, typed/versioned actio
 The opt-in [Echo trial](../examples/echo-bot/README.md) exercises the private
 text path without a database. It stops on an uncertain reply; it is not
 durable delivery or live acceptance.
+The [Counter / Menu trial](../examples/counter-bot/README.md) connects
+typed UI actions, per-user IMS1 state, session/FSM, intents and the
+reconciliation outbox to send and edit. It is a single-poller example
+with offline coverage, not an installed renderer or a throughput claim.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
 commerce runtime, broader moderation, durable jobs and the full M5 reference applications

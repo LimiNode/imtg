@@ -29,6 +29,25 @@ bool identify(net::TelegramBotApi& api, imtg::BotId expected, bool polling);
 bool stopping() noexcept;
 void wait_for(std::chrono::milliseconds delay);
 
+// Only an explicit rejection or proof the request never started permits a
+// retry. The Bot API classifies ambiguous transport failures separately.
+inline std::optional<std::chrono::seconds> retry_delay(const net::TelegramResult& response,
+                                                        std::uint32_t attempt)
+{
+    using net::TelegramOutcome;
+    switch (response.outcome) {
+    case TelegramOutcome::RateLimited:
+    case TelegramOutcome::TransportFailure:
+    case TelegramOutcome::Timeout:
+    case TelegramOutcome::Cancelled: {
+        const auto backoff = 1U << (attempt < 6 ? attempt : 6);
+        const auto minimum = response.retry_after_seconds.value_or(0);
+        return std::chrono::seconds(minimum > backoff ? minimum : backoff);
+    }
+    default: return {};
+    }
+}
+
 // Own Kurlyk once per executable; declare before the API and all callers.
 struct Network {
     Network();
