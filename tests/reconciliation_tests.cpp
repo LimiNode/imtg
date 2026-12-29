@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <limits>
+#include <new>
 #include <string>
 #include <utility>
 
@@ -130,7 +131,9 @@ public:
     Result<OutboxEffect> create_or_validate(
         const OutboxEffect& effect, ITransaction& transaction) const override
     {
-        return m_delegate.create_or_validate(effect, transaction);
+        auto staged = m_delegate.create_or_validate(effect, transaction);
+        if (staged && throw_after_create) throw std::bad_alloc{};
+        return staged;
     }
 
     Result<OutboxEffectPage> claim_outbox_effects(
@@ -217,6 +220,7 @@ public:
     }
 
     mutable std::size_t load_calls{};
+    bool throw_after_create{};
 
 private:
     const OutboxRepository& m_delegate;
@@ -670,6 +674,28 @@ void test_stage_rolls_back_after_claim_failure(const StorageSchema& profile)
     ReconciliationPlanner planner;
     auto plan = planner.build(input_for(key, id, claim, 2, 1, 1));
     CHECK(plan);
+
+    // The injected repository has already staged the effect when it throws.
+    RecordingOutboxRepository throwing(outbox);
+    throwing.throw_after_create = true;
+    AtomicReconciliation interrupted(backend, claims, throwing);
+    auto borrowed = begin(backend);
+    bool propagated = false;
+    try {
+        (void)interrupted.stage(plan.value(), id, claim.claim_token, claim.row_revision,
+                                now, *borrowed.transaction());
+    } catch (const std::bad_alloc&) {
+        propagated = true;
+    }
+    CHECK(propagated);
+    CHECK(borrowed.transaction()->state() == TransactionState::RolledBack);
+    CHECK(borrowed.commit().outcome == CommitOutcome::Failed);
+    {
+        auto read = begin(backend, TransactionMode::ReadOnly);
+        const auto missing = outbox.load(plan.value().effect.id, *read.transaction());
+        CHECK(missing && !missing.value());
+        if (profile.outbox_due.epoch()) CHECK(due_test::hints(*read.transaction()).empty());
+    }
 
     auto renew = begin(backend);
     const auto renewed = claims.renew_render_intent(

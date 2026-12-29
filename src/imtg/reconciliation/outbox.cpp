@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -22,6 +23,25 @@ constexpr std::size_t max_record_size = 4 * 1024 * 1024;
 constexpr std::size_t max_logical_slot_size = 4096;
 constexpr std::string_view logical_target_magic = "LT1";
 constexpr std::string_view outbox_cursor_magic = "OBC1";
+
+// A borrowed transaction can outlive a throwing mutation. Protect the whole
+// call, including result construction after the last successful write.
+class RollbackOnUnwind final {
+public:
+    explicit RollbackOnUnwind(ITransaction& transaction) noexcept
+        : m_transaction(transaction), m_exceptions(std::uncaught_exceptions()) {}
+
+    ~RollbackOnUnwind() noexcept
+    {
+        if (std::uncaught_exceptions() > m_exceptions
+            && m_transaction.state() == TransactionState::Active)
+            m_transaction.rollback();
+    }
+
+private:
+    ITransaction& m_transaction;
+    int m_exceptions;
+};
 
 // Unlike the little-endian OE fields, a range key orders by unsigned byte.
 std::string deadline_prefix(std::int64_t millis)
@@ -58,9 +78,15 @@ Result<std::optional<StorageBytes>> due_key(const OutboxEffect& effect)
     return std::optional<StorageBytes>{deadline_prefix(encoded.value()) + effect.id.value};
 }
 
+enum class PayloadAccess { Own, Inspect };
+
+// Inspect validates the same bytes as Own, but the index needs only the
+// canonical identity and deadline. No view escapes this call.
+Result<OutboxEffect> decode_effect(std::string_view bytes, PayloadAccess access);
+
 Result<std::optional<StorageBytes>> project_effect(std::string_view id, std::string_view bytes)
 {
-    const auto effect = decode_outbox_effect(bytes);
+    const auto effect = decode_effect(bytes, PayloadAccess::Inspect);
     if (!effect) return effect.error();
     if (effect.value().id.value != id) {
         return Error{ErrorCode::StorageSerializationFailure, "outbox key does not match effect"};
@@ -97,9 +123,17 @@ public:
         std::memcpy(&value, &bits, sizeof(value));
         return value;
     }
-    Result<std::string> str() {
+    Result<std::string_view> view() {
         auto n=u64(); if(!n) return n.error(); if(n.value()>m_s.size()-m_p || n.value()>max_field_size) return err(ErrorCode::StorageRecordTooLarge,"effect field is too large");
-        std::string v(m_s.substr(m_p, static_cast<std::size_t>(n.value()))); m_p += static_cast<std::size_t>(n.value()); return v;
+        const auto size = static_cast<std::size_t>(n.value());
+        const auto field = m_s.substr(m_p, size);
+        m_p += size;
+        return field;
+    }
+    Result<std::string> str() {
+        const auto field = view();
+        if (!field) return field.error();
+        return std::string(field.value());
     }
     Result<unsigned char> byte() {
         if (m_s.size() - m_p < 1) return err(ErrorCode::TruncatedEncoding, "effect encoding is truncated");
@@ -192,7 +226,7 @@ void put_i64(std::string& s, std::int64_t value) {
     put_u64(s, bits);
 }
 
-Result<void> validate_effect(const OutboxEffect& e) {
+Result<void> validate_effect(const OutboxEffect& e, std::string_view payload) {
     if (e.id.value.empty() || e.slot.render_intent_id.value.empty() || e.slot.target_identity.empty()
         || e.slot.effect_position.empty() || e.payload_version == 0 || e.desired_revision == 0)
         return err(ErrorCode::InvalidArgument, "effect identity or payload is invalid");
@@ -220,11 +254,11 @@ Result<void> validate_effect(const OutboxEffect& e) {
         return err(ErrorCode::StorageRecordTooLarge, "successor effect identity is too large");
     if (e.slot.encode().size() > max_logical_slot_size || e.id.value.size() > max_logical_slot_size)
         return err(ErrorCode::StorageRecordTooLarge, "logical effect identity is too large");
-    if (e.payload.size() > max_field_size || e.payload_digest.size() > max_field_size)
+    if (payload.size() > max_field_size || e.payload_digest.size() > max_field_size)
         return err(ErrorCode::StorageRecordTooLarge, "effect payload is too large");
     const auto target = decode_logical_target_identity(e.slot.target_identity);
     if (!target) return target.error();
-    if (e.payload_digest != digest(e.payload)) return err(ErrorCode::PayloadVersionMismatch, "payload digest mismatch");
+    if (e.payload_digest != digest(payload)) return err(ErrorCode::PayloadVersionMismatch, "payload digest mismatch");
     return {};
 }
 
@@ -364,7 +398,7 @@ OutboxEffectId OutboxEffectId::from_slot(const LogicalEffectSlot& slot) {
 }
 
 Result<StorageBytes> encode_outbox_effect(const OutboxEffect& e) {
-    const auto valid = validate_effect(e); if (!valid) return valid.error();
+    const auto valid = validate_effect(e, e.payload); if (!valid) return valid.error();
     std::string s{"OE2"};
     put_string(s,e.id.value); put_string(s,e.slot.render_intent_id.value); put_string(s,e.slot.target_identity);
     s.push_back(static_cast<char>(e.slot.effect_kind)); put_string(s,e.slot.effect_position);
@@ -382,15 +416,22 @@ Result<StorageBytes> encode_outbox_effect(const OutboxEffect& e) {
     return s;
 }
 
-Result<OutboxEffect> decode_outbox_effect(std::string_view bytes) {
+namespace {
+
+Result<OutboxEffect> decode_effect(std::string_view bytes, PayloadAccess access) {
     if (bytes.size() < 3
         || (bytes.substr(0, 3) != "OE1" && bytes.substr(0, 3) != "OE2"))
         return err(ErrorCode::UnsupportedVersion,"effect encoding version is unsupported");
     if (bytes.size() > max_record_size) return err(ErrorCode::StorageRecordTooLarge,"effect record is too large");
     Reader r(bytes.substr(3)); OutboxEffect e;
-    auto id=r.str(); auto ri=r.str(); auto target=r.str(); auto kind=r.byte(); auto pos=r.str(); auto pv=r.u32(); auto payload=r.str(); auto dg=r.str(); auto desired=r.u64();
+    auto id=r.str(); auto ri=r.str(); auto target=r.str(); auto kind=r.byte(); auto pos=r.str(); auto pv=r.u32(); auto payload=r.view(); auto dg=r.str(); auto desired=r.u64();
     if(!id||!ri||!target||!kind||!pos||!pv||!payload||!dg||!desired||r.remaining()<1) return err(ErrorCode::InvalidEncoding,"effect encoding is malformed");
-    e.id={id.value()}; e.slot={RenderIntentId{ri.value()},target.value(),static_cast<EffectKind>(kind.value()),pos.value()}; e.payload_version=pv.value(); e.payload=payload.value(); e.payload_digest=dg.value(); e.desired_revision=desired.value();
+    e.id = {std::move(id).value()};
+    e.slot = {RenderIntentId{std::move(ri).value()}, std::move(target).value(),
+              static_cast<EffectKind>(kind.value()), std::move(pos).value()};
+    e.payload_version = pv.value();
+    e.payload_digest = std::move(dg).value();
+    e.desired_revision = desired.value();
     auto st=r.byte();
     if (!st) return st.error();
     e.state=static_cast<OutboxEffectState>(st.value()); auto token=r.u64(); auto lease=r.i64(); auto next=r.i64(); auto attempts=r.u32();
@@ -414,7 +455,17 @@ Result<OutboxEffect> decode_outbox_effect(std::string_view bytes) {
     if (r.remaining() != 0) return err(ErrorCode::InvalidEncoding,"effect encoding is malformed");
     if (e.slot.encode().size() > max_logical_slot_size || e.id.value.size() > max_logical_slot_size)
         return err(ErrorCode::StorageRecordTooLarge, "logical effect identity is too large");
-    const auto valid=validate_effect(e); if(!valid) return valid.error(); return e;
+    const auto valid = validate_effect(e, payload.value());
+    if (!valid) return valid.error();
+    if (access == PayloadAccess::Own) e.payload.assign(payload.value());
+    return e;
+}
+
+} // namespace
+
+Result<OutboxEffect> decode_outbox_effect(std::string_view bytes)
+{
+    return decode_effect(bytes, PayloadAccess::Own);
 }
 
 Result<OutboxDueIndex> OutboxRepository::due_index(std::uint64_t epoch)
@@ -447,7 +498,8 @@ Result<std::optional<OutboxEffect>> OutboxRepository::load(const OutboxEffectId&
 }
 
 Result<OutboxEffect> OutboxRepository::create_or_validate(const OutboxEffect& effect, ITransaction& tx) const {
-    const auto valid=validate_effect(effect); if(!valid) return valid.error();
+    const RollbackOnUnwind guard{tx};
+    const auto valid=validate_effect(effect, effect.payload); if(!valid) return valid.error();
     if (effect.state != OutboxEffectState::Pending || effect.claim_token.value != 0
         || effect.attempt_count != 0 || effect.lease_until != ClockTime{})
         return err(ErrorCode::InvalidState, "new outbox effect is not in its initial state");
@@ -472,12 +524,12 @@ Result<OutboxEffect> load_required_effect(const OutboxEffectId& id, ITransaction
     const auto row = transaction.read(outbox_namespace, id.value);
     if (!row) return row.error();
     if (!row.value()) return err(ErrorCode::StorageNotFound, "outbox effect is absent");
-    const auto decoded = decode_outbox_effect(row.value()->value);
+    auto decoded = decode_outbox_effect(row.value()->value);
     if (!decoded) return decoded.error();
     if (decoded.value().id.value != id.value)
         return err(ErrorCode::StorageSerializationFailure,
                    "effect identity does not match storage key");
-    auto result = decoded.value();
+    auto result = std::move(decoded).value();
     result.revision = row.value()->revision;
     return result;
 }
@@ -604,8 +656,7 @@ Result<OutboxEffect> write_effect(OutboxEffect effect, ITransaction& transaction
         const auto owner = change_dispatch_owner(effect, transaction, DispatchOwnership::Watch);
         if (!owner) return reject(owner.error());
     }
-    const auto valid = validate_effect(effect);
-    if (!valid) return reject(valid.error());
+    // The encoder performs the complete validation, including the digest.
     const auto encoded = encode_outbox_effect(effect);
     if (!encoded) return reject(encoded.error());
     const auto written = transaction.write(outbox_namespace, effect.id.value,
@@ -808,7 +859,7 @@ Result<OutboxEffect> load_candidate(const StorageScanEntry& entry, bool indexed,
     if (!valid_due_key(entry.key))
         return err(ErrorCode::StorageSerializationFailure, "malformed outbox deadline key");
     const auto id = std::string_view(entry.key).substr(8);
-    const auto record = transaction.read(outbox_namespace, id);
+    const auto record = transaction.read_outbox_candidate(id);
     if (!record) return record.error();
     if (!record.value() || record.value()->revision != entry.record.revision)
         return err(ErrorCode::StorageSerializationFailure, "orphan or stale outbox deadline");
@@ -836,6 +887,7 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
     std::size_t limit, ClockTime now, std::chrono::milliseconds lease_duration,
     std::string_view continuation, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite) {
         transaction.rollback();
         return err(ErrorCode::StorageReadOnly, "outbox claim requires a read-write transaction");
@@ -877,16 +929,21 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
                 transaction.rollback();
                 return err(ErrorCode::StorageSerializationFailure, "outbox index range is inconsistent");
             }
+            auto decoded = load_candidate(entry, cursor.epoch != 0, transaction);
+            if (!decoded) {
+                if (cursor.epoch && page.continuation
+                    && decoded.error().code == ErrorCode::StorageReadLimitExceeded) {
+                    // This hint was fetched but not consumed. Preserve only
+                    // the validated prefix, never the prefetched page tail.
+                    return page;
+                }
+                transaction.rollback();
+                return decoded.error();
+            }
             cursor.last = entry.key;
             page.continuation = cursor.encode();
             ++page.examined;
             ++consumed;
-
-            auto decoded = load_candidate(entry, cursor.epoch != 0, transaction);
-            if (!decoded) {
-                transaction.rollback();
-                return decoded.error();
-            }
             auto current = std::move(decoded).value();
             const auto eligibility = delivery_eligibility(current.state,
                 current.next_eligible_at <= now, now < current.lease_until);
@@ -895,7 +952,7 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
                 current.state = OutboxEffectState::UnknownOutcome;
                 current.lease_until = ClockTime{};
                 current.next_eligible_at = now;
-                const auto recovered = write_effect(current, transaction);
+                const auto recovered = write_effect(std::move(current), transaction);
                 if (!recovered) {
                     transaction.rollback();
                     return recovered.error();
@@ -911,7 +968,7 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
             if (!current_target || current.attempt_count >= m_max_attempts) {
                 current.state = OutboxEffectState::Failed;
                 current.lease_until = ClockTime{};
-                const auto failed = write_effect(current, transaction);
+                const auto failed = write_effect(std::move(current), transaction);
                 if (!failed) return failed.error();
                 continue;
             }
@@ -936,12 +993,12 @@ Result<OutboxEffectPage> OutboxRepository::claim_outbox_effects(
             current.next_eligible_at = now;
             ++current.attempt_count;
             current.superseded_by.reset();
-            const auto claimed = write_effect(current, transaction);
+            auto claimed = write_effect(std::move(current), transaction);
             if (!claimed) {
                 transaction.rollback();
                 return claimed.error();
             }
-            page.effects.push_back(claimed.value());
+            page.effects.push_back(std::move(claimed).value());
             if (page.effects.size() == limit || page.examined == m_examination_budget) break;
         }
         if (consumed != scanned.value().entries.size()) break;
@@ -966,32 +1023,34 @@ Result<OutboxEffect> OutboxRepository::renew_outbox_effect(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ClockTime lease_until, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "outbox renewal requires a read-write transaction"));
     if (lease_until <= now || !time_millis(lease_until))
         return rollback_effect(transaction, err(ErrorCode::InvalidArgument,
                                                 "effect lease expiry must be in the future"));
-    const auto loaded = load_required_effect(id, transaction);
+    auto loaded = load_required_effect(id, transaction);
     if (!loaded) return rollback_effect(transaction, loaded.error());
     const auto live = require_live_claim(loaded.value(), token, expected_revision, now);
     if (!live) return rollback_effect(transaction, live.error());
     if (lease_until < loaded.value().lease_until)
         return rollback_effect(transaction, err(ErrorCode::InvalidArgument,
                                                 "lease renewal cannot shorten the current lease"));
-    auto next = loaded.value();
+    auto next = std::move(loaded).value();
     next.lease_until = lease_until;
-    return write_effect(next, transaction);
+    return write_effect(std::move(next), transaction);
 }
 
 Result<OutboxEffect> OutboxRepository::mark_dispatch_admitted(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "dispatch admission requires a read-write transaction"));
-    const auto loaded = load_required_effect(id, transaction);
+    auto loaded = load_required_effect(id, transaction);
     if (!loaded) return rollback_effect(transaction, loaded.error());
     const auto live = require_live_claim(loaded.value(), token, expected_revision, now);
     if (!live || loaded.value().state != OutboxEffectState::ClaimedBeforeDispatch)
@@ -1000,11 +1059,11 @@ Result<OutboxEffect> OutboxRepository::mark_dispatch_admitted(
                                                   : live.error());
     const auto context = watch_delivery_context(loaded.value(), transaction);
     if (!context) return rollback_effect(transaction, context.error());
-    auto next = loaded.value();
+    auto next = std::move(loaded).value();
     next.state = OutboxEffectState::DispatchAdmitted;
     const auto acquired = change_dispatch_owner(next, transaction, DispatchOwnership::Acquire);
     if (!acquired) return rollback_effect(transaction, acquired.error());
-    return write_effect(next, transaction);
+    return write_effect(std::move(next), transaction);
 }
 
 Result<OutboxEffect> OutboxRepository::acknowledge_success(
@@ -1012,6 +1071,7 @@ Result<OutboxEffect> OutboxRepository::acknowledge_success(
     ClockTime now, std::optional<std::string> physical_identity,
     IAppliedTargetRepository& applied, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "acknowledgement requires a read-write transaction"));
@@ -1033,6 +1093,7 @@ Result<OutboxEffect> OutboxRepository::resolve_unknown_success(
     const UnknownSuccessEvidence& evidence, ClockTime now,
     IAppliedTargetRepository& applied, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "unknown success resolution requires a read-write transaction"));
@@ -1068,12 +1129,13 @@ Result<OutboxEffect> OutboxRepository::record_retryable_failure(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ClockTime next_eligible_at, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "retry transition requires a read-write transaction"));
     const auto time = validate_retry_time(now, next_eligible_at);
     if (!time) return rollback_effect(transaction, time.error());
-    const auto loaded = load_required_effect(id, transaction);
+    auto loaded = load_required_effect(id, transaction);
     if (!loaded) return rollback_effect(transaction, loaded.error());
     const auto live = require_live_claim(loaded.value(), token, expected_revision, now);
     if (!live || (loaded.value().state != OutboxEffectState::ClaimedBeforeDispatch
@@ -1081,7 +1143,7 @@ Result<OutboxEffect> OutboxRepository::record_retryable_failure(
         return rollback_effect(transaction, live ? Error{ErrorCode::InvalidState,
                                                          "effect is not retryable"}
                                                   : live.error());
-    auto next = loaded.value();
+    auto next = std::move(loaded).value();
     if (next.state == OutboxEffectState::DispatchAdmitted) {
         const auto released = change_dispatch_owner(next, transaction, DispatchOwnership::Release);
         if (!released) return rollback_effect(transaction, released.error());
@@ -1090,38 +1152,40 @@ Result<OutboxEffect> OutboxRepository::record_retryable_failure(
         ? OutboxEffectState::Failed : OutboxEffectState::RetryableFailure;
     next.lease_until = ClockTime{};
     next.next_eligible_at = next_eligible_at;
-    return write_effect(next, transaction);
+    return write_effect(std::move(next), transaction);
 }
 
 Result<OutboxEffect> OutboxRepository::record_unknown_outcome(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "unknown transition requires a read-write transaction"));
-    const auto loaded = load_required_effect(id, transaction);
+    auto loaded = load_required_effect(id, transaction);
     if (!loaded) return rollback_effect(transaction, loaded.error());
     const auto live = require_live_claim(loaded.value(), token, expected_revision, now);
     if (!live || loaded.value().state != OutboxEffectState::DispatchAdmitted)
         return rollback_effect(transaction, live ? Error{ErrorCode::InvalidState,
                                                          "effect has no dispatch admission marker"}
                                                   : live.error());
-    auto next = loaded.value();
+    auto next = std::move(loaded).value();
     next.state = OutboxEffectState::UnknownOutcome;
     next.lease_until = ClockTime{};
     next.next_eligible_at = now;
-    return write_effect(next, transaction);
+    return write_effect(std::move(next), transaction);
 }
 
 Result<OutboxEffect> OutboxRepository::record_failed(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "failure transition requires a read-write transaction"));
-    const auto loaded = load_required_effect(id, transaction);
+    auto loaded = load_required_effect(id, transaction);
     if (!loaded) return rollback_effect(transaction, loaded.error());
     const auto token_match = require_token(loaded.value(), token, expected_revision);
     if (!token_match) return rollback_effect(transaction, token_match.error());
@@ -1134,7 +1198,7 @@ Result<OutboxEffect> OutboxRepository::record_failed(
         && !live_claim(loaded.value(), now))
         return rollback_effect(transaction, err(ErrorCode::StorageStaleClaim,
                                                 "effect claim lease is stale"));
-    auto next = loaded.value();
+    auto next = std::move(loaded).value();
     if (next.state == OutboxEffectState::DispatchAdmitted
         || next.state == OutboxEffectState::UnknownOutcome) {
         const auto released = change_dispatch_owner(next, transaction, DispatchOwnership::Release);
@@ -1143,7 +1207,7 @@ Result<OutboxEffect> OutboxRepository::record_failed(
     next.state = OutboxEffectState::Failed;
     next.lease_until = ClockTime{};
     next.next_eligible_at = now;
-    return write_effect(next, transaction);
+    return write_effect(std::move(next), transaction);
 }
 
 Result<OutboxEffect> OutboxRepository::retry_unknown_effect(
@@ -1151,6 +1215,7 @@ Result<OutboxEffect> OutboxRepository::retry_unknown_effect(
     ClockTime now, bool safe_repeat_proof, ClockTime next_eligible_at,
     ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "unknown recovery requires a read-write transaction"));
@@ -1159,33 +1224,34 @@ Result<OutboxEffect> OutboxRepository::retry_unknown_effect(
                                                 "unknown effect lacks a safe-repeat proof"));
     const auto time = validate_retry_time(now, next_eligible_at);
     if (!time) return rollback_effect(transaction, time.error());
-    const auto loaded = load_required_effect(id, transaction);
+    auto loaded = load_required_effect(id, transaction);
     if (!loaded) return rollback_effect(transaction, loaded.error());
     const auto token_match = require_token(loaded.value(), token, expected_revision);
     if (!token_match) return rollback_effect(transaction, token_match.error());
     if (loaded.value().state != OutboxEffectState::UnknownOutcome)
         return rollback_effect(transaction, err(ErrorCode::InvalidState,
                                                 "effect is not unknown"));
-    auto next = loaded.value();
+    auto next = std::move(loaded).value();
     const auto released = change_dispatch_owner(next, transaction, DispatchOwnership::Release);
     if (!released) return rollback_effect(transaction, released.error());
     next.state = next.attempt_count >= m_max_attempts
         ? OutboxEffectState::Failed : OutboxEffectState::RetryableFailure;
     next.next_eligible_at = next_eligible_at;
-    return write_effect(next, transaction);
+    return write_effect(std::move(next), transaction);
 }
 
 Result<OutboxEffect> OutboxRepository::supersede_effect(
     const OutboxEffectId& id, ClaimToken token, StorageRevision expected_revision,
     ClockTime now, const OutboxEffectId& newer_effect_id, ITransaction& transaction) const
 {
+    const RollbackOnUnwind guard{transaction};
     if (transaction.mode() != TransactionMode::ReadWrite)
         return rollback_effect(transaction, err(ErrorCode::StorageReadOnly,
                                                 "supersession requires a read-write transaction"));
     if (newer_effect_id.value.empty() || newer_effect_id == id)
         return rollback_effect(transaction, err(ErrorCode::InvalidArgument,
                                                 "successor effect identity is invalid"));
-    const auto loaded = load_required_effect(id, transaction);
+    auto loaded = load_required_effect(id, transaction);
     if (!loaded) return rollback_effect(transaction, loaded.error());
     const auto token_match = require_token(loaded.value(), token, expected_revision);
     if (!token_match) return rollback_effect(transaction, token_match.error());
@@ -1209,7 +1275,7 @@ Result<OutboxEffect> OutboxRepository::supersede_effect(
     const auto watched_newer = transaction.watch(outbox_namespace, newer_effect_id.value,
                                                   newer.value().revision);
     if (!watched_newer) return rollback_effect(transaction, watched_newer.error());
-    auto next = loaded.value();
+    auto next = std::move(loaded).value();
     if (next.state == OutboxEffectState::DispatchAdmitted
         || next.state == OutboxEffectState::UnknownOutcome) {
         const auto released = change_dispatch_owner(next, transaction, DispatchOwnership::Release);
@@ -1219,7 +1285,7 @@ Result<OutboxEffect> OutboxRepository::supersede_effect(
     next.lease_until = ClockTime{};
     next.next_eligible_at = now;
     next.superseded_by = newer_effect_id;
-    return write_effect(next, transaction);
+    return write_effect(std::move(next), transaction);
 }
 
 namespace {
@@ -1352,6 +1418,7 @@ Result<ReconciliationPlan> ReconciliationPlanner::build(const ReconciliationInpu
 Result<std::optional<OutboxEffect>> AtomicReconciliation::stage(
     const ReconciliationPlan& plan, const RenderIntentId& id, ClaimToken token,
     StorageRevision row_revision, ClockTime now, ITransaction& tx) const {
+    const RollbackOnUnwind guard{tx};
     const auto reject = [&tx](Error error) -> Result<std::optional<OutboxEffect>> {
         tx.rollback();
         return error;

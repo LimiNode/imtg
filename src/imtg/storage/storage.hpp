@@ -176,6 +176,20 @@ public:
     /// forward this capability together with the underlying read operations.
     [[nodiscard]] virtual std::uint64_t outbox_due_epoch() const noexcept { return 0; }
 
+    /// \brief Reads a canonical effect selected by an indexed claim.
+    /// \param key Full effect ID, without the deadline prefix.
+    /// \return Owned row, absence, or StorageReadLimitExceeded before consuming
+    /// the first candidate that does not fit the remaining transaction budget.
+    /// \details Indexed backends and decorators must provide or forward this
+    /// bounded lookup. Its cumulative allowance spans all claim pages, not
+    /// independent point reads used by fencing, writes or progress records.
+    [[nodiscard]] virtual Result<std::optional<StorageRecord>> read_outbox_candidate(
+        std::string_view key)
+    {
+        (void)key;
+        return Error{ErrorCode::StorageUnavailable, "bounded outbox candidate reads are unsupported"};
+    }
+
     /// \brief Returns the read-only or read-write transaction mode.
     /// \return Mode selected at transaction creation.
     [[nodiscard]] virtual TransactionMode mode() const noexcept = 0;

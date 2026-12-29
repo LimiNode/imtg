@@ -373,6 +373,68 @@ void compete(IStorageBackend& backend)
     CHECK(!failed.load() && seen.size() == 80);
 }
 
+#ifdef IMTG_TEST_MDBX
+void candidate_budget()
+{
+    namespace fs = std::filesystem;
+    const auto path = fs::current_path() /
+        ("budget-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    CHECK(fs::create_directory(path));
+    MdbxStorageConfig config;
+    config.path = (path / "db").string();
+    config.max_dbs = 12;
+    config.schema = schema();
+    config.scan_limits.max_bytes = 12 * 1024;
+    auto opened = MdbxStorageBackend::open(config);
+    CHECK(opened);
+    auto& db = *opened.value();
+    seed_context(db);
+    const auto large = effect("5", {}, std::string(16384, 'X'));
+    {
+        auto setup = begin(db);
+        for (int i = 0; i != 5; ++i)
+            create(*setup.transaction(), effect(std::to_string(i), {}, std::string(4096, 'a')));
+        create(*setup.transaction(), large);
+        commit(setup);
+    }
+
+    std::string cursor;
+    unsigned seen = 0;
+    for (const auto width : {1u, 32u, 32u}) {
+        auto work = begin(db);
+        auto& tx = *work.transaction();
+        const auto page = OutboxRepository{width, 20}.claim_outbox_effects(20, {}, 10s, cursor, tx);
+        CHECK(page && page.value().continuation && *page.value().continuation != cursor);
+        CHECK(page.value().examined == (seen == 4 ? 1u : 2u));
+        CHECK(page.value().effects.size() == page.value().examined);
+        for (const auto& item : page.value().effects) {
+            CHECK(item.slot.effect_position == std::to_string(seen++));
+        }
+        cursor = *page.value().continuation;
+        // A caller can still inspect an individual record and save progress.
+        const auto ordinary = tx.read("outbox_effects", large.id.value);
+        CHECK(ordinary && ordinary.value() && ordinary.value()->value == bytes(large));
+        CHECK(tx.create_if_absent("event_journal", std::to_string(seen), cursor));
+        commit(work);
+    }
+    CHECK(seen == 5);
+    auto work = begin(db);
+    CHECK(work.transaction()->create_if_absent("event_journal", "rollback", "test"));
+    auto denied = OutboxRepository{}.claim_outbox_effects(20, {}, 10s, cursor, *work.transaction());
+    CHECK(!denied && denied.error().code == ErrorCode::StorageReadLimitExceeded);
+    CHECK(work.transaction()->state() == TransactionState::RolledBack);
+    {
+        auto check = begin(db, TransactionMode::ReadOnly);
+        const auto row = OutboxRepository{}.load(large.id, *check.transaction());
+        CHECK(row && row.value() && row.value()->state == OutboxEffectState::Pending);
+        const auto absent = check.transaction()->read("event_journal", "rollback");
+        CHECK(absent && !absent.value());
+    }
+    CHECK(db.close());
+    fs::remove_all(path);
+}
+#endif
+
 void run(void (*suite)(IStorageBackend&))
 {
     InMemoryStorageBackend memory(schema());
@@ -402,6 +464,9 @@ int main()
 {
     try {
         uncertain_claim();
+#ifdef IMTG_TEST_MDBX
+        candidate_budget();
+#endif
         run(sparse);
         run(paging);
         run(compare_to_schedule);

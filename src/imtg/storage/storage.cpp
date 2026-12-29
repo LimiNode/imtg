@@ -203,6 +203,22 @@ public:
         return m_backend.m_schema.outbox_due.epoch();
     }
 
+    Result<std::optional<StorageRecord>> read_outbox_candidate(std::string_view key) override
+    {
+        // The snapshot is already owned. Bound the total candidate bytes
+        // passed to the domain decoder regardless of the claim page size.
+        auto row = read("outbox_effects", key);
+        if (!row || !row.value()) return row;
+        const auto size = row.value()->value.size();
+        if (key.size() > m_candidate_bytes || size > m_candidate_bytes - key.size()) {
+            m_candidate_bytes = 0;
+            return storage_error(ErrorCode::StorageReadLimitExceeded,
+                                 "outbox candidate budget exhausted");
+        }
+        m_candidate_bytes -= key.size() + size;
+        return row;
+    }
+
     Result<std::optional<StorageRecord>> read(std::string_view name_space,
                                               std::string_view key) override
     {
@@ -604,6 +620,7 @@ private:
     TransactionMode m_mode;
     TransactionState m_state = TransactionState::Active;
     RecordMap m_snapshot;
+    std::size_t m_candidate_bytes = 128 * 1024 * 1024;
     std::map<RecordKey, Pending, RecordKeyLess> m_writes;
     std::map<RecordKey, StorageRevision, RecordKeyLess> m_dependencies;
     std::thread::id m_owner;

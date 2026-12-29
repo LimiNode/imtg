@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <string_view>
 
 namespace measurement {
 
@@ -39,6 +40,24 @@ inline thread_local Counts current;
 inline thread_local Timer::time_point started;
 inline thread_local Timer::time_point acquired;
 
+struct Cost {
+    std::uint64_t calls{}, ns{}, bytes{};
+};
+
+struct Resources {
+    std::uint64_t allocs{}, bytes{}, canonical_bytes{};
+    Cost key, digest, decode, project;
+};
+
+inline thread_local Resources detail;
+inline thread_local bool counting = false;
+
+inline void canonical(std::string_view bytes)
+{
+    if (bytes.substr(0, 3) == "OE1" || bytes.substr(0, 3) == "OE2")
+        detail.canonical_bytes += bytes.size();
+}
+
 inline std::uint64_t since(Timer::time_point time)
 {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<Ns>(Timer::now() - time).count());
@@ -48,6 +67,19 @@ inline void start()
 {
     acquired = Timer::now();
 }
+
+struct Scope {
+    Cost& cost;
+    const Timer::time_point before = Timer::now();
+    const std::uint64_t prior = detail.bytes;
+    explicit Scope(Cost& value) : cost(value) {}
+    ~Scope()
+    {
+        cost.ns += since(before);
+        ++cost.calls;
+        cost.bytes += detail.bytes - prior;
+    }
+};
 
 template<class Usage>
 void finish(const Usage& usage)
@@ -72,6 +104,15 @@ void point(const Usage& usage)
 inline void first_claim()
 {
     if (!current.first_ns) current.first_ns = since(started);
+}
+
+template<class Usage>
+void point_delta(Usage after, const Usage& before)
+{
+    after.probes -= before.probes;
+    after.records -= before.records;
+    after.bytes -= before.bytes;
+    point(after);
 }
 
 } // namespace measurement

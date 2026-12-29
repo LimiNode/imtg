@@ -192,7 +192,9 @@ revision newer than its desired revision. Applied-target physical identities
 are bounded to 4096 bytes in the reference format and are validated on both
 write and decode.
 `AtomicReconciliation::stage()` is fail-closed for borrowed transactions: an
-error rolls the transaction back and the owner must not commit it. Recovery
+error or exception escaping the call rolls the entire transaction back,
+including staged effects and derived hints from injected repositories.
+Exceptions propagate. The owner must not commit after failure. Recovery
 after `Unknown` compares the original attempt's claim, exact immutable effect
 payload, and all fencing evidence; changed or insufficient evidence is
 `Inconclusive`, not success. No-op recovery requires `Completed` evidence, not
@@ -292,6 +294,8 @@ including failed seeks. The end probe on any page costs a probe, not the
 record or bytes of the next logical namespace in the same DBI. Binary
 continuations are exclusive even at the configured or native key limit.
 Independent point reads permit saving progress.
+IMS2 [indexed claims](DUE_INDEX.md#discovery) use a separate cumulative
+canonical-candidate allowance, not a new point budget for each candidate.
 `scan()` returns `StorageReadLimitExceeded` rather than a partial result.
 `scan_page()` can instead return a non-empty `resume_after` key, even with no
 visible rows. Consume the entire page before advancing strictly past that

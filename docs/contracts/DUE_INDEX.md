@@ -101,6 +101,25 @@ empty results never trigger a canonical scan. Apply both the caller's claim
 limit and the examination limit, including quarantines and rejected targets.
 Share the physical transaction budget across scans.
 
+An IMS2 transaction also bounds the authoritative rows admitted by
+`read_outbox_candidate`. MDBX reuses one additional provider ReadBudget,
+initialized from the configured scan limits, across **all** claim calls
+and internal pages of that transaction. It charges physical keys and IMR1
+values before copying. The allowance for hints is separate so prefetching
+a full index page cannot starve the first canonical row. InMemory caps
+logical keys and OE bytes passed to the decoder at 128 MiB per transaction;
+its original O(N) snapshot still applies. An indexed decorator must forward
+the bounded lookup, not replace it with an unrestricted point read.
+
+On exhaustion return the validated prefix and its last consumed key. With
+no such prefix return `StorageReadLimitExceeded` and roll back. Retry from
+the last **committed** position in a fresh transaction; repeated refusal of
+the first row requires inspecting the record or raising limits offline.
+Ordinary point reads for fences, write validation and progress keep their
+own limits. These are discovery bounds, not a cap on total I/O, RSS, heap
+traffic, provider pages or encoded replacements. Rebuild consumers of
+`ITransaction` before using this extension.
+
 The opaque outbox cursor binds a format/domain tag, epoch, fixed first-turn
 horizon and entire last **consumed** key. Resume exclusively, even if the
 key was removed. Reject malformed, foreign, past-epoch or future-horizon

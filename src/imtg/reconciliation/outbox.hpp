@@ -302,6 +302,9 @@ public:
 };
 
 /// \brief Backend-neutral outbox using ID discovery or the admitted due projection.
+/// \details If an exception escapes a mutation, this implementation rolls
+/// back the active borrowed transaction before propagating it. Callers must
+/// still handle failures outside the call and in other implementations.
 class OutboxRepository final : public IOutboxRepository {
 public:
     /// \brief Selects the validated OE1/OE2 projection for a storage schema.
@@ -527,8 +530,9 @@ public:
     /// \param now Current authoritative time.
     /// \param transaction Caller-owned read-write transaction.
     /// \return Staged effect, or empty for a validated no-op.
-    /// \warning On any error this method rolls back the borrowed transaction;
-    /// the caller must not commit it and must start a new transaction.
+    /// \warning An error or escaping exception rolls back the borrowed
+    /// transaction, including writes by injected repositories. Exceptions
+    /// propagate. The caller must not commit and must start a new transaction.
     [[nodiscard]] Result<std::optional<OutboxEffect>> stage(
         const ReconciliationPlan& plan, const RenderIntentId& intent_id,
         ClaimToken token, StorageRevision intent_row_revision,

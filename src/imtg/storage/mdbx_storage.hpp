@@ -13,7 +13,9 @@ namespace imtg {
 
 /// \brief Physical budget shared across all scans in one MDBX transaction.
 /// All bounds are positive. Byte sizes include physical prefixes and IMR1 headers.
-/// Point reads are independent, so a caller can persist a maintenance cursor.
+/// IMS2 also applies these limits to a separate cumulative allowance for
+/// canonical candidates selected by the outbox index. Ordinary point reads
+/// are independent, so a caller can persist a maintenance cursor.
 struct MdbxScanLimits {
     std::size_t max_key_bytes = 65536; ///< Maximum encoded key size, also subject to the DB limit.
     std::size_t max_value_bytes = 64 * 1024 * 1024; ///< Maximum encoded value size.
