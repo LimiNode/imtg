@@ -1,5 +1,9 @@
 # Implementation status
 
+The reference outbox and TX2 staging roll back the entire active borrowed
+transaction if an exception escapes a mutation. This hardening is independent
+of indexed discovery. See [the delivery contract](contracts/TELEGRAM_DELIVERY.md).
+
 PR #56 merged into `main` at `d9d854367ea41f66b6883d3bde33868698b99e82`.
 The F-07 corrective retires rejected and discarded runtime callbacks outside
 the mailbox lock, isolates worker self-join detection from coordinator joins,
@@ -121,7 +125,7 @@ Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 Direct pinned siblings or parent-owned targets are used without recursive
 initialization or configure-time downloads. The Git inventory check includes
 the network profile; see [dependency boundary](../external/README.md). This
-pins Kurlyk `v1.2.0` at `509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d` for the
+pins Kurlyk `v1.2.1` at `8998ca6f167f7bfc6e34742149cbeafc2900eb7c` for the
 outgoing adapter. This does not complete M2d-b installed export or M2e crash
 recovery.
 
@@ -221,7 +225,7 @@ audit contract must be accepted before a separate GUI target is implemented.
 | FSM and sessions | `implemented` | [SESSIONS_AND_FSM.md](contracts/SESSIONS_AND_FSM.md); `src/imtg/sessions/`; `imtg_session_tests` covers encoding, transitions, deduplication, conflicts, and atomic TX1 |
 | Storage protocol and in-memory backend | `implemented` | [STORAGE.md](contracts/STORAGE.md); `src/imtg/storage/storage.hpp`; fixture-based `imtg_storage_tests` conformance suite with revision, ABA, schema-gate, ownership, and commit-outcome coverage |
 | Durable repositories and MDBX backend | `partial` | M2d-a optional source-build `imtg_mdbx` target, pinned `mdbx-containers`/`libmdbx`, six-DBI profile, shared conformance and persistence/reopen tests; package export and crash proof remain M2d-b/M2e |
-| Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter over released Kurlyk `v1.2.0`; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. Worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
+| Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter over released Kurlyk `v1.2.1`; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. Worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
 | Payment provider contracts and capability audit | `partial` | [PAYMENTS.md](contracts/PAYMENTS.md), [PAYMENT_PROVIDER_CAPABILITY_AUDIT.md](research/PAYMENT_PROVIDER_CAPABILITY_AUDIT.md), optional `imtg_commerce` identities, account-scoped eligibility, exact asset-scale validation, evidence binding, shared `CommitResult` payment transactions, explicit refund policies and `imtg_payment_contract_tests`; provider adapters, durable persistence, webhooks and onboarding remain future work |
 | Render intents, reconciliation, and outbox | `partial` | M2c-a claims/fencing, M2c-b canonical `LT1` target scoping, and M2c-c bounded delivery claims, dispatch admission, fenced acknowledgements, monotonic applied-target evidence, retry/Unknown policy, and supersession are merged; durable adapters and full cross-backend recovery remain future work |
 | Localization | `planned` | M4 catalog, fallback, and pluralization tests |

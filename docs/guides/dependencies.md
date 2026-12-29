@@ -37,7 +37,7 @@ installed-package export remains a later M2d-b boundary.
 
 The optional `IMTG_BUILD_TELEGRAM_TRANSPORT` slice uses nlohmann/json privately
 at `b1bb9fce0c9ae9db5cecf8e3bd78519ac70683ee`, the JSON gitlink used by
-Kurlyk `v1.2.0`. It is a flat
+Kurlyk `v1.2.1`. It is a flat
 `external/json` submodule, initialized explicitly and non-recursively. Its MIT
 notice is installed with the optional adapter, while its headers and package
 lookup do not enter imtg's installed public contract. Core-only and the base
@@ -52,10 +52,19 @@ license distribution; imtg installs the MIT notice only for its own source
 provider.
 
 `IMTG_BUILD_TELEGRAM_KURLYK=ON` optionally supplies the concrete HTTP adapter.
-It requires the generic transport option and Kurlyk `v1.2.0`, whose released
+It requires the generic transport option and Kurlyk `v1.2.1`, whose released
 contract includes bounded receive memory, cancellation and offline provider
 resolution. The pinned source is
-`509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d`.
+`8998ca6f167f7bfc6e34742149cbeafc2900eb7c`.
+In this release queue insertion succeeds before group counts are committed.
+An admitted callback retains its slot through return, including exceptional
+return. With a one-slot client, submissions from inside that callback and
+other threads are refused until it returns. A future settles after slot
+release. Do not equate transport completion with callback quiescence.
+The adapter submits directly to the manager with a distinct group per call;
+another client's admission limit cannot bound it. The application still
+owns caller concurrency, pending-queue limits and worker shutdown. No new
+HTTP lifecycle wrapper or change to retry, TLS or body limits is needed.
 Existing parent kurlyk targets win before source-path checks. Source fallback
 is offline and reuses parent/system CURL, OpenSSL, Asio and
 Simple-WebSocket-Server targets before direct sibling providers. Its installed

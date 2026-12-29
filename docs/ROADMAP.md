@@ -143,7 +143,7 @@ codes and `parameters.retry_after`, and preserves timeout/cancellation and
 `UnknownOutcome` without retries or an idempotency claim. No `kurlyk` dependency
 or worker is included; JSON parsing is a private pinned source dependency.
 **M3b-a concrete adapter:** the separately enabled `imtg::telegram_kurlyk`
-target supplies receive-bounded HTTP through released Kurlyk `v1.2.0`, with no
+target supplies receive-bounded HTTP through released Kurlyk `v1.2.1`, with no
 automatic retry or redirect. The application owns the shared asynchronous
 worker and shutdown. The upstream dependency is released; the imtg adapter
 was integrated via #52.
