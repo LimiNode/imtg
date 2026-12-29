@@ -1,5 +1,9 @@
 # Implementation status
 
+The reference outbox and TX2 staging roll back the entire active borrowed
+transaction if an exception escapes a mutation. This hardening is independent
+of indexed discovery. See [the delivery contract](contracts/TELEGRAM_DELIVERY.md).
+
 PR #56 merged into `main` at `d9d854367ea41f66b6883d3bde33868698b99e82`.
 The F-07 corrective retires rejected and discarded runtime callbacks outside
 the mailbox lock, isolates worker self-join detection from coordinator joins,

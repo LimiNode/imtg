@@ -238,7 +238,13 @@ applied revisions remain separate.
 `IOutboxRepository` borrows a read-write transaction for each mutation and
 never commits it. Candidate rows are usable only after `Committed`. Every
 delivery mutation returning an error rolls the borrowed transaction back;
-allocation exceptions propagate and require owner rollback during unwinding.
+allocation exceptions propagate. The owner must roll back any still-active
+transaction during unwinding. The reference `OutboxRepository` also rolls
+back on exceptions escaping any mutation, including effect creation and
+result construction. This discards the entire transaction, not just the
+last write. It does not cover argument construction before the call or
+subsequent caller code. Do not assume that custom repositories provide
+this extra protection.
 Instances may be shared, but transactions stay on their owning thread.
 
 The dispatch sequence is strict:
