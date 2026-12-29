@@ -19,7 +19,12 @@ transitions, processed-update deduplication, fenced render-intent publication,
 outbox reconciliation, and delivery acknowledgement contracts with reusable
 offline conformance tests. The optional Telegram transport was integrated
 via #52. The [guardian-bot example](examples/guardian-bot/README.md) adds
-a Draft polling and newcomer verification profile. Live Telegram acceptance,
+a Draft polling and newcomer verification profile with a
+[staged trial runbook](examples/guardian-bot/TRIAL.md).
+The [source-only reference bots](examples/REFERENCE_APPS.md) cover private
+Echo, interactive Counter/Menu and scheduled notifications. See the
+[application API audit](docs/research/first-app-api-audit.md) for limitations.
+Live Telegram acceptance,
 live payment adapters, Mini App/ImGuiX UI, operator GUI, installed MDBX
 export, and process-crash or
 migration recovery remain future work. See
