@@ -200,7 +200,9 @@ PollReport LongPoller::poll_once()
         report.outcome = PollOutcome::Stopped;
     } else if (result.succeeded() || result.malformed_update_id) {
         if (!result.updates.empty()) {
+            const auto start = steady_clock::now();
             dispatch(m_bot, m_runtime, m_handler, result.updates, stop, report);
+            report.dispatch_time = duration_cast<std::chrono::microseconds>(steady_clock::now() - start);
         } else if (!result.malformed_update_id) {
             report.next_offset = 0;
         }

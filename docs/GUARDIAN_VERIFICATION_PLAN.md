@@ -126,13 +126,19 @@ screenshots or live acceptance are implied by any offline result.
   a verified decision without loading credentials. Follow the [runbook](../examples/guardian-bot/README.md)
   only after separate authorization for a controlled Telegram trial.
 
-## Consumers after stabilization
+## Parallel trial and application track
 
-1. A notification bot exercises outgoing delivery, scheduling and rate limits.
-2. Echo adds inbound handling and the existing completion barrier.
-3. A counter/menu exercises actual immediate-mode UI, registered actions,
+The [owner-run trial](../examples/guardian-bot/TRIAL.md) uses IMS1 and a
+released Kurlyk, independently of M2e. The pinned development MDBX snapshot
+permits isolated research only. Operator approval for L0/L1 and separate L2
+authorization are required. The provider release and independent review
+remain mandatory for integration and operational acceptance.
+
+1. Echo adds inbound handling and the existing completion barrier.
+2. A counter/menu exercises actual immediate-mode UI, registered actions,
    FSM, reconciliation and delivery. Guardian's headless puzzle renderer
    is not evidence that the interactive UI is ready.
+3. A notification bot exercises outgoing delivery, scheduling and rate limits.
 4. A payment-link profile follows durable delivery acceptance and tests
    PayWeaver, idempotency, urgent pre-checkout and fulfillment.
 

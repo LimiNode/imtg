@@ -43,6 +43,11 @@ consumers and updating any exhaustive visitors.
 
 ## Blocked reads
 
+`PollReport::dispatch_time` is measured on the monotonic clock for a
+nonempty decoded batch, including scheduling, local receipts and any handler
+I/O. Empty reads and backoff have no sample. It is not Telegram queue time,
+proof of remote ACK or a per-update metric for batches larger than one.
+
 `GetUpdates` explicitly subscribes to a nonempty subset of the four supported
 topics; the default is the Guardian profile. Adding a topic requires its
 projection and completion tests. A subscription change does not filter old

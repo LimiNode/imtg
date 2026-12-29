@@ -21,6 +21,24 @@ constexpr std::int64_t largest_id = (std::int64_t{1} << 52) - 1;
 
 } // namespace
 
+const char* operation(imtg::moderation::Operation kind)
+{
+    using imtg::moderation::Operation;
+    switch (kind) {
+    case Operation::Send: return "send";
+    case Operation::Edit: return "edit";
+    case Operation::Answer: return "answer";
+    case Operation::Approve: return "approve";
+    case Operation::Decline: return "decline";
+    case Operation::Restrict: return "restrict";
+    case Operation::Restore: return "restore";
+    case Operation::Ban: return "ban";
+    case Operation::Unban: return "unban";
+    case Operation::Delete: return "delete";
+    }
+    return "invalid";
+}
+
 std::optional<imtg::UserId> numeric_user(std::string_view text)
 {
     imtg::UserId id;
@@ -59,6 +77,19 @@ std::optional<Configuration> configuration(const Lookup& lookup)
     Configuration result;
     result.token = read("GUARDIAN_BOT_TOKEN");
     result.database = read("GUARDIAN_DATABASE");
+    const auto expected = numeric_user(read("GUARDIAN_BOT_ID"));
+    const auto actor = numeric_user(read("GUARDIAN_OPERATOR_ID"));
+    if (!expected || !actor || *expected == *actor
+        || result.token.substr(0, result.token.find(':')) != std::to_string(expected->value)) return {};
+    result.initial.scope.bot = {expected->value};
+    result.operator_id = *actor;
+    const auto trial = read("GUARDIAN_TRIAL", "L0");
+    if (trial == "L1") result.trial = Trial::Observe;
+    else if (trial == "L2") result.trial = Trial::Enforce;
+    else if (trial != "L0") return {};
+    const auto metrics = read("GUARDIAN_METRICS", "off");
+    if (metrics == "on") result.metrics = true;
+    else if (metrics != "off") return {};
     if (const auto* setting = lookup("GUARDIAN_MDBX_MAX_MIB")) {
         constexpr std::uint64_t mib = 1024 * 1024;
         std::uint64_t maximum{};

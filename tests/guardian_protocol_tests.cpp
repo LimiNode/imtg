@@ -254,6 +254,7 @@ void blocked_reads(ActionRegistry& actions)
         + event(3, click) + "]";
     auto turn = poller.poll_once();
     CHECK(turn.outcome == PollOutcome::Blocked && turn.next_offset == 2 && seen == 1);
+    CHECK(turn.dispatch_time && turn.dispatch_time->count() >= 0);
     CHECK(turn.blocked && turn.blocked->reason == BlockedReason::Malformed);
     CHECK(turn.blocked->update_id == 2 && !poller.skip_blocked(3));
     CHECK(poller.poll_once().blocked->update_id == 2 && http.calls == 1);
@@ -269,7 +270,8 @@ void blocked_reads(ActionRegistry& actions)
     CHECK(poller.poll_once().next_offset == 6 && seen == 4);
     CHECK(http.last.body.find("offset=5&") == 0);
     http.payload = "[]";
-    CHECK(poller.poll_once().next_offset == 0);
+    const auto idle = poller.poll_once();
+    CHECK(!idle.next_offset && !idle.dispatch_time);
     http.payload = "[" + event(1, join) + "]";
     CHECK(poller.poll_once().next_offset == 2 && seen == 5); // random lower ID after idle
 

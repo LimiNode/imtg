@@ -1,5 +1,5 @@
 # Exercise the real entry point without inheriting any deployment configuration.
-foreach(variable IN ITEMS BOT_TOKEN SIGNING_KEY CHAT_ID DATABASE PRESET LOCALE MODE
+foreach(variable IN ITEMS BOT_TOKEN BOT_ID TRIAL METRICS SIGNING_KEY CHAT_ID DATABASE PRESET LOCALE MODE
                           RESET OVERLOAD DELIVERY_TIMEOUT OPERATOR_ID MDBX_MAX_MIB)
     unset(ENV{GUARDIAN_${variable}})
 endforeach()

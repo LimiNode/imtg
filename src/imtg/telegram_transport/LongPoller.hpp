@@ -54,6 +54,7 @@ struct PollReport {
     std::chrono::milliseconds retry_in{}; ///< Minimum delay before the next request.
     unsigned limit{}; ///< Maximum batch size on the next read, reduced on framing/size errors.
     std::optional<BlockedUpdate> blocked; ///< Present only at a confirmed polling barrier.
+    std::optional<std::chrono::microseconds> dispatch_time; ///< Decoded nonempty batch through local receipts, excluding HTTP read.
 };
 
 /// \brief One external owner polls one bot and borrows an existing keyed runtime.

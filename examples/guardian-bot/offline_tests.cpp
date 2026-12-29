@@ -58,6 +58,8 @@ public:
     bool denied{};
     bool invalid{};
     bool too_large{};
+    bool webhook{};
+    bool ordinary_group{};
     std::string batch;
     std::vector<std::string> calls;
     std::vector<std::string> bodies;
@@ -97,6 +99,12 @@ public:
         std::string payload = "true";
         if (method == "getMe") {
             payload = bot;
+        } else if (method == "getWebhookInfo") {
+            payload = webhook
+                ? R"({"url":"set","has_custom_certificate":false,"pending_update_count":2})"
+                : R"({"url":"","has_custom_certificate":false,"pending_update_count":2})";
+        } else if (method == "getChat") {
+            payload = ordinary_group ? R"({"id":-77,"type":"group"})" : chat;
         } else if (method == "getUpdates") {
             if (too_large) return {{}, transport::HttpFailureKind::ResponseTooLarge, true};
             payload = "[" + batch + "]";
@@ -152,9 +160,13 @@ private:
     std::mutex m_mutex;
 };
 
-guardian::Configuration options(mod::Presets preset = mod::Presets::Digits)
+guardian::Configuration options(mod::Presets preset = mod::Presets::Digits,
+                                guardian::Trial trial = guardian::Trial::Enforce)
 {
     guardian::Configuration result;
+    result.initial.scope.bot = {91};
+    result.trial = trial;
+    result.operator_id = {70};
     result.key[0] = 9;
     result.initial.scope.chat = group;
     result.initial.enabled_challenge_types = preset;
@@ -173,8 +185,9 @@ data::Update command(std::int64_t id, const std::string& text)
 }
 
 struct Scenario {
-    explicit Scenario(mod::Presets preset = mod::Presets::Digits, imtg::IStorageBackend* persistent = nullptr)
-        : config(options(preset)), api("91:fixture", http),
+    explicit Scenario(mod::Presets preset = mod::Presets::Digits, imtg::IStorageBackend* persistent = nullptr,
+                      guardian::Trial trial = guardian::Trial::Enforce)
+        : config(options(preset, trial)), api("91:fixture", http),
           identity(api.execute(data::GetMe{}).me.value()),
           app(api, clock, persistent ? *persistent : backend, identity, config, random),
           actions(codec, clock), runtime(actions, {}, {}, {}),
@@ -303,7 +316,14 @@ void configuration()
     };
     CHECK(!parse());
     env = {{"GUARDIAN_BOT_TOKEN", "91:fixture"}, {"GUARDIAN_DATABASE", "unused"},
+           {"GUARDIAN_BOT_ID", "91"}, {"GUARDIAN_OPERATOR_ID", "70"},
            {"GUARDIAN_CHAT_ID", "-77"}, {"GUARDIAN_SIGNING_KEY", std::string(64, 'b')}};
+    CHECK(parse()->trial == guardian::Trial::Connection && !parse()->metrics);
+    env["GUARDIAN_TRIAL"] = "L1";
+    CHECK(parse()->trial == guardian::Trial::Observe);
+    env["GUARDIAN_TRIAL"] = "L2";
+    env["GUARDIAN_METRICS"] = "on";
+    CHECK(parse()->trial == guardian::Trial::Enforce && parse()->metrics);
     CHECK(parse()->initial.enabled_challenge_types == mod::Presets::Digits);
     CHECK(!parse()->mdbx_max_bytes);
     for (const auto* invalid : {"", "-1", "0", "15", "16MiB", "18446744073709551615"}) {
@@ -326,6 +346,8 @@ void configuration()
     CHECK(config.initial.overload == mod::OverloadPolicy::ManualReview);
     CHECK(config.initial.allow_reset && config.initial.delivery_timeout == 18);
     const std::map<std::string, std::string> invalid{
+        {"GUARDIAN_BOT_ID", "92"}, {"GUARDIAN_OPERATOR_ID", "91"},
+        {"GUARDIAN_TRIAL", "production"}, {"GUARDIAN_METRICS", "true"},
         {"GUARDIAN_CHAT_ID", "77"}, {"GUARDIAN_SIGNING_KEY", std::string(64, '0')},
         {"GUARDIAN_DATABASE", ""}, {"GUARDIAN_BOT_TOKEN", ""}, {"GUARDIAN_PRESET", "unknown"},
         {"GUARDIAN_LOCALE", "fr"}, {"GUARDIAN_MODE", "unknown"}, {"GUARDIAN_RESET", "yes"},
@@ -347,6 +369,88 @@ const std::string service = R"({"update_id":11,"message":{"message_id":19,"chat"
 const std::string joined = R"({"update_id":10,"chat_member":{"chat":)" + chat
     + R"(,"date":1700000000,"from":)" + owner + R"(,"old_chat_member":{"status":"left","user":)"
     + human + R"(},"new_chat_member":{"status":"member","user":)" + human + "}}}";
+
+void preflight()
+{
+    Http http;
+    transport::TelegramBotApi api("91:fixture", http);
+    auto config = options();
+    const auto probe = [&api, &config] { return guardian::check_scope(api, config); };
+    config.initial.scope.bot.value = 92;
+    CHECK(!probe() && http.calls.size() == 1);
+    config.initial.scope.bot.value = 91;
+    http.webhook = true;
+    CHECK(!probe() && !http.count("getChat"));
+    http.webhook = false;
+    http.ordinary_group = true;
+    CHECK(!probe() && !http.count("getChatMember"));
+    http.ordinary_group = false;
+    http.invite = false;
+    CHECK(!probe());
+    config.initial.verification_mode = mod::VerificationMode::PostJoin;
+    CHECK(probe());
+    http.invite = true;
+    http.restrict_right = false;
+    CHECK(!probe());
+    config.initial.verification_mode = mod::VerificationMode::JoinRequest;
+    CHECK(probe());
+    http.admin = false;
+    CHECK(!probe());
+    http.admin = true;
+    for (const auto* method : {"getMe", "getWebhookInfo", "getChat", "getChatMember"}) {
+        http.lost = method;
+        CHECK(!probe());
+    }
+    for (const auto& call : http.calls) {
+        CHECK(call == "getMe" || call == "getChat" || call == "getWebhookInfo" || call == "getChatMember");
+    }
+}
+
+void trial_ceiling()
+{
+    for (const auto level : {guardian::Trial::Connection, guardian::Trial::Observe}) {
+        Scenario s(mod::Presets::Digits, nullptr, level);
+        const auto run = [&s](int id, const char* text) {
+            CHECK(s.app.process(command(id, text)) == transport::UpdateDecision::Committed);
+        };
+        run(1, "/guardian_enable");
+        run(2, "/guardian_dry_run off");
+        run(3, "/guardian_trust 8");
+        run(4, "/guardian_status");
+        CHECK(s.http.bodies.back().find("revision") != std::string::npos);
+        CHECK(!s.app.repository().trust(subject).value());
+        const auto policy = s.app.repository().policy().value().value();
+        CHECK(policy.enabled == (level == guardian::Trial::Observe) && policy.dry_run);
+        const auto count = s.http.calls.size();
+        s.poll(joined);
+        s.poll(service);
+        s.clock.advance(std::chrono::seconds(60));
+        CHECK(s.app.maintain() && !s.app.repository().active(subject).value());
+        CHECK(s.http.calls.size() == count + 2 && !s.app.last_turn().http_starts);
+        const auto journal = s.app.repository().journal(0, 64).value();
+        const auto observations = std::count_if(journal.begin(), journal.end(), [](const auto& row) {
+            return row.event == mod::JournalEvent::DryRun;
+        });
+        CHECK((observations > 0) == (level == guardian::Trial::Observe));
+        guardian::Application reopen(s.api, s.clock, s.backend, s.identity, s.config, s.random);
+        s.http.batch = joined;
+        const auto replay = s.api.execute(data::GetUpdates{});
+        CHECK(replay.succeeded() && replay.updates.size() == 1);
+        CHECK(reopen.process(replay.updates.front()) == transport::UpdateDecision::Committed);
+        CHECK(reopen.repository().journal(0, 64).value().size() == journal.size());
+    }
+    Scenario enabled;
+    enabled.enable();
+    auto config = enabled.config;
+    config.trial = guardian::Trial::Observe;
+    bool refused = false;
+    try {
+        guardian::Application reopen(enabled.api, enabled.clock, enabled.backend, enabled.identity, config, enabled.random);
+    } catch (const std::runtime_error&) {
+        refused = true;
+    }
+    CHECK(refused && !enabled.app.repository().policy().value()->dry_run);
+}
 
 void requests()
 {
@@ -388,12 +492,16 @@ void resume_pending_keyboard()
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto path = (std::filesystem::current_path() / ("app-" + std::to_string(stamp))).string();
     auto config = guardian::database_config(path, 64 * 1024 * 1024);
+    auto binding = options();
     std::string first;
     mod::NewcomerChallengeRecord snapshot;
     {
         auto backend = imtg::MdbxStorageBackend::open(config);
         CHECK(backend && backend.value()->validate_schema(config.schema));
         CHECK(backend.value()->opening_geometry().size_upper == 64 * 1024 * 1024);
+        CHECK(!guardian::check_trial_store(*backend.value(), binding, false));
+        CHECK(guardian::check_trial_store(*backend.value(), binding, true));
+        CHECK(!guardian::check_trial_store(*backend.value(), binding, true));
         {
             Scenario s(mod::Presets::Word, backend.value().get());
             s.enable();
@@ -415,6 +523,15 @@ void resume_pending_keyboard()
     auto backend = imtg::MdbxStorageBackend::open(config);
     CHECK(backend && backend.value()->validate_schema(config.schema));
     CHECK(backend.value()->opening_geometry().size_upper == 64 * 1024 * 1024);
+    CHECK(guardian::check_trial_store(*backend.value(), binding, false));
+    binding.trial = guardian::Trial::Observe;
+    CHECK(!guardian::check_trial_store(*backend.value(), binding, false));
+    binding = options();
+    binding.initial.scope.chat.value = -78;
+    CHECK(!guardian::check_trial_store(*backend.value(), binding, false));
+    binding = options();
+    binding.initial.scope.bot.value = 92;
+    CHECK(!guardian::check_trial_store(*backend.value(), binding, false));
     {
         // A changed initial preset must not reset a persisted policy.
         Scenario s(mod::Presets::Digits, backend.value().get());
@@ -1131,6 +1248,8 @@ int main(int argc, char** argv)
     compensation();
     coordinator_budget();
     configuration();
+    preflight();
+    trial_ceiling();
     commands();
     requests();
     fallback();

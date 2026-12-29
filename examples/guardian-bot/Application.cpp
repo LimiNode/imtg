@@ -71,6 +71,42 @@ mod::DeliveryEvidence evidence(const transport::TelegramResult& response)
 
 } // namespace
 
+std::optional<data::User> check_scope(transport::TelegramBotApi& api, const Configuration& config)
+{
+    const auto& scope = config.initial.scope;
+    auto identity = api.execute(data::GetMe{});
+    if (!identity.me || identity.me->id.value != scope.bot.value
+        || (config.skip && config.skip->bot.value != scope.bot.value)) {
+        std::cerr << "guardian.identity_unconfirmed: check TLS trust, token and expected bot ID\n";
+        return {};
+    }
+    const auto webhook = api.execute(data::GetWebhookInfo{});
+    if (webhook.webhook_active != false) {
+        std::cerr << "guardian.webhook_active_or_unconfirmed: polling refused\n";
+        return {};
+    }
+    const auto chat = api.execute(data::GetChat{scope.chat});
+    if (!chat.chat || chat.chat->type != data::ChatType::Supergroup) {
+        std::cerr << "guardian.supergroup_unconfirmed: check chat ID and membership\n";
+        return {};
+    }
+    const auto mode = config.initial.verification_mode;
+    const auto bot = api.execute(data::GetChatMember{scope.chat, identity.me->id});
+    if (!bot.member || !bot.member->user.is_bot || !bot.member->is_admin()
+        || (mode != mod::VerificationMode::PostJoin && !bot.member->can_invite_users)
+        || (mode != mod::VerificationMode::JoinRequest && !bot.member->can_restrict_members)) {
+        std::cerr << "guardian.bot_rights_unconfirmed: check invite/restrict rights for this mode\n";
+        return {};
+    }
+    const auto owner = api.execute(data::GetChatMember{scope.chat, config.operator_id});
+    if (!owner.member || owner.member->user.is_bot || !owner.member->is_admin()
+        || !owner.member->can_invite_users || !owner.member->can_restrict_members) {
+        std::cerr << "guardian.operator_unconfirmed: human administrator with both rights required\n";
+        return {};
+    }
+    return std::move(identity.me);
+}
+
 // The monotonic clock caps real work even after a wall-clock correction.
 // The injected clock also accounts for simulated slow I/O in offline tests.
 struct Application::Budget {
@@ -99,13 +135,18 @@ struct Application::Budget {
 Application::Application(transport::TelegramBotApi& api, imtg::IClock& clock,
                          imtg::IStorageBackend& backend, const data::User& identity,
                          const Configuration& config, mod::IRandomSource& random)
-    : m_api(api), m_clock(clock), m_bot(identity),
+    : m_api(api), m_clock(clock), m_bot(identity), m_trial(config.trial), m_metrics(config.metrics),
       m_repository(backend, {{identity.id.value}, config.initial.scope.chat}),
       m_renderer(config.key), m_service(m_repository, random, m_renderer)
 {
     const auto existing = m_repository.policy();
-    if (!m_bot.is_bot || !existing) {
+    if (!m_bot.is_bot || m_bot.id.value != config.initial.scope.bot.value || !existing) {
         throw std::runtime_error("guardian startup rejected");
+    }
+    if (existing.value() && (existing.value()->verification_mode != config.initial.verification_mode
+        || (m_trial != Trial::Enforce && !existing.value()->dry_run))) {
+        std::cerr << "guardian.trial_mismatch: check persisted mode and dry-run setting\n";
+        throw std::runtime_error("guardian trial mismatch");
     }
     if (!existing.value()) {
         auto initial = config.initial;
@@ -176,12 +217,12 @@ UpdateDecision Application::command(const data::Update& update, const data::Mess
     const auto processed = m_repository.processed(update.update_id, {}, now());
     if (!processed || processed.value()) return intake_result(processed);
     Budget budget{m_clock, 2};
-    const auto notify = [&](const std::string& text) {
+    const auto notify = [this, &budget](const std::string& text) {
         if (!call(data::SendMessage{m_repository.scope().chat, text, {}}, budget).succeeded()) {
             std::cerr << "guardian.command_reply_unconfirmed\n";
         }
     };
-    const auto skip = [&](const std::string& response = {}) {
+    const auto skip = [this, &update, &notify](const std::string& response = {}) {
         const auto decision = m_service.skip(update.update_id, {}, now());
         if (decision && decision.value().disposition != mod::Disposition::Duplicate && !response.empty()) notify(response);
         return intake_result(decision);
@@ -205,6 +246,11 @@ UpdateDecision Application::command(const data::Update& update, const data::Mess
         return skip(std::string("Guardian: ") + (policy.enabled ? "on" : "off")
             + ", dry-run: " + (policy.dry_run ? "on" : "off")
             + ", revision: " + std::to_string(policy.revision));
+    }
+    if (m_trial == Trial::Connection || (m_trial == Trial::Observe
+        && name != "/guardian_enable" && name != "/guardian_disable"
+        && !(name == "/guardian_dry_run" && arg == "on"))) {
+        return skip("Command outside the approved trial level.");
     }
     if (name == "/guardian_trust" || name == "/guardian_revoke_trust") {
         const auto subject = numeric_user(arg);
@@ -260,6 +306,7 @@ UpdateDecision Application::arrival(std::int64_t id, const data::Chat& chat, con
     event.contact = contact.value_or(chat.id);
     event.user = subject;
     event.date = date;
+    if (m_trial != Trial::Enforce && !rules.dry_run) return UpdateDecision::Blocked;
     const bool enabled = rules.enabled && !rules.dry_run
         && (rules.verification_mode == mod::VerificationMode::Both
             || rules.verification_mode == (contact ? mod::VerificationMode::JoinRequest
@@ -307,13 +354,20 @@ UpdateDecision Application::process(const data::Update& update)
     if (m_cancel.token().is_cancelled()) {
         return UpdateDecision::Retry;
     }
+    if (m_trial == Trial::Connection) {
+        const auto* message = std::get_if<data::Message>(&update.payload);
+        if (!message || !(message->chat.id == m_repository.scope().chat)
+            || message->chat.type != data::ChatType::Supergroup) return UpdateDecision::Committed;
+        return command(update, *message);
+    }
     if (const auto* query = std::get_if<data::CallbackQuery>(&update.payload)) {
+        if (m_trial != Trial::Enforce) return UpdateDecision::Committed;
         Budget urgent{m_clock, 1};
         const auto result = m_service.callback(update.update_id, *query, now());
         if (!result) return intake_result(result);
         if (!result.value().answer_id.empty()) dispatch(result.value().answer_id, urgent);
         m_answer_ms.store(urgent.elapsed().count());
-        if (!urgent.starts || urgent.elapsed() >= std::chrono::seconds(2)) {
+        if (m_metrics || !urgent.starts || urgent.elapsed() >= std::chrono::seconds(2)) {
             std::cerr << "guardian.callback_turn_ms " << m_answer_ms.load()
                       << " starts " << urgent.starts << '\n';
         }
@@ -424,7 +478,8 @@ Application::Preflight Application::preflight(const mod::DeliveryTicket& ticket,
 
 void Application::dispatch(const std::string& id, Budget& budget)
 {
-    if (!budget.available() || m_cancel.token().is_cancelled() || now() < retry_at()) {
+    if (m_trial != Trial::Enforce || !budget.available()
+        || m_cancel.token().is_cancelled() || now() < retry_at()) {
         return;
     }
     const auto claim = m_service.claim(id, now());
@@ -465,10 +520,17 @@ void Application::dispatch(const std::string& id, Budget& budget)
         return;
     }
     const auto started = budget.starts;
+    const auto before = budget.elapsed();
     const auto response = call(effect.value().request, budget);
+    const auto duration = budget.elapsed() - before;
     const auto result = started == budget.starts
         ? mod::DeliveryEvidence{mod::DeliveryOutcome::NotStarted} : evidence(response);
     const auto recorded = m_service.complete(effect.value().ticket, result, now());
+    if (m_metrics && started != budget.starts) {
+        std::cerr << "guardian.delivery operation=" << operation(ticket.operation)
+                  << " http_ms=" << duration.count() << " confirmed=" << response.succeeded()
+                  << " recorded=" << static_cast<bool>(recorded) << '\n';
+    }
     if (!recorded || recorded.value() == imtg::OutboxEffectState::UnknownOutcome) {
         std::cerr << "guardian.delivery_unconfirmed\n";
     } else if (recorded.value() == imtg::OutboxEffectState::Failed) {
@@ -510,7 +572,7 @@ bool Application::maintain(bool allow_delivery)
     if (page.value().uncertain) {
         std::cerr << "guardian.review_required\n";
     }
-    if (allow_delivery && now() >= retry_at()) {
+    if (m_trial == Trial::Enforce && allow_delivery && now() >= retry_at()) {
         // Rotate both the first class and the exclusive ID within each class.
         // One answer, one guarded operation (two lookups + effect) and one deletion.
         std::array<const std::string*, 3> next{};
@@ -534,7 +596,7 @@ bool Application::maintain(bool allow_delivery)
         m_first = (m_first + 1) % next.size();
     }
     m_last_turn = {page.value().examined, page.value().expired, budget.starts, budget.elapsed()};
-    if (m_last_turn.expired || m_last_turn.elapsed >= std::chrono::seconds(2)) {
+    if (m_metrics || m_last_turn.expired || m_last_turn.elapsed >= std::chrono::seconds(2)) {
         std::cerr << "guardian.maintenance_ms " << m_last_turn.elapsed.count() << " starts " << budget.starts
                   << " examined " << m_last_turn.examined << " expired " << m_last_turn.expired << '\n';
     }

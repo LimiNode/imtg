@@ -17,24 +17,6 @@ bool number(std::string_view text, std::uint64_t& value)
     return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
 }
 
-const char* operation(mod::Operation kind)
-{
-    using mod::Operation;
-    switch (kind) {
-    case Operation::Send: return "send";
-    case Operation::Edit: return "edit";
-    case Operation::Answer: return "answer";
-    case Operation::Approve: return "approve";
-    case Operation::Decline: return "decline";
-    case Operation::Restrict: return "restrict";
-    case Operation::Restore: return "restore";
-    case Operation::Ban: return "ban";
-    case Operation::Unban: return "unban";
-    case Operation::Delete: return "delete";
-    }
-    return "invalid";
-}
-
 const char* status(mod::ChallengeStatus kind)
 {
     using mod::ChallengeStatus;
@@ -115,6 +97,24 @@ bool resolve(const Arguments& args, mod::VerificationRepository& repository,
 }
 
 } // namespace
+
+bool check_trial_store(imtg::IStorageBackend& backend, const Configuration& config, bool fresh)
+{
+    const auto& scope = config.initial.scope;
+    const auto expected = std::to_string(scope.bot.value) + ":" + std::to_string(scope.chat.value)
+        + ":" + std::to_string(static_cast<unsigned>(config.trial));
+    auto work = imtg::UnitOfWork::begin(backend, fresh ? imtg::TransactionMode::ReadWrite
+                                                       : imtg::TransactionMode::ReadOnly);
+    if (!work) return false;
+    auto& tx = *work.value().transaction();
+    constexpr auto marker = "guardian-trial:1";
+    if (fresh) {
+        return tx.create_if_absent("event_journal", marker, expected)
+            && work.value().commit().outcome == imtg::CommitOutcome::Committed;
+    }
+    const auto row = tx.read("event_journal", marker);
+    return row && row.value() && row.value()->value == expected;
+}
 
 imtg::MdbxStorageConfig database_config(const std::string& path, std::optional<std::uint64_t> maximum)
 {

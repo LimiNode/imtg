@@ -1,5 +1,10 @@
 # Implementation status
 
+The [Guardian trial](../examples/guardian-bot/TRIAL.md) adds an opt-in
+launcher, mandatory read-only preflight, level-bound IMS1 stores and
+process-level restrictions. Poll reports time local batch dispatch only.
+L0, L1, L2, operational and release acceptance remain separate and unverified.
+
 The [polling profile](contracts/GUARDIAN_PROTOCOL.md) adds two bounded
 read-only probes: exact numeric chat lookup and webhook presence. They do
 not implement a webhook or establish that a bot is live accepted.
