@@ -50,7 +50,9 @@ imtg::ActionHandle<Control> bind_controls(imtg::ActionRegistry& registry)
 
 Tokens::Tokens(imtg::BotId bot, std::string_view hex) : m_bot(bot)
 {
-    example::require(hex.size() == m_key.size() * 2);
+    example::require(hex.size() == m_key.size() * 2 &&
+        hex.find_first_not_of("0123456789abcdefABCDEF") == hex.npos &&
+        hex.find_first_not_of('0') != hex.npos);
     for (std::size_t i = 0; i < m_key.size(); ++i) {
         const auto* start = hex.data() + 2 * i;
         const auto part = std::from_chars(start, start + 2, m_key[i], 16);

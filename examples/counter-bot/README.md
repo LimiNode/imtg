@@ -24,7 +24,8 @@ poller, and consenting private users. Set the [three Echo variables](../echo-bot
 plus `IMTG_TEST_DATABASE` (absolute path **to a new file** in a private local
 directory; keep the same bot, ordered users and file across restarts)
 and `IMTG_COUNTER_KEY` (independent 32 random bytes, 64 hex digits, secret
-child environment only). Do not use a bot token as a key. Keep the key
+child environment only). The host rejects an all-zero placeholder.
+Do not use a bot token as a key. Keep the key
 stable and outside Git; treat the database and callbacks as sensitive too.
 Do not reuse a Guardian file, lost database or previous bot installation.
 

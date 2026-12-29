@@ -65,6 +65,15 @@ data::Update start(std::int64_t id, std::uint64_t user = 8)
 
 void controls_and_projection()
 {
+    for (const auto& key : {std::string(64, '0'), std::string(63, 'a'), std::string(63, 'a') + "g"}) {
+        bool invalid = false;
+        try {
+            counter::Tokens rejected(config.bot, key);
+        } catch (const std::runtime_error&) {
+            invalid = true;
+        }
+        CHECK(invalid);
+    }
     counter::Tokens tokens(config.bot, secret);
     imtg::ManualClock clock(imtg::ClockTime{1000s});
     imtg::ActionRegistry actions(tokens, clock);
