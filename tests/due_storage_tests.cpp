@@ -118,6 +118,33 @@ void exercise(IStorageBackend& backend)
         single_hint(tx, candidate, 2);
         commit(work);
     }
+    // Both projection and owning decode must validate the same payload
+    // bytes, including embedded NULs, on raw writes of either envelope.
+    for (const bool legacy : {false, true}) {
+        std::string payload(65536, 'q');
+        payload[256] = '\0';
+        auto update = effect("row", {}, payload);
+        auto wire = bytes(update);
+        if (legacy) {
+            wire[2] = '1';
+            wire.pop_back();
+        }
+        auto owned = decode_outbox_effect(wire);
+        CHECK(owned && owned.value().payload == payload);
+        auto work = begin(backend);
+        auto& tx = *work.transaction();
+        CHECK(tx.write("outbox_effects", candidate.id.value, wire, 2));
+        single_hint(tx, update, 3);
+        const auto start = wire.find(payload);
+        CHECK(start != std::string::npos);
+        wire[start + 300] ^= 1;
+        CHECK(owned.value().payload == payload);
+        const auto broken = decode_outbox_effect(wire);
+        CHECK(!broken && broken.error().code == ErrorCode::PayloadVersionMismatch);
+        const auto rejected = tx.write("outbox_effects", candidate.id.value, wire, 3);
+        CHECK(!rejected && tx.state() == TransactionState::RolledBack);
+        CHECK(work.commit().outcome == CommitOutcome::Failed);
+    }
     for (const bool malformed : {true, false}) {
         auto work = begin(backend);
         auto& tx = *work.transaction();

@@ -40,10 +40,10 @@ function(count_source target path)
                 "measurement::Scope hash_timer(measurement::detail.digest); ")
             observe("if (bytes.size() < 3"
                 "measurement::Scope decode_timer(measurement::detail.decode); ")
-            observe("const auto effect = decode_outbox_effect(bytes);"
+            observe("const auto effect = decode_effect(bytes, PayloadAccess::Inspect);"
                 "measurement::Scope project_timer(measurement::detail.project); ")
         endif()
-        observe("page.effects.push_back(claimed.value());" "measurement::first_claim(); ")
+        observe("page.effects.push_back(std::move(claimed).value());" "measurement::first_claim(); ")
     else()
         if(IMTG_DUE_RESOURCES)
             observe("const auto state = decode_record(value);"
