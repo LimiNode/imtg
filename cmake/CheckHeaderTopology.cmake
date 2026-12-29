@@ -6,7 +6,11 @@ get_filename_component(IMTG_SOURCE_DIR "${IMTG_SOURCE_DIR}" ABSOLUTE)
 set(source_root "${IMTG_SOURCE_DIR}/src/imtg")
 # Examples are not installed. Declare primary types explicitly; all other
 # implementation groups and local headers use the collective convention.
-set(example_primary guardian-bot/Application)
+set(example_primary
+    guardian-bot/Application
+    counter-bot/Application
+    notification-bot/Queue
+    support/FakeHttp)
 file(GLOB_RECURSE example_sources RELATIVE "${IMTG_SOURCE_DIR}/examples"
     "${IMTG_SOURCE_DIR}/examples/*.hpp" "${IMTG_SOURCE_DIR}/examples/*.cpp")
 foreach(file IN LISTS example_sources)
