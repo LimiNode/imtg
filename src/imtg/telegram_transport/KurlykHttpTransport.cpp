@@ -79,7 +79,7 @@ HttpExchange KurlykHttpTransport::execute(const HttpRequest& request,
         }
         const auto started = std::chrono::steady_clock::now();
         const auto remaining_range = std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::time_point::max() - started);
+            (std::chrono::steady_clock::time_point::max)() - started);
         const auto timeout_seconds = request.timeout.count() / 1000
             + (request.timeout.count() % 1000 != 0 ? 1 : 0);
         if (request.max_response_bytes == 0 || request.timeout > remaining_range
