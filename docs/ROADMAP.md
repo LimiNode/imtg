@@ -117,7 +117,14 @@ After the [foundation corrections](ARCHITECTURE_REMEDIATION_PLAN.md) in #52,
 the [guardian verification plan](GUARDIAN_VERIFICATION_PLAN.md) authorizes
 one early vertical slice of M5: typed protocol and long polling, optional
 newcomer verification and a reference application. This supersedes the
-commerce-first ordering below for the first bot only.
+commerce-first ordering below for the isolated application track.
+Proceed with Guardian trial preparation, a minimal Echo bot, a persistent
+Counter/Menu bot and a headless Notification bot as separate opt-in C++17
+executables. Reuse polling, the keyed runtime, transactional UI pipeline
+and bounded transport where applicable. These consumers need neither IMS2
+nor the render index. No live use or integration follows from building them.
+In parallel, qualify released providers and finish outbox acceptance before
+render indexing. Keep installed MDBX export separate.
 
 Add the verified Telegram boundary for typed message, edited-message,
 callback-query, chat-member, join-request and payment updates; declarative
@@ -143,7 +150,7 @@ codes and `parameters.retry_after`, and preserves timeout/cancellation and
 `UnknownOutcome` without retries or an idempotency claim. No `kurlyk` dependency
 or worker is included; JSON parsing is a private pinned source dependency.
 **M3b-a concrete adapter:** the separately enabled `imtg::telegram_kurlyk`
-target supplies receive-bounded HTTP through released Kurlyk `v1.2.0`, with no
+target supplies receive-bounded HTTP through released Kurlyk `v1.2.1`, with no
 automatic retry or redirect. The application owns the shared asynchronous
 worker and shutdown. The upstream dependency is released; the imtg adapter
 was integrated via #52.

@@ -99,6 +99,25 @@ void methods()
 
     const ChatId chat{-77};
     const UserId user{8};
+    http.payload = group;
+    const auto lookup = api.execute(data::GetChat{chat});
+    CHECK(lookup.succeeded() && lookup.chat && lookup.chat->type == data::ChatType::Supergroup);
+    CHECK(http.last.body == "chat_id=-77");
+    CHECK(!api.execute(data::GetChat{{-78}}).succeeded());
+    CHECK(api.execute(data::GetChat{{0}}).outcome == TelegramOutcome::InvalidRequest);
+    http.payload = R"({"url":"","has_custom_certificate":false,"pending_update_count":4})";
+    const auto inactive = api.execute(data::GetWebhookInfo{});
+    CHECK(inactive.succeeded() && inactive.webhook_active == false && http.last.body.empty());
+    http.payload = R"({"url":"https://example.invalid","has_custom_certificate":true,"pending_update_count":0})";
+    CHECK(api.execute(data::GetWebhookInfo{}).webhook_active == true);
+    for (const auto* invalid : {
+             R"({})", R"({"url":false,"has_custom_certificate":false,"pending_update_count":0})",
+             R"({"url":"","has_custom_certificate":false,"pending_update_count":-1})",
+             R"({"url":"set","url":"","has_custom_certificate":false,"pending_update_count":0})"}) {
+        http.payload = invalid;
+        const auto unknown = api.execute(data::GetWebhookInfo{});
+        CHECK(!unknown.succeeded() && !unknown.webhook_active.has_value());
+    }
     http.payload = origin;
     data::InlineKeyboardMarkup buttons{{{{"1", std::string(64, 'x')}, {"2", "!+"}}}};
     CHECK(api.execute(data::SendMessage{chat, "test", buttons}).succeeded());
@@ -235,6 +254,7 @@ void blocked_reads(ActionRegistry& actions)
         + event(3, click) + "]";
     auto turn = poller.poll_once();
     CHECK(turn.outcome == PollOutcome::Blocked && turn.next_offset == 2 && seen == 1);
+    CHECK(turn.dispatch_time && turn.dispatch_time->count() >= 0);
     CHECK(turn.blocked && turn.blocked->reason == BlockedReason::Malformed);
     CHECK(turn.blocked->update_id == 2 && !poller.skip_blocked(3));
     CHECK(poller.poll_once().blocked->update_id == 2 && http.calls == 1);
@@ -250,7 +270,8 @@ void blocked_reads(ActionRegistry& actions)
     CHECK(poller.poll_once().next_offset == 6 && seen == 4);
     CHECK(http.last.body.find("offset=5&") == 0);
     http.payload = "[]";
-    CHECK(poller.poll_once().next_offset == 0);
+    const auto idle = poller.poll_once();
+    CHECK(!idle.next_offset && !idle.dispatch_time);
     http.payload = "[" + event(1, join) + "]";
     CHECK(poller.poll_once().next_offset == 2 && seen == 5); // random lower ID after idle
 

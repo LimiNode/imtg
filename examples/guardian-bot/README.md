@@ -1,4 +1,4 @@
-# guardian-bot: reference profile for offline evaluation
+# guardian-bot: reference profile for isolated trials
 
 One process, one dedicated bot and one explicitly configured group. No
 webhook, second scheduler, third-party callback handler or general chat
@@ -6,6 +6,11 @@ history. **Not live accepted.** This is a demonstration of the
 [protocol](../../docs/contracts/GUARDIAN_PROTOCOL.md) and
 [moderation](../../docs/contracts/GUARDIAN_MODERATION.md) contracts.
 Fixed-position automation is discouraged; the puzzle does not prove humanity.
+
+Start with the [operator runbook](TRIAL.md): exact MinGW, MSVC and Linux
+steps, [PowerShell launcher](Start-Guardian.ps1), preflight, L0/L1 ceilings,
+L2 cases TG-01 to TG-14, observation and shutdown. The default executable
+mode permits status but not enforcement. Real polling consumes events.
 
 ## Build and test without Telegram
 
@@ -48,6 +53,10 @@ TLS checks. Enable UTF-8 output for localized prompts.
 | Environment variable | Required value |
 |---|---|
 | GUARDIAN_BOT_TOKEN | BotFather credential, supplied privately at launch |
+| GUARDIAN_BOT_ID | Independently verified numeric bot ID |
+| GUARDIAN_OPERATOR_ID | Human recovery administrator with both invite and restriction rights |
+| GUARDIAN_TRIAL | L0 (default), L1 observe, or separately authorized L2 |
+| GUARDIAN_METRICS | Local aggregate diagnostics: off (default) or on |
 | GUARDIAN_SIGNING_KEY | Separate random 32-byte secret encoded as 64 hex digits, stable across restarts |
 | GUARDIAN_CHAT_ID | Negative numeric chat ID, not a username |
 | GUARDIAN_DATABASE | Private writable MDBX file path, parent directory already present |
@@ -75,7 +84,11 @@ nor a limit on the combined size of backups and auxiliary files.
 
 ## Control and recovery
 
-The initial policy is disabled and dry-run. Only a currently verified human
+The initial policy is disabled and dry-run. Each trial file is bound to
+one level, bot and supergroup. Do not reuse a pre-trial database. L0 permits
+status only, L1 also permits enabling/disabling observation and keeping
+dry-run on. Only L2 permits the other commands and moderation delivery.
+Only a currently verified human
 administrator with both invite and restriction privileges can issue commands.
 Use `/guardian_status`, `/guardian_enable`, `/guardian_disable`,
 `/guardian_dry_run on|off`, `/guardian_trust USER_ID` and

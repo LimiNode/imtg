@@ -20,6 +20,9 @@ namespace data = imtg::telegram::data;
 namespace transport = imtg::telegram_transport;
 using transport::UpdateDecision;
 
+/// \brief Verify the configured bot, polling mode, group and operators without consuming updates.
+std::optional<data::User> check_scope(transport::TelegramBotApi& api, const Configuration& config);
+
 /// \brief One configured scope. Storage revisions order overlapping keyed callbacks.
 class Application {
 public:
@@ -62,6 +65,8 @@ private:
     transport::TelegramBotApi& m_api;
     imtg::IClock& m_clock;
     const data::User m_bot;
+    const Trial m_trial;
+    const bool m_metrics;
     mod::VerificationRepository m_repository;
     mod::ChallengeRenderer m_renderer;
     mod::NewcomerVerificationService m_service;

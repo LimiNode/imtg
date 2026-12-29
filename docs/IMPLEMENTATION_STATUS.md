@@ -1,5 +1,18 @@
 # Implementation status
 
+The [Guardian trial](../examples/guardian-bot/TRIAL.md) adds an opt-in
+launcher, mandatory read-only preflight, level-bound IMS1 stores and
+process-level restrictions. Poll reports time local batch dispatch only.
+L0, L1, L2, operational and release acceptance remain separate and unverified.
+
+The [polling profile](contracts/GUARDIAN_PROTOCOL.md) adds two bounded
+read-only probes: exact numeric chat lookup and webhook presence. They do
+not implement a webhook or establish that a bot is live accepted.
+
+The reference outbox and TX2 staging roll back the entire active borrowed
+transaction if an exception escapes a mutation. This hardening is independent
+of indexed discovery. See [the delivery contract](contracts/TELEGRAM_DELIVERY.md).
+
 PR #56 merged into `main` at `d9d854367ea41f66b6883d3bde33868698b99e82`.
 The F-07 corrective retires rejected and discarded runtime callbacks outside
 the mailbox lock, isolates worker self-join detection from coordinator joins,
@@ -159,7 +172,7 @@ Flat dependency wiring is owned by `external/CMakeLists.txt` for MDBX and
 Direct pinned siblings or parent-owned targets are used without recursive
 initialization or configure-time downloads. The Git inventory check includes
 the network profile; see [dependency boundary](../external/README.md). This
-pins Kurlyk `v1.2.0` at `509a5fc25139d98e19ccfc8024dfaa8e6cfdcf3d` for the
+pins Kurlyk `v1.2.1` at `8998ca6f167f7bfc6e34742149cbeafc2900eb7c` for the
 outgoing adapter. This does not complete M2d-b installed export or M2e crash
 recovery.
 
@@ -241,7 +254,19 @@ package export and transport remain planned for later milestones.
 
 M1 acceptance gates are complete: deterministic rendering, typed/versioned actions, stale-handle rejection, per-conversation ordering, bounded admission and shutdown, observable worker failure, and dispatcher quiescence are covered by the offline test suite and the Debug/Release plus sanitizer CI matrix. M2a adds snapshot/optimistic transaction semantics, schema metadata, commit outcomes, and reusable conformance tests. M2b adds typed sessions, deterministic FSM transitions, processed-update deduplication, and atomic minimal render-intent publication. M2c-a claims/fencing and the M2c-b reconciliation/outbox slice are implemented; canonical `LT1` target scoping, applied-target desired-revision fencing, bounded physical identities, mandatory TX2 context/fencing, fail-closed staging, injected-repository recovery, and deterministic Unknown/interleaving tests are now covered. M2c-c adds the merged storage-only acknowledgement baseline, target reservations, a finite claim budget, typed `UnknownOutcome` success resolution, desired-state fencing at delivery admission, monotonic lease renewal, and deterministic late-success/TX1→TX2→TX1 regressions. Durable adapters and complete cross-backend recovery conformance remain open.
 
-Beyond the scoped guardian Draft, Telegram application profiles remain planned.
+The opt-in [Echo trial](../examples/echo-bot/README.md) exercises the private
+text path without a database. It stops on an uncertain reply; it is not
+durable delivery or live acceptance.
+The [Counter / Menu trial](../examples/counter-bot/README.md) connects
+typed UI actions, per-user IMS1 state, session/FSM, intents and the
+reconciliation outbox to send and edit. It is a single-poller example
+with offline coverage, not an installed renderer or a throughput claim.
+The polling projection retains the accessible callback message author,
+distinct from the clicking user, for physical-origin checks.
+The [Notification trial](../examples/notification-bot/README.md) persists
+local events, deferred delivery, retries and uncertainty without UI records.
+It rounds per-event retry deadlines up to whole seconds before persistence.
+It is a private single-owner queue, not a general durable job scheduler.
 Typed gateway routing and headless-handler admission are implemented in the
 optional transport-neutral boundary; payment-priority handling, forms/tickets,
 commerce runtime, broader moderation, durable jobs and the full M5 reference applications
@@ -272,7 +297,7 @@ audit contract must be accepted before a separate GUI target is implemented.
 | FSM and sessions | `implemented` | [SESSIONS_AND_FSM.md](contracts/SESSIONS_AND_FSM.md); `src/imtg/sessions/`; `imtg_session_tests` covers encoding, transitions, deduplication, conflicts, and atomic TX1 |
 | Storage protocol and in-memory backend | `implemented` | [STORAGE.md](contracts/STORAGE.md); `src/imtg/storage/storage.hpp`; fixture-based `imtg_storage_tests` conformance suite with revision, ABA, schema-gate, ownership, and commit-outcome coverage |
 | Durable repositories and MDBX backend | `partial` | M2d-a optional source-build `imtg_mdbx` target, pinned `mdbx-containers`/`libmdbx`, six-DBI profile, shared conformance and persistence/reopen tests; package export and crash proof remain M2d-b/M2e |
-| Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter over released Kurlyk `v1.2.0`; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. General worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
+| Telegram gateway / transport | `partial` | Optional `imtg::telegram` typed update boundary, generic `imtg::telegram_transport` request/result validation, and standalone `imtg::telegram_kurlyk` outgoing HTTP adapter over released Kurlyk `v1.2.1`; its positive request-body bound cannot exceed `LONG_MAX`. Fake and real loopback tests cover limits, malformed/lost responses, cancellation, no retry and isolated request groups; installed consumer, parent-target reuse and headers are checked. General worker/outbox orchestration, incoming webhook, durable inbox and live Telegram remain unimplemented |
 | Newcomer verification | `partial` | [Guardian](GUARDIAN_VERIFICATION_PLAN.md): bounded polling merged; scoped moderation, authenticated keyboards, domain outbox, MDBX reopen, local recovery and a source-only application under review. No live acceptance or crash guarantee. |
 | Payment provider contracts and capability audit | `partial` | [PAYMENTS.md](contracts/PAYMENTS.md), [PAYMENT_PROVIDER_CAPABILITY_AUDIT.md](research/PAYMENT_PROVIDER_CAPABILITY_AUDIT.md), optional `imtg_commerce` identities, account-scoped eligibility, exact asset-scale validation, evidence binding, shared `CommitResult` payment transactions, explicit refund policies and `imtg_payment_contract_tests`; provider adapters, durable persistence, webhooks and onboarding remain future work |
 | Render intents, reconciliation, and outbox | `partial` | M2c-a claims/fencing, M2c-b canonical `LT1` target scoping, and M2c-c bounded delivery claims, dispatch admission, fenced acknowledgements, monotonic applied-target evidence, retry/Unknown policy, and supersession are merged; durable adapters and full cross-backend recovery remain future work |

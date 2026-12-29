@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <limits>
+#include <new>
 #include <optional>
 #include <string>
 #include <utility>
@@ -572,8 +573,10 @@ void test_independent_same_revision_success()
 // Storage errors at individual writes must invalidate the borrowed transaction.
 class FailingWriteTransaction final : public ITransaction {
 public:
-    FailingWriteTransaction(ITransaction& delegate, unsigned fail_at)
-        : m_delegate(delegate), m_fail_at(fail_at) {}
+    enum class Fault { ReturnBeforeWrite, ThrowAfterWrite };
+    FailingWriteTransaction(ITransaction& delegate, unsigned fail_at,
+                            Fault fault = Fault::ReturnBeforeWrite)
+        : m_delegate(delegate), m_fail_at(fail_at), m_fault(fault) {}
     TransactionMode mode() const noexcept override { return m_delegate.mode(); }
     TransactionState state() const noexcept override { return m_delegate.state(); }
     Result<std::optional<StorageRecord>> read(std::string_view ns, std::string_view key) override
@@ -586,22 +589,31 @@ public:
     Result<StorageRevision> create_if_absent(std::string_view ns, std::string_view key,
                                             std::string_view value) override
     {
-        if (++m_writes == m_fail_at) return Error{ErrorCode::StorageUnavailable, "injected write failure"};
-        return m_delegate.create_if_absent(ns, key, value);
+        return inject([this, ns, key, value] { return m_delegate.create_if_absent(ns, key, value); });
     }
     Result<StorageRevision> write(std::string_view ns, std::string_view key,
                                  std::string_view value, StorageRevision revision) override
     {
-        if (++m_writes == m_fail_at) return Error{ErrorCode::StorageUnavailable, "injected write failure"};
-        return m_delegate.write(ns, key, value, revision);
+        return inject([this, ns, key, value, revision] { return m_delegate.write(ns, key, value, revision); });
     }
     Result<void> erase(std::string_view ns, std::string_view key, StorageRevision revision) override
     { return m_delegate.erase(ns, key, revision); }
     CommitResult commit() override { return m_delegate.commit(); }
     void rollback() noexcept override { m_delegate.rollback(); }
 private:
+    template<class Write>
+    Result<StorageRevision> inject(Write stage)
+    {
+        if (++m_writes != m_fail_at) return stage();
+        if (m_fault == Fault::ReturnBeforeWrite)
+            return Error{ErrorCode::StorageUnavailable, "injected write failure"};
+        CHECK(stage());
+        throw std::bad_alloc{};
+    }
+
     ITransaction& m_delegate;
     unsigned m_fail_at;
+    Fault m_fault;
     unsigned m_writes{};
 };
 
@@ -635,6 +647,66 @@ void test_partial_staging_is_fail_closed()
         const auto state = applied.load(target(), *verify.transaction());
         CHECK(state && !state.value());
     }
+}
+
+void test_exception_after_staging()
+{
+    InMemoryStorageBackend backend;
+    OutboxRepository repository;
+    AppliedTargetRepository applied;
+    const auto effect = make_effect("unwind", 1);
+    insert_effect(backend, effect);
+
+    const auto check_unwind = [&backend, &repository, &effect, &applied](
+        const OutboxEffect& before, unsigned writes, auto stage) {
+        for (unsigned point = 1; point <= writes; ++point) {
+            auto work = begin(backend);
+            FailingWriteTransaction tx(*work.transaction(), point,
+                                       FailingWriteTransaction::Fault::ThrowAfterWrite);
+            bool propagated = false;
+            try {
+                stage(tx);
+            } catch (const std::bad_alloc&) {
+                propagated = true;
+            }
+            CHECK(propagated);
+            CHECK(work.transaction()->state() == TransactionState::RolledBack);
+            CHECK(work.commit().outcome == CommitOutcome::Failed);
+
+            auto verify = begin(backend, TransactionMode::ReadOnly);
+            const auto stored = repository.load(effect.id, *verify.transaction());
+            CHECK(stored && stored.value() && stored.value()->state == before.state
+                  && stored.value()->revision == before.revision);
+            const auto state = applied.load(target(), *verify.transaction());
+            CHECK(state && !state.value());
+            const auto owner = verify.transaction()->read("outbox_dispatch_targets", target());
+            CHECK(owner);
+            if (before.state == OutboxEffectState::DispatchAdmitted) {
+                CHECK(owner.value() && owner.value()->value ==
+                      dispatch_owner(before.id.value, before.claim_token));
+            } else {
+                CHECK(!owner.value());
+            }
+        }
+    };
+
+    check_unwind(read_effect(backend, effect.id), 1, [&repository](ITransaction& tx) {
+        (void)repository.claim_outbox_effects(1, ClockTime{}, 1h, {}, tx);
+    });
+    const auto claim = claim_one(backend, repository);
+    check_unwind(claim, 2, [&repository, &effect, &claim](ITransaction& tx) {
+        (void)repository.mark_dispatch_admitted(effect.id, claim.claim_token,
+                                               claim.revision, ClockTime{}, tx);
+    });
+    const auto admitted = admit(backend, repository, claim);
+    check_unwind(admitted, 3, [&repository, &effect, &admitted, &applied](ITransaction& tx) {
+        (void)repository.acknowledge_success(effect.id, admitted.claim_token, admitted.revision,
+                                             ClockTime{}, std::string{"message:1"}, applied, tx);
+    });
+    check_unwind(admitted, 2, [&repository, &effect, &admitted](ITransaction& tx) {
+        (void)repository.record_retryable_failure(effect.id, admitted.claim_token,
+                                                   admitted.revision, ClockTime{}, ClockTime{1h}, tx);
+    });
 }
 
 InMemoryFailureInjection failure_at(unsigned point)
@@ -955,6 +1027,7 @@ int main()
     test_target_ownership_and_late_completion();
     test_independent_same_revision_success();
     test_partial_staging_is_fail_closed();
+    test_exception_after_staging();
     test_commit_failure_matrix_and_dispatch_gate();
     test_target_revision_watch_and_scope_isolation();
     test_retry_budget_overflow_and_legacy_codec();

@@ -83,7 +83,7 @@ Enable `IMTG_BUILD_TELEGRAM`, `IMTG_BUILD_TELEGRAM_TRANSPORT` and
 `imtg::telegram_kurlyk`; an installed consumer requests the `telegram_kurlyk`
 component. Neither the generic transport umbrella nor core includes this
 implementation. Source integration uses the exact flat dependency pins in
-[external](../../external/README.md). The pinned Kurlyk `v1.2.0` release
+[external](../../external/README.md). The pinned Kurlyk `v1.2.1` release
 supplies the receive-memory bound, cancellation lifecycle and offline provider
 resolution used by this adapter. Integration is not live HTTPS acceptance.
 
@@ -137,7 +137,7 @@ neither HTTPS trust deployment nor successful live Telegram delivery.
 
 ### Next-stage incoming webhook boundary
 
-The optional general HTTP-server foundation is included in Kurlyk `v1.2.0`,
+The optional general HTTP-server foundation is included in Kurlyk `v1.2.1`,
 but it is not an imtg webhook implementation. Its bounded loopback listener and
 abortive stop do not establish TLS/public deployment, durable intake or
 Telegram update handling. A later imtg adapter must:
@@ -153,9 +153,10 @@ Telegram update handling. A later imtg adapter must:
   crash-surviving mode requires persisted inbox admission before the reply;
   successful RAM admission alone cannot promise survival after process loss.
 
-`setWebhook`, `deleteWebhook` and `getWebhookInfo` are outgoing Bot API methods,
-separate from the incoming listener and deferred beyond the current
-implemented methods. Public HTTPS/TLS configuration belongs to the application
+Read-only `getWebhookInfo` is part of polling preflight, not a webhook
+listener. Only validated webhook presence is returned, never the URL.
+`setWebhook` and `deleteWebhook` remain deferred; no registration changes
+or pending-update resets are implicit. Public HTTPS/TLS configuration belongs to the application
 (direct TLS backend or reverse proxy). No durable inbox or webhook registration
 is implemented in the current slice.
 
@@ -240,7 +241,13 @@ applied revisions remain separate.
 `IOutboxRepository` borrows a read-write transaction for each mutation and
 never commits it. Candidate rows are usable only after `Committed`. Every
 delivery mutation returning an error rolls the borrowed transaction back;
-allocation exceptions propagate and require owner rollback during unwinding.
+allocation exceptions propagate. The owner must roll back any still-active
+transaction during unwinding. The reference `OutboxRepository` also rolls
+back on exceptions escaping any mutation, including effect creation and
+result construction. This discards the entire transaction, not just the
+last write. It does not cover argument construction before the call or
+subsequent caller code. Do not assume that custom repositories provide
+this extra protection.
 Instances may be shared, but transactions stay on their owning thread.
 
 The dispatch sequence is strict:

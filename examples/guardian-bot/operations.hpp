@@ -18,6 +18,9 @@ namespace guardian {
 imtg::MdbxStorageConfig database_config(const std::string& path,
                                         std::optional<std::uint64_t> maximum = {});
 
+/// \brief Only a fresh trial file may acquire a bot/chat/level binding.
+bool check_trial_store(imtg::IStorageBackend& backend, const Configuration& config, bool fresh);
+
 /// \brief Inspects or reconciles one existing scope on a stopped deployment.
 /// \details Requires OS-authorized access. Does not initialize networking or signing.
 /// \return False on invalid input, stale evidence or unconfirmed storage outcomes.

@@ -355,7 +355,9 @@ Each structural implementation PR must update the install manifest and prove:
 - every documented umbrella compiles as the first include in a clean
   translation unit;
 - every documented standalone public header does the same;
-- examples use explicit primary type names (`guardian-bot/Application`),
+- examples declare their primary type names in `CheckHeaderTopology.cmake`
+  (`guardian-bot/Application`, `counter-bot/Application`,
+  `notification-bot/Queue`, `support/FakeHttp`),
   with collective header and implementation stems in snake_case, audited
   separately from the installed inventory;
 - deterministic include ordering does not create a cycle or upward dependency;

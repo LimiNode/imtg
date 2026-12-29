@@ -20,8 +20,14 @@ struct SkipPermit {
     std::uint64_t evidence{};
 };
 
+/// \brief Process ceiling; chat commands cannot elevate the approved trial level.
+enum class Trial { Connection, Observe, Enforce };
+
 /// \brief Private process settings. Only a new scope consumes the initial policy.
 struct Configuration {
+    Trial trial = Trial::Connection;
+    imtg::UserId operator_id; ///< Human administrator able to intervene manually.
+    bool metrics = false;
     std::string token;
     imtg::moderation::SigningKey key{};
     std::string database;
@@ -31,6 +37,7 @@ struct Configuration {
 };
 
 using Lookup = std::function<const char*(const char*)>;
+const char* operation(imtg::moderation::Operation kind);
 std::optional<Configuration> configuration(const Lookup& lookup);
 std::optional<imtg::UserId> numeric_user(std::string_view text);
 /// \brief Matches a scoped skip request to the operator assigned by the trusted launcher.

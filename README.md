@@ -19,7 +19,12 @@ transitions, processed-update deduplication, fenced render-intent publication,
 outbox reconciliation, and delivery acknowledgement contracts with reusable
 offline conformance tests. The optional Telegram transport was integrated
 via #52. The [guardian-bot example](examples/guardian-bot/README.md) adds
-a Draft polling and newcomer verification profile. Live Telegram acceptance,
+a Draft polling and newcomer verification profile with a
+[staged trial runbook](examples/guardian-bot/TRIAL.md).
+The [source-only reference bots](examples/REFERENCE_APPS.md) cover private
+Echo, interactive Counter/Menu and scheduled notifications. See the
+[application API audit](docs/research/first-app-api-audit.md) for limitations.
+Live Telegram acceptance,
 live payment adapters, Mini App/ImGuiX UI, operator GUI, installed MDBX
 export, and process-crash or
 migration recovery remain future work. See
@@ -74,7 +79,7 @@ Telegram update -> stateless gateway -> conversation scheduler
 The core owns contracts and deterministic orchestration. The headless
 [guardian profile](docs/GUARDIAN_VERIFICATION_PLAN.md) uses the keyed runtime
 and a typed moderation outbox without a UI render intent. The optional
-`imtg::telegram_kurlyk` transport uses Kurlyk v1.2.0. Incoming webhooks and
+`imtg::telegram_kurlyk` transport uses Kurlyk v1.2.1. Incoming webhooks and
 live Telegram acceptance remain future work. MDBX through `mdbx-containers`
 is an optional source-build adapter and is not a core dependency.
 

@@ -204,7 +204,8 @@ TelegramResult parse_response(const HttpResponse& response,
             return classified;
         }
         const auto& payload = envelope["result"];
-        if (method == "getUpdates" || method == "getMe" || method == "getChatMember") {
+        if (method == "getUpdates" || method == "getMe" || method == "getChatMember"
+            || method == "getChat" || method == "getWebhookInfo") {
             detail::decode_read(*projection, payload, bot_prefix, classified);
             if (classified.malformed_update_id) return classified;
         } else if (method != "sendMessage" && method != "editMessageText"

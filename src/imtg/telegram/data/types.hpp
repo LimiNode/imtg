@@ -151,7 +151,7 @@ struct CallbackQuery {
     std::string id; ///< Query to answer promptly.
     User from; ///< Numeric clicking account.
     std::string chat_instance; ///< Telegram game context; not a chat identifier.
-    std::optional<Message> message; ///< Chat origin when not inline.
+    std::optional<Message> message; ///< Chat origin; accessible messages may carry the original author.
     std::string inline_message_id; ///< Alternative inline origin.
     std::string data; ///< Untrusted button bytes, empty for games.
     std::string game_short_name; ///< Alternative game action.
